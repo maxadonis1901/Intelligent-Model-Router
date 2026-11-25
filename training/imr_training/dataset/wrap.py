@@ -89,7 +89,7 @@ PHRASINGS: dict[str, list[str]] = {
     ],
     "plan_issue": [
         "Here's a feature request for our project. How should we design and implement it?\n\n{x}",
-        "Plan the implementation for this issue: which parts of the codebase change and in what order?\n\n{x}",
+        "Plan the implementation for this issue: which parts of the code change, and in what order?\n\n{x}",
         "We need to tackle this. Outline an approach and the trade-offs.\n\n{x}",
     ],
     "creative": [
