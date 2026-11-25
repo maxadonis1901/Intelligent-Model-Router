@@ -1,9 +1,11 @@
 {
   "mcpServers": {
     "clara": {
-      "command": "npx",
+      "command": "npm",
       "args": [
-        "-y",
+        "exec",
+        "--no",
+        "--",
         "clara-ipm",
         "mcp"
       ]

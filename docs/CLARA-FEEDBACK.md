@@ -45,3 +45,9 @@ what I got, and the workaround.
 - Workaround: the gate descriptions say what each waits for, and I claim gates only when their step is done.
   Suggestion: a `gate` ticket type, or a "waits for" field that keeps a ticket out of Ready without making
   it unclaimable.
+- Outcome (IMR-66): `.mcp.json` now runs `npm exec --no -- clara-ipm mcp`, which starts the local 0.1.0 and
+  fails with "npx canceled due to missing packages" where it is not installed. Rerunning
+  `clara setup claude` reports "would update .mcp.json", so it puts the unpinned form back; don't rerun it
+  without restoring this. Also: on npm, the bare name `clara` is a different, unrelated package
+  (`clara@0.4.11`), so an `npx -y clara` anywhere would install a stranger's code. The README's
+  "the command it installs is clara" makes that mistake easy.
