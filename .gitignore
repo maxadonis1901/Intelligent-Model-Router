@@ -4,8 +4,12 @@
 !.env.example
 
 # data and artifacts (live on Hugging Face, never in git)
-data/
+data/*
+!data/SOURCES.md
 artifacts/
+# gold prompt text can include "recipe only" sources: only ids, instructions and the blank sheet layout are committed
+gold/*.jsonl
+gold/human-labels.csv
 
 # model files
 *.onnx
