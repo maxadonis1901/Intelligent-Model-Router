@@ -6,10 +6,11 @@ status: todo
 priority: p2
 labels: [step2, labelling]
 epic: IMR-6
-depends_on: [IMR-14]
+links:
+  relates: [IMR-14]
 rank: i061
 created: 2026-11-25T21:02:14Z
-updated: 2026-11-25T21:02:14Z
+updated: 2026-11-25T23:47:51Z
 ---
 
 Brief: docs/SPEC.md, Step 2. Find the current Claude Sonnet id and OpenAI's closest equivalent, their prices, batch discounts, per-batch limits and lowest reasoning settings, from official docs. Record in docs/VERIFIED.md.

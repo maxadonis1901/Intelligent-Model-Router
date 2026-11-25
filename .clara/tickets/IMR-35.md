@@ -6,10 +6,11 @@ status: todo
 priority: p2
 labels: [step3, model]
 epic: IMR-7
-depends_on: [IMR-16]
+links:
+  relates: [IMR-16]
 rank: i07l
 created: 2026-11-25T21:02:16Z
-updated: 2026-11-25T21:02:16Z
+updated: 2026-11-25T23:47:53Z
 ---
 
 Brief: docs/SPEC.md, Step 3. Install laya in the venv, read its docs and source, run --help. Record findings in docs/VERIFIED.md.

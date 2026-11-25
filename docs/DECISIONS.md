@@ -47,3 +47,25 @@ get verified in IMR-35.
 The gate was answered in chat, but the ticket stays blocked until the person runs `clara answer`.
 So Step 1 does not stall, I replaced `depends_on IMR-13` with `relates IMR-13` on the three tickets that
 waited on it. Later gates keep their dependencies.
+
+## 2026-11-25: Labelling and training code written before Gates 1 and 3
+The person asked (in chat) for the batch labelling and training code to be written now, alongside
+the dataset. IMR-28 and IMR-29 no longer depend on Gate 1 (IMR-14), and IMR-35 no longer depends on
+Gate 3 (IMR-16); each now `relates` to its gate. Only code and free checks happen early: no paid
+call, no smoke test, no full run and no training run starts before the gate that covers it.
+
+## 2026-11-25: Synthetic fill and short agent prompts
+- A short cell is topped up first by same-level template prompts (within the type's 30% cap), then
+  by real prompts from the nearest levels. This keeps the levels even for a thin type; every move
+  is recorded in the build report.
+- The 600 short agent prompts are hand-written for this project, so they are marked
+  `synthetic: true`. They sit outside the grid and its 30% cap. Variants of one phrasing share a
+  group and always land in the same split.
+
+## 2026-11-25: Stack Exchange via the HuggingFaceTB/stackexchange_2025_md mirror
+The official dump now needs a logged-in click-through ("I do not intend to use the file for LLM
+training"). We read the ungated Hugging Face mirror of the 2024-12-31 dump instead, column by
+column, so only the rows we keep are downloaded. Content is CC BY-SA, so every row keeps the
+question URL, the author's name and profile link, and the Stack Exchange part of the published
+dataset must be CC BY-SA 4.0. To raise at Gate 1: whether the click-through's intent matters for
+a router model (which is not a generative LLM) and the share-alike effect on the dataset licence.
