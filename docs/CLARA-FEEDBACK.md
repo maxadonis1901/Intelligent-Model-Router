@@ -35,3 +35,13 @@ what I got, and the workaround.
   a fresh clone with no `npm install` it silently downloads and runs the latest `clara-ipm` from the
   registry. Flagged by an automated security review. Suggestion: write `npm exec --no -- clara mcp` (fails
   closed) when the package is a local dependency, or pin `clara-ipm@<version>`. Tracked in IMR-66.
+
+## 6. Gate tickets crowd the "Ready" list
+- Command: `clara` (the status view)
+- Expected: "Ready" shows the work an agent should pick up next.
+- Got: "Ready (7)" lists Gate 1 to Gate 5 first. Gate tickets have no dependencies (as the brief asks)
+  and are p0, so they rank as the most ready work long before their step exists. The header also says 7
+  but only 5 rows print, with no "and 2 more" line.
+- Workaround: the gate descriptions say what each waits for, and I claim gates only when their step is done.
+  Suggestion: a `gate` ticket type, or a "waits for" field that keeps a ticket out of Ready without making
+  it unclaimable.
