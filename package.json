@@ -1,0 +1,11 @@
+{
+  "name": "intelligent-model-router-workspace",
+  "private": true,
+  "description": "Dev tools for the Intelligent Model Router repo (not published).",
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "clara-ipm": "^0.1.0"
+  }
+}
