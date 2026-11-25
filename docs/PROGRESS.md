@@ -1,16 +1,17 @@
 # Progress
 
-**State (2026-11-25):** Step 0 done and waiting at Gate 0 (IMR-13). The repo is initialised, the brief
-is in docs/SPEC.md, and the Clara board (clara-ipm 0.1.0) holds 9 epics, 49 work tickets and 7 gate
-tickets. No code, data or paid jobs yet. Detail lives on the board: `npx clara board`.
+**State (2026-11-25):** Gate 0 answered in chat (remote set and pushed, train on this laptop, spend cap
+default 80 USD). Step 1 started: the shared files, the training package and the venv are done (IMR-20).
+Waiting on the person to switch Clara to gates review and approve the tickets in review, because every
+Step 1 ticket depends on the one before. Detail: `npx clara board`.
 
 ## Steps
-- [x] Step 0. Check in and set up the board (Gate 0 open)
-- [ ] Step 1. Build the dataset
+- [x] Step 0. Check in and set up the board (Gate 0 answered in chat; IMR-13 awaits `clara answer`)
+- [ ] Step 1. Build the dataset (IMR-20 done, in review)
 - [ ] Step 2. Label with two judges
 - [ ] Step 3. Train and evaluate
 - [ ] Step 4. Export and publish to Hugging Face
-- [ ] Step 5. The Python library
+- [ ] Step 5. The Python library (IMR-47 names checked: free)
 - [ ] Step 6. Claude Code integration
 - [ ] Step 7. The npm library
 - [ ] Step 8. CI/CD, docs and wrap-up

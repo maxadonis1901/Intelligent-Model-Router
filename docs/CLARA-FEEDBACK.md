@@ -51,3 +51,16 @@ what I got, and the workaround.
   without restoring this. Also: on npm, the bare name `clara` is a different, unrelated package
   (`clara@0.4.11`), so an `npx -y clara` anywhere would install a stranger's code. The README's
   "the command it installs is clara" makes that mistake easy.
+
+## 7. In `human` review mode a single agent cannot get past the first ticket of a chain
+- Command: `clara claim IMR-21 --as agent:claude` (IMR-21 depends on IMR-20, which is in review)
+- Expected: either in-review counts as "far enough" for a dependency, or a hint that review mode is the cause.
+- Got: `refused: IMR-21 waits for IMR-20.` (exit 3). Until a person approves each ticket, or switches to
+  `gates` with trusted checks, a dependency chain moves one ticket per human action.
+- Workaround: asked the person to set `review.mode gates`, set and trust the checks, and approve what is waiting.
+
+## 8. `conductor.on_approve` defaults to `pr`, which assumes a branch per ticket
+- Found in: `clara help approve` ("`pr` pushes the branch to origin and opens a pull request").
+- This build commits straight to `main` with the ticket id in each message, as the brief asks, so tickets
+  have no branch. Asked the person to set `conductor.on_approve none` so approval only records the decision.
+  Not obvious from `clara init`'s output that this default exists.
