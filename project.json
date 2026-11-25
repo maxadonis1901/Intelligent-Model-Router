@@ -1,0 +1,44 @@
+{
+  "project": "Intelligent Model Router",
+  "names": {
+    "github_repo": "intelligent-model-router",
+    "pypi_package": "intelligent-model-router",
+    "npm_package": "intelligent-model-router",
+    "python_import": "intelligent_model_router",
+    "command": "intelligent-model-router",
+    "command_alias": "imr",
+    "hf_model_repo": "intelligent-model-router-engine",
+    "hf_dataset_repo": "intelligent-model-router-dataset",
+    "clara_key": "IMR"
+  },
+  "github_remote": "https://github.com/sherwinvishesh/Intelligent-Model-Router",
+  "types_file": "schema/types.json",
+  "levels": {
+    "L1": "Everyday or grade school",
+    "L2": "High school, or a junior developer's task",
+    "L3": "Undergraduate, or a working professional's task",
+    "L4": "Graduate, or a senior specialist's task",
+    "L5": "Research or expert level"
+  },
+  "complexity_bands": [
+    { "name": "trivial", "upto": 0.20 },
+    { "name": "simple", "upto": 0.40 },
+    { "name": "moderate", "upto": 0.60 },
+    { "name": "hard", "upto": 0.80 },
+    { "name": "expert", "upto": 1.00 }
+  ],
+  "dataset": {
+    "seed": 20261125,
+    "total": 30000,
+    "per_type": 2100,
+    "per_cell": 420,
+    "short_agent_prompts": 600,
+    "short_agent_min_phrasings": 150,
+    "synthetic_max_share_per_type": 0.30,
+    "max_chars": 6000,
+    "splits": { "train": 27000, "validation": 1500, "test": 1500 },
+    "gold_per_type": 30
+  },
+  "model": { "max_tokens": 512 },
+  "labelling": { "budget_env": "LABEL_BUDGET_USD", "budget_default_usd": 80, "batch_size": 2000 }
+}

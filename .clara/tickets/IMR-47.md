@@ -2,7 +2,7 @@
 id: IMR-47
 title: Check package names on PyPI and npm
 type: task
-status: in_progress
+status: in_review
 priority: p2
 assignee: agent:claude
 labels: [step5, python]
@@ -11,7 +11,7 @@ links:
   relates: [IMR-13]
 rank: i0a9
 created: 2026-11-25T21:02:20Z
-updated: 2026-11-25T21:12:12Z
+updated: 2026-11-25T21:12:26Z
 started: 2026-11-25T21:12:12Z
 ---
 
