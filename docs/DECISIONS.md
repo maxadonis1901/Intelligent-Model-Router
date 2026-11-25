@@ -31,3 +31,19 @@ get verified in IMR-35.
 - Every ticket created with `--status todo` (Part E.4).
 - Ticket IMR-47 (package names on PyPI and npm) is placed early in Step 5's epic but only depends on
   Gate 0, so I can check it before Step 5 as the brief asks.
+
+## 2026-11-25. Gate 0 answers (given in chat, quoted on IMR-13)
+- GitHub remote: https://github.com/sherwinvishesh/Intelligent-Model-Router (private, was empty). Added as
+  `origin`; pushing is allowed from here on.
+- Training: on this laptop (M2 Pro, 16 GB, MPS), not Kaggle. This overrides my recommendation. Training
+  code will be built for MPS with small batches, gradient accumulation, frequent checkpoints and resume,
+  and the run will need the Mac kept awake (`caffeinate`).
+- Model and dataset go to Hugging Face later (Gate 5, as planned).
+- Spend cap: not answered, so the default `LABEL_BUDGET_USD=80` stands until changed.
+- "Complete the 3 in review": approving is a person-only Clara action (Part E.3), so I asked the person
+  to run `clara approve` rather than do it as them.
+
+## 2026-11-25. Removed the Gate 0 dependency from IMR-20, IMR-47 and IMR-55
+The gate was answered in chat, but the ticket stays blocked until the person runs `clara answer`.
+So Step 1 does not stall, I replaced `depends_on IMR-13` with `relates IMR-13` on the three tickets that
+waited on it. Later gates keep their dependencies.

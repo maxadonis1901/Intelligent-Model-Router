@@ -2,15 +2,16 @@
 id: IMR-4
 title: Install Clara and build the board
 type: task
-status: in_review
+status: done
 priority: p2
 assignee: agent:claude
 labels: [step0, clara]
 epic: IMR-1
 rank: i00p
 created: 2026-11-25T21:02:05Z
-updated: 2026-11-25T21:03:25Z
+updated: 2026-11-25T21:10:59Z
 started: 2026-11-25T21:02:40Z
+completed: 2026-11-25T21:10:59Z
 ---
 
 Brief: docs/SPEC.md, Part B1 and Part E. Install clara-ipm locally, init with key IMR, setup claude, write docs/IDEA.md, create epics, tickets and gate tickets.
