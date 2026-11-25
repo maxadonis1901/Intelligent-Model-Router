@@ -27,3 +27,11 @@ what I got, and the workaround.
 - Expected: epics grouped apart from tickets, or hidden from the todo column.
 - Got: the nine epics sit at the top of `todo` with the tickets, so the column reads as 62 items to
   do when 9 of them are containers. `clara next` might also offer an epic to an agent (not tried).
+
+## 5. `clara setup claude` writes an unpinned `npx -y clara-ipm mcp`
+- Command: `clara setup claude`
+- Expected: an MCP entry that runs the version this repo pins in package-lock.json.
+- Got: `"command": "npx", "args": ["-y", "clara-ipm", "mcp"]`. With a local install npx uses it, but in
+  a fresh clone with no `npm install` it silently downloads and runs the latest `clara-ipm` from the
+  registry. Flagged by an automated security review. Suggestion: write `npm exec --no -- clara mcp` (fails
+  closed) when the package is a local dependency, or pin `clara-ipm@<version>`. Tracked in IMR-66.
