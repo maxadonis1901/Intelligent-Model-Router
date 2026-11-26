@@ -53,3 +53,13 @@ def test_templates_respect_exclude_and_unknown_type():
     more = templates.generate("frontend_ui", "L2", 10, random.Random(0), exclude={r.text for r in first})
     assert not {r.text for r in first} & {r.text for r in more}
     assert templates.generate("creative", "L2", 10, random.Random(0)) == []
+
+
+def test_short_prompts_all_survive_exact_dedupe():
+    import random
+
+    from imr_training.dataset import short_agent
+    from imr_training.dataset.dedupe import exact_key
+
+    recs = short_agent.generate(600, random.Random("20261125:short-agent"))
+    assert len({exact_key(r.text) for r in recs}) == 600

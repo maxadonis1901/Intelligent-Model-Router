@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import random
 
+from .dedupe import exact_key
 from .record import Record
 
 SOURCE = "imr-short-agent"
@@ -318,9 +319,10 @@ def generate(n: int, rng: random.Random) -> list[Record]:
         attempts += 1
         if attempts > n * 50:
             raise RuntimeError("could not make enough distinct variants")
-        if text.lower() in seen:
+        key = exact_key(text)  # the build's exact dedupe key: variants must survive it
+        if key in seen:
             continue
-        seen.add(text.lower())
+        seen.add(key)
         counts[pid] += 1
         records.append(
             Record(
