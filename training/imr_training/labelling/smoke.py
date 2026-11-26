@@ -1,0 +1,199 @@
+"""Gate 2 smoke test: label a small sample with the normal API and measure the judges.
+
+Reports the model ids, both complexity distributions, Spearman correlation and mean absolute gap,
+type agreement, ten examples (the biggest disagreements first) and the full-run cost estimate at
+batch prices from real token counts and the measured output sizes.
+"""
+
+from __future__ import annotations
+
+import random
+from collections import Counter, defaultdict
+from statistics import mean, median
+
+import numpy as np
+
+from ..shared import band_for
+from .costs import check_budget, reply_cost
+from .parse import ParseError, parse_label
+from .pipeline import Labeller, Prompt
+from .store import append_jsonl, read_jsonl
+
+
+def pick_smoke(prompts: list[Prompt], n: int, seed: int) -> list[Prompt]:
+    """n training prompts, round-robin over types so every type is represented."""
+    pool = [p for p in prompts if p.split == "train"] or list(prompts)
+    by_type: dict[str, list[Prompt]] = defaultdict(list)
+    for p in pool:
+        by_type[p.type_hint].append(p)
+    rng = random.Random(seed)
+    queues = []
+    for t in sorted(by_type):
+        items = sorted(by_type[t], key=lambda p: p.id)
+        rng.shuffle(items)
+        queues.append(items)
+    out: list[Prompt] = []
+    while len(out) < n and any(queues):
+        for q in queues:
+            if q and len(out) < n:
+                out.append(q.pop())
+    return out
+
+
+def _rank(x: np.ndarray) -> np.ndarray:
+    """Ranks starting at 1, ties get their average rank."""
+    order = np.argsort(x, kind="mergesort")
+    ranks = np.empty(len(x), dtype=float)
+    sx = x[order]
+    i = 0
+    while i < len(x):
+        j = i
+        while j + 1 < len(x) and sx[j + 1] == sx[i]:
+            j += 1
+        ranks[order[i : j + 1]] = (i + j) / 2 + 1
+        i = j + 1
+    return ranks
+
+
+def spearman(a: list[float], b: list[float]) -> float:
+    if len(a) != len(b) or len(a) < 2:
+        return float("nan")
+    ra, rb = _rank(np.asarray(a, float)), _rank(np.asarray(b, float))
+    if ra.std() == 0 or rb.std() == 0:
+        return float("nan")
+    return float(np.corrcoef(ra, rb)[0, 1])
+
+
+def run_smoke(lab: Labeller, judge_names: list[str], n: int, seed: int) -> dict:
+    """Label the sample with every judge, skipping replies already saved. Returns counts per judge."""
+    chosen = pick_smoke(list(lab.prompts.values()), n, seed)
+    todo = {}
+    for name in judge_names:
+        judge = lab.judges[name]
+        done = {r["prompt_id"] for r in read_jsonl(lab.smoke_file(name)) if r.get("model") == judge.model}
+        todo[name] = [p.id for p in chosen if p.id not in done]
+    est = sum(lab.estimate_usd(name, ids, batch=False) for name, ids in todo.items() if ids)
+    check_budget(lab.spent_total(), lab.committed(), est, lab.cap)
+    for name, ids in todo.items():
+        judge = lab.judges[name]
+        for pid in ids:
+            reply = judge.label_one(pid, lab.prompts[pid].text)
+            append_jsonl(lab.smoke_file(name), reply.to_row() | {"model": judge.model})
+    return {name: len(ids) for name, ids in todo.items()}
+
+
+def _parsed(row: dict) -> tuple[str, int] | None:
+    if row.get("error"):
+        return None
+    try:
+        return parse_label(row.get("text"))
+    except ParseError:
+        return None
+
+
+def _distribution(scores: list[int]) -> dict:
+    bands = Counter(band_for(s / 100) for s in scores)
+    return {
+        "mean": round(mean(scores), 2) if scores else None,
+        "median": median(scores) if scores else None,
+        "bands": {b: bands.get(b, 0) for b in ("trivial", "simple", "moderate", "hard", "expert")},
+        "histogram_10": [
+            sum(1 for s in scores if lo <= s < lo + 10 or (lo == 90 and s == 100)) for lo in range(0, 100, 10)
+        ],
+    }
+
+
+def smoke_report(
+    lab: Labeller, judge_a: str, judge_b: str, n: int, seed: int, *, full_estimate: bool = True
+) -> dict:
+    chosen = pick_smoke(list(lab.prompts.values()), n, seed)
+    ja, jb = lab.judges[judge_a], lab.judges[judge_b]
+    rows = {
+        name: {r["prompt_id"]: r for r in read_jsonl(lab.smoke_file(name)) if r.get("model") == j.model}
+        for name, j in ((judge_a, ja), (judge_b, jb))
+    }
+    pairs, failures = [], Counter()
+    for p in chosen:
+        ra, rb = rows[judge_a].get(p.id), rows[judge_b].get(p.id)
+        la = _parsed(ra) if ra else None
+        lb = _parsed(rb) if rb else None
+        failures[judge_a] += ra is not None and la is None
+        failures[judge_b] += rb is not None and lb is None
+        if la and lb:
+            pairs.append((p, la, lb))
+    ca, cb = [a[1] for _, a, _ in pairs], [b[1] for _, _, b in pairs]
+    gaps = [a - b for a, b in zip(ca, cb, strict=True)]
+
+    ranked = sorted(pairs, key=lambda t: (-abs(t[1][1] - t[2][1]), t[0].id))
+    examples = ranked[:5]
+    examples += [t for t in ranked if t[1][0] != t[2][0] and t not in examples][:2]
+    rest = [t for t in pairs if t not in examples]
+    random.Random(seed).shuffle(rest)
+    examples += rest[: 10 - len(examples)]
+
+    def tokens(name):
+        u = [r["usage"].get("output_tokens", 0) for r in rows[name].values() if r.get("usage")]
+        return {"mean": round(mean(u), 2) if u else None, "max": max(u) if u else None}
+
+    report = {
+        "models": {judge_a: ja.model, judge_b: jb.model},
+        "sample": len(chosen),
+        "replies": {judge_a: len(rows[judge_a]), judge_b: len(rows[judge_b])},
+        "parse_failures": dict(failures),
+        "both_valid": len(pairs),
+        "distribution": {judge_a: _distribution(ca), judge_b: _distribution(cb)},
+        "spearman": round(spearman(ca, cb), 4) if pairs else None,
+        "mean_abs_gap": round(mean(abs(g) for g in gaps), 2) if gaps else None,
+        "mean_gap_a_minus_b": round(mean(gaps), 2) if gaps else None,
+        "type_agreement_percent": round(100 * sum(a[0] == b[0] for _, a, b in pairs) / len(pairs), 2)
+        if pairs
+        else None,
+        "type_hint_match_percent": {
+            judge_a: round(100 * sum(a[0] == p.type_hint for p, a, _ in pairs) / len(pairs), 2)
+            if pairs
+            else None,
+            judge_b: round(100 * sum(b[0] == p.type_hint for p, _, b in pairs) / len(pairs), 2)
+            if pairs
+            else None,
+        },
+        "output_tokens": {judge_a: tokens(judge_a), judge_b: tokens(judge_b)},
+        "smoke_cost_usd": {
+            name: round(
+                sum(reply_cost(r.get("usage"), r["model"], batch=False) for r in rows[name].values()), 4
+            )
+            for name in (judge_a, judge_b)
+        },
+        "examples": [
+            {
+                "id": p.id,
+                "type_hint": p.type_hint,
+                "text": p.text if len(p.text) <= 400 else p.text[:400] + " [...]",
+                judge_a: f"{a[0]},{a[1]}",
+                judge_b: f"{b[0]},{b[1]}",
+                "gap": a[1] - b[1],
+            }
+            for p, a, b in examples
+        ],
+    }
+    if full_estimate:
+        ids = list(lab.order)
+        per_judge = {}
+        for name in (judge_a, judge_b):
+            counts = lab.token_counts(name, ids)
+            out, how = lab.expected_output_tokens(name)
+            per_judge[name] = {
+                "prompts": len(ids),
+                "input_tokens": sum(counts.values()),
+                "output_tokens_per_reply": round(out, 2),
+                "output_basis": how,
+                "usd_batch": round(lab.estimate_usd(name, ids, batch=True), 2),
+            }
+        total = sum(v["usd_batch"] for v in per_judge.values())
+        report["full_run_estimate"] = {
+            "per_judge": per_judge,
+            "total_usd_batch": round(total, 2),
+            "already_spent_usd": round(lab.spent_total(), 4),
+            "cap_usd": lab.cap,
+            "fits_cap": lab.spent_total() + total <= lab.cap,
+        }
+    return report

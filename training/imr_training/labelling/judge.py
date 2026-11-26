@@ -1,0 +1,179 @@
+"""What a judge must do, and a fake judge that keeps its "server" on disk for crash tests.
+
+A judge labels one prompt synchronously (smoke test, retries) or many through its provider's batch
+API. Network trouble, rate limits and server errors raise TransientError: the command stops, nothing
+is recorded for that prompt, and a rerun picks up from the files.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Protocol
+
+from ..shared import type_names
+
+# Reply.error values that mean the request never ran: the prompt goes back into a future batch
+NOT_RUN = ("expired", "canceled")
+
+
+@dataclass
+class Reply:
+    prompt_id: str
+    text: str | None
+    usage: dict = field(default_factory=dict)
+    error: str | None = None
+    raw: dict = field(default_factory=dict)
+
+    def to_row(self) -> dict:
+        return {
+            "prompt_id": self.prompt_id,
+            "text": self.text,
+            "usage": self.usage,
+            "error": self.error,
+            "raw": self.raw,
+        }
+
+    @property
+    def ran(self) -> bool:
+        return not (self.error and self.error.split(":", 1)[0] in NOT_RUN)
+
+
+class TransientError(RuntimeError):
+    """Try again later: connection, rate limit or server error. Never recorded as an attempt."""
+
+
+class AmbiguousBatch(RuntimeError):
+    """A batch may have been created before a crash, and it cannot be identified safely."""
+
+
+class Judge(Protocol):
+    name: str
+    model: str
+    output_limit: int
+
+    def label_one(self, prompt_id: str, text: str) -> Reply: ...
+
+    def create_batch(self, items: list[tuple[str, str]], local_id: str) -> str: ...
+
+    def batch_state(self, batch_id: str) -> str:
+        """'running' or 'ended'."""
+        ...
+
+    def batch_results(self, batch_id: str) -> Iterator[Reply]: ...
+
+    def find_batch(self, local_id: str, created_after: float, n_requests: int, known: set[str]) -> str | None:
+        """The provider's id of a batch created for local_id, if one exists. AmbiguousBatch if unsure."""
+        ...
+
+    def count_tokens(self, text: str) -> int: ...
+
+
+def fake_label(judge_name: str, prompt_id: str) -> str:
+    """A deterministic plausible reply, different for the two fake judges."""
+    h = hashlib.blake2b(f"{judge_name}:{prompt_id}".encode(), digest_size=4).digest()
+    names = type_names()
+    return f"{names[h[0] % len(names)]},{int.from_bytes(h[1:3], 'big') % 101}"
+
+
+class FakeJudge:
+    """Behaves like a provider, with its server state in a folder so a new instance sees old batches.
+
+    bad_in_batch: prompt ids that get an unparseable reply inside a batch (the sync retry succeeds).
+    bad_always: prompt ids that get an unparseable reply every time.
+    polls_to_end: how many status checks a batch needs before it ends.
+    expire: batch numbers (1-based, in creation order) that expire without running.
+    crash_after_create: raise right after the Nth batch is created on the "server".
+    crash_in_results: raise while reading the results of the Nth batch, after half its rows.
+    """
+
+    output_limit = 16
+
+    def __init__(
+        self,
+        name: str,
+        model: str,
+        server_dir: Path,
+        *,
+        bad_in_batch: Iterable[str] = (),
+        bad_always: Iterable[str] = (),
+        polls_to_end: int = 1,
+        expire: Iterable[int] = (),
+        crash_after_create: int | None = None,
+        crash_in_results: int | None = None,
+        tokens: Callable[[str], int] | None = None,
+    ):
+        self.name, self.model = name, model
+        self.dir = Path(server_dir) / name
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.bad_in_batch, self.bad_always = set(bad_in_batch), set(bad_always)
+        self.polls_to_end, self.expire = polls_to_end, set(expire)
+        self.crash_after_create, self.crash_in_results = crash_after_create, crash_in_results
+        self.tokens = tokens or (lambda text: 600 + len(text) // 4)
+        self.sync_calls = 0
+
+    # server state -----------------------------------------------------------------------------
+    def _batches(self) -> list[dict]:
+        return [json.loads(p.read_text()) for p in sorted(self.dir.glob("batch_*.json"))]
+
+    def _save(self, b: dict) -> None:
+        (self.dir / f"{b['id']}.json").write_text(json.dumps(b))
+
+    def server_batches(self) -> list[dict]:
+        return self._batches()
+
+    # Judge ------------------------------------------------------------------------------------
+    def _reply(self, prompt_id: str, text: str, bad: bool) -> Reply:
+        out = "I think this is about debugging, maybe 60?" if bad else fake_label(self.name, prompt_id)
+        usage = {"input_tokens": self.tokens(text), "output_tokens": 6}
+        return Reply(prompt_id, out, usage, None, {"fake": True, "text": out})
+
+    def label_one(self, prompt_id: str, text: str) -> Reply:
+        self.sync_calls += 1
+        return self._reply(prompt_id, text, prompt_id in self.bad_always)
+
+    def create_batch(self, items: list[tuple[str, str]], local_id: str) -> str:
+        n = len(self._batches()) + 1
+        b = {
+            "id": f"batch_{n:04d}",
+            "number": n,
+            "local_id": local_id,
+            "items": items,
+            "polls": 0,
+        }
+        self._save(b)
+        if self.crash_after_create == n:
+            raise KeyboardInterrupt("simulated crash after the batch was created")
+        return b["id"]
+
+    def _get(self, batch_id: str) -> dict:
+        return json.loads((self.dir / f"{batch_id}.json").read_text())
+
+    def batch_state(self, batch_id: str) -> str:
+        b = self._get(batch_id)
+        b["polls"] += 1
+        self._save(b)
+        return "ended" if b["polls"] >= self.polls_to_end else "running"
+
+    def batch_results(self, batch_id: str) -> Iterator[Reply]:
+        b = self._get(batch_id)
+        items = b["items"]
+        for i, (pid, text) in enumerate(items):
+            if self.crash_in_results == b["number"] and i == len(items) // 2:
+                raise KeyboardInterrupt("simulated crash while downloading results")
+            if b["number"] in self.expire:
+                yield Reply(pid, None, {}, "expired", {"fake": True})
+            else:
+                yield self._reply(pid, text, pid in self.bad_in_batch or pid in self.bad_always)
+
+    def find_batch(self, local_id: str, created_after: float, n_requests: int, known: set[str]) -> str | None:
+        hits = [b["id"] for b in self._batches() if b["local_id"] == local_id and b["id"] not in known]
+        if len(hits) > 1:
+            raise AmbiguousBatch(f"{len(hits)} batches carry {local_id}")
+        return hits[0] if hits else None
+
+    def count_tokens(self, text: str) -> int:
+        return self.tokens(text)

@@ -1,0 +1,123 @@
+"""Claude judge through the Anthropic Python SDK (facts in docs/VERIFIED.md, "Judge models")."""
+
+from __future__ import annotations
+
+import itertools
+from collections.abc import Iterator
+
+from .judge import AmbiguousBatch, Reply, TransientError
+from .prompt import system_prompt, user_message
+
+MODEL = "claude-sonnet-5-5"
+
+
+def _usage(u) -> dict:
+    return {
+        "input_tokens": u.input_tokens or 0,
+        "output_tokens": u.output_tokens or 0,
+        "cache_creation_input_tokens": getattr(u, "cache_creation_input_tokens", 0) or 0,
+        "cache_read_input_tokens": getattr(u, "cache_read_input_tokens", 0) or 0,
+    }
+
+
+def _text(message) -> str:
+    return "".join(b.text for b in message.content if b.type == "text")
+
+
+class AnthropicJudge:
+    name = "claude"
+    model = MODEL
+    output_limit = 16  # "architecture_planning,100" is well under 16 tokens
+
+    def __init__(self, client=None):
+        if client is None:
+            import anthropic
+
+            client = anthropic.Anthropic(max_retries=4)
+        self.client = client
+
+    def params(self, text: str) -> dict:
+        """Request parameters. No temperature: Sonnet 5.5 rejects non-default sampling values.
+        Thinking `between_tools` gives no thinking for a single tool-free turn; `disabled` is a 400."""
+        return {
+            "model": self.model,
+            "max_tokens": self.output_limit,
+            "system": system_prompt(),
+            "messages": [{"role": "user", "content": user_message(text)}],
+            "thinking": {"type": "between_tools"},
+        }
+
+    def _call(self, fn, *args, **kwargs):
+        import anthropic
+
+        try:
+            return fn(*args, **kwargs)
+        except (anthropic.RateLimitError, anthropic.APIConnectionError, anthropic.InternalServerError) as e:
+            raise TransientError(f"{type(e).__name__}: try again later") from e
+        except anthropic.APIStatusError as e:
+            if e.status_code >= 500 or e.status_code == 529:
+                raise TransientError(f"HTTP {e.status_code}: try again later") from e
+            raise
+
+    def label_one(self, prompt_id: str, text: str) -> Reply:
+        import anthropic
+
+        try:
+            msg = self._call(self.client.messages.create, **self.params(text))
+        except anthropic.BadRequestError as e:
+            return Reply(prompt_id, None, {}, f"errored:bad_request:{e.status_code}", {"error": str(e)})
+        return Reply(prompt_id, _text(msg), _usage(msg.usage), None, msg.model_dump(mode="json"))
+
+    def create_batch(self, items: list[tuple[str, str]], local_id: str) -> str:
+        from anthropic.types.message_create_params import MessageCreateParamsNonStreaming
+        from anthropic.types.messages.batch_create_params import Request
+
+        requests = [
+            Request(custom_id=pid, params=MessageCreateParamsNonStreaming(**self.params(text)))
+            for pid, text in items
+        ]
+        return self._call(self.client.messages.batches.create, requests=requests).id
+
+    def batch_state(self, batch_id: str) -> str:
+        b = self._call(self.client.messages.batches.retrieve, batch_id)
+        return "ended" if b.processing_status == "ended" else "running"
+
+    def batch_results(self, batch_id: str) -> Iterator[Reply]:
+        for r in self._call(self.client.messages.batches.results, batch_id):
+            raw = r.model_dump(mode="json")
+            kind = r.result.type
+            if kind == "succeeded":
+                m = r.result.message
+                yield Reply(r.custom_id, _text(m), _usage(m.usage), None, raw)
+            elif kind == "errored":
+                err = getattr(getattr(r.result, "error", None), "error", None)
+                yield Reply(r.custom_id, None, {}, f"errored:{getattr(err, 'type', 'unknown')}", raw)
+            else:  # canceled or expired: the request never ran
+                yield Reply(r.custom_id, None, {}, kind, raw)
+
+    def find_batch(self, local_id: str, created_after: float, n_requests: int, known: set[str]) -> str | None:
+        """Message batches carry no metadata, so match on creation time and request count."""
+        hits = []
+        for b in itertools.islice(self._call(self.client.messages.batches.list, limit=100), 200):
+            c = b.request_counts
+            total = c.processing + c.succeeded + c.errored + c.canceled + c.expired
+            recent = b.created_at.timestamp() >= created_after - 120
+            if recent and total == n_requests and b.id not in known:
+                hits.append(b.id)
+        if len(hits) > 1:
+            raise AmbiguousBatch(
+                f"{len(hits)} Claude batches of {n_requests} requests were created after the crash: "
+                f"{hits}. Check them in the Anthropic console, then record the right one."
+            )
+        return hits[0] if hits else None
+
+    def count_tokens(self, text: str) -> int:
+        p = self.params(text)
+        r = self._call(
+            self.client.messages.count_tokens,
+            model=p["model"],
+            system=p["system"],
+            messages=p["messages"],
+            thinking=p["thinking"],
+        )
+        return r.input_tokens
