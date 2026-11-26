@@ -19,6 +19,8 @@ class Example:
     text: str
     split: str
     complexity: float
+    complexity_a: int
+    complexity_b: int
     type: str | None  # None when the judges disagreed and neither matched type_hint
     type_a: str
     type_b: str
@@ -46,6 +48,8 @@ def load(split: str, build_dir: Path = BUILD_DIR, labels: Path = LABELS) -> list
                 text=row["text"],
                 split=split,
                 complexity=float(lab["complexity"]),
+                complexity_a=int(lab["complexity_a"]),
+                complexity_b=int(lab["complexity_b"]),
                 type=lab["type"],
                 type_a=lab["type_a"],
                 type_b=lab["type_b"],

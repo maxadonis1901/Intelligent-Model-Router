@@ -39,6 +39,14 @@
     "splits": { "train": 27000, "validation": 1500, "test": 1500 },
     "gold_per_type": 30
   },
-  "model": { "max_tokens": 512 },
+  "model": {
+    "max_tokens": 512,
+    "base": "convaiinnovations/laya",
+    "base_revision": "55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851",
+    "max_len": 512,
+    "head_max_len": 192,
+    "score_levels": 5,
+    "truncation_margin": 8
+  },
   "labelling": { "budget_env": "LABEL_BUDGET_USD", "budget_default_usd": 80, "batch_size": 2000 }
 }

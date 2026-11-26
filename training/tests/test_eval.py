@@ -83,6 +83,8 @@ def _fake_project(tmp_path, n=600, seed=0):
                     "id": pid,
                     "status": "ok" if i % 50 else "failed",
                     "complexity": cx,
+                    "complexity_a": round(cx * 100),
+                    "complexity_b": round(cx * 100),
                     "type": ty if agreed else None,
                     "type_a": ty,
                     "type_b": ty if agreed else types[0],
