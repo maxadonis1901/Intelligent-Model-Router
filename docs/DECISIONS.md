@@ -86,3 +86,16 @@ Facts in `docs/VERIFIED.md` (Laya section). Laya 0.5.4 takes soft targets for bo
 - **Resume and export:** `laya-train` saves weights per epoch but cannot resume, and Laya ships no
   ONNX exporter. IMR-38 writes a driver that saves optimizer state, and the npm/Python ONNX path needs
   our own exporter (to raise if it turns out larger than a ticket).
+
+## 2026-11-25: The owner runs labelling and training with two scripts
+
+The owner asked to start labelling and training themselves, not have the agent run them. So:
+- `./start_labeling.sh` checks the venv, the two key names in `.env` (values never printed) and the
+  built dataset, runs the 100-prompt smoke test, prints the full-run estimate from real token counts,
+  and asks before each step that spends money. Answering yes at the prompt is the Gate 2 approval.
+  Then `python -m imr_training.labelling run --yes` submits, collects every 5 minutes, retries
+  unusable replies once and builds `artifacts/labels/labels.jsonl`. The spend cap still applies in code.
+- `./start_training.sh` refuses to start while any label is pending, then runs the baselines, writes
+  the Laya data and fine-tunes with `imr_training.model.train` (gradient checkpointing on, micro-batch
+  4 x 16 accumulation, so 64 prompts per update, to fit 16 GB). Both scripts are safe to stop and rerun.
+- The agent never starts either one.

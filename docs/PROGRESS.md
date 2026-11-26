@@ -1,9 +1,10 @@
 # Progress
 
-**State (2026-11-25):** Gate 0 answered in chat (remote set and pushed, train on this laptop, spend cap
-default 80 USD). Step 1 started: the shared files, the training package and the venv are done (IMR-20).
-Waiting on the person to switch Clara to gates review and approve the tickets in review, because every
-Step 1 ticket depends on the one before. Detail: `npx clara board`.
+**State (2026-11-25, evening):** Dataset code done; the final 30,000 + 420 build runs as soon as the
+last Stack Exchange sites finish downloading (a trial build on the sources so far already gives
+exactly 30,000 + 420). Labelling and training code are done and wrapped in two scripts the owner
+runs: `./start_labeling.sh` (needs both keys in `.env`) and then `./start_training.sh`. The agent
+does not run either. The router library (IMR-48) is paused, with a security fix noted on the ticket.
 
 ## Steps
 - [x] Step 0. Check in and set up the board (Gate 0 answered in chat; IMR-13 awaits `clara answer`)
@@ -17,4 +18,4 @@ Step 1 ticket depends on the one before. Detail: `npx clara board`.
 - [ ] Step 8. CI/CD, docs and wrap-up
 
 ## In flight
-Nothing. No batches, no training runs.
+The Stack Exchange fetch (data/raw/fetch.log). No batches, no training runs.
