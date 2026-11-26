@@ -49,6 +49,8 @@ class RunConfig:
     weight_decay: float = 0.01
     grad_clip: float = 1.0
     loss: str = "rlcd"
+    gradient_checkpointing: bool = True
+    freeze_encoder: bool = False
     seed: int = 20261125
     save_every: int = 100  # optimizer updates between resume checkpoints
     limit: int | None = None  # use only the first N training cases (smoke runs)
@@ -229,7 +231,7 @@ def _laya_loss(model, tok, cfg: RunConfig, device, max_len: int, head_max_len: i
             for it in chunk
         ]
         batch = collate_items([enc], tok.pad_token_id)
-        logits = _forward(model, batch, device, False, False)
+        logits = _forward(model, batch, device, False, cfg.freeze_encoder)
         mask, target = batch["marker_mask"].to(device), batch["target"].to(device)
         if cfg.loss == "rlcd":
             sigma = sigma_at(epoch, cfg.epochs, defaults["sigma_start"], defaults["sigma_end"])
@@ -275,17 +277,20 @@ def finetune(cfg: RunConfig) -> dict:
     identity = cfg.identity() | {"data_sha256": file_sha256(cfg.data), "base": base}
     print(f"train items {len(items)}, validation items {len(val_items)}, skipped {skipped}, device {device}")
 
-    groups = [
-        {
-            "params": [p for n, p in model.named_parameters() if n.startswith("encoder.")],
-            "lr": cfg.encoder_lr,
-        },
-        {
-            "params": [p for n, p in model.named_parameters() if not n.startswith("encoder.")],
-            "lr": cfg.head_lr,
-        },
-    ]
-    model.head_checkpointing = False
+    # Memory: fp32 weights, gradients and AdamW state of the encoder alone take about 6 GB, so
+    # recompute activations in the backward pass (Laya enables this only with CUDA AMP), or train
+    # only the head with the encoder frozen, as Laya's --freeze-encoder does.
+    if cfg.freeze_encoder:
+        for p in model.encoder.parameters():
+            p.requires_grad_(False)
+    elif cfg.gradient_checkpointing and hasattr(model.encoder, "gradient_checkpointing_enable"):
+        model.encoder.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    model.head_checkpointing = cfg.gradient_checkpointing and not cfg.freeze_encoder
+    trainable = [(n, p) for n, p in model.named_parameters() if p.requires_grad]
+    groups = [{"params": [p for n, p in trainable if not n.startswith("encoder.")], "lr": cfg.head_lr}]
+    if not cfg.freeze_encoder:
+        encoder = [p for n, p in trainable if n.startswith("encoder.")]
+        groups.insert(0, {"params": encoder, "lr": cfg.encoder_lr})
     loop = ResumableLoop(
         model,
         groups,
@@ -361,6 +366,8 @@ def main(argv: list[str] | None = None) -> None:
         ap.add_argument(f"--{f.replace('_', '-')}", dest=f, type=float, default=getattr(RunConfig, f))
     ap.add_argument("--limit", type=int)
     ap.add_argument("--stop-after", dest="stop_after", type=int)
+    ap.add_argument("--no-gradient-checkpointing", dest="gradient_checkpointing", action="store_false")
+    ap.add_argument("--freeze-encoder", dest="freeze_encoder", action="store_true")
     cfg = RunConfig(**vars(ap.parse_args(argv)))
     r = finetune(cfg)
     print(json.dumps({k: v for k, v in r.items() if k in ("finished", "updates", "epoch", "epoch_loss")}))

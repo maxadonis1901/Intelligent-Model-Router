@@ -7,6 +7,7 @@
     python -m imr_training.labelling collect           download every finished batch
     python -m imr_training.labelling retry --yes       one synchronous retry for unusable batch replies
     python -m imr_training.labelling build             combine both judges into artifacts/labels/labels.jsonl
+    python -m imr_training.labelling run --yes         all of it: submit, wait and collect, retry, build
 
 Every command can be rerun at any time; state comes from the files under artifacts/labels/.
 Commands that spend money need --yes. Keys come from .env and are never printed.
@@ -33,7 +34,7 @@ DEFAULT_PROMPTS = [
     REPO_ROOT / "data" / "build" / "gold.jsonl",
 ]
 KEYS = {"claude": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
-PAID = {"smoke", "submit", "retry"}
+PAID = {"smoke", "submit", "retry", "run"}
 
 
 def make_judges(names: list[str], fake: Path | None) -> dict:
@@ -84,9 +85,49 @@ def estimate_report(lab: Labeller, names: list[str]) -> dict:
     }
 
 
+def _open(st: dict) -> dict:
+    """Prompts per judge that still need work: in flight, waiting for a retry, or never sent."""
+    return {
+        j: {k: v[k] for k in ("in_flight", "needs_retry", "missing") if v[k]} for j, v in st["judges"].items()
+    }
+
+
+def run_all(lab: Labeller, names: list[str], poll: float, max_batches: int | None, sleep=time.sleep) -> dict:
+    """Submit what is unlabelled, collect finished batches every `poll` seconds, retry unusable
+    replies once, and build labels.jsonl. Safe to stop at any point and rerun."""
+    stalled = 0
+    while True:
+        lab.collect(names)
+        st = lab.status()
+        if any(v["missing"] for v in st["judges"].values()):
+            lab.submit(names, max_batches=max_batches)
+        st = lab.status()
+        if any(v["needs_retry"] for v in st["judges"].values()):
+            lab.retry(names)
+            st = lab.status()
+        left = _open(st)
+        spent = sum(st["spent_usd"].values())
+        stamp = time.strftime("%H:%M:%S")
+        if not any(left.values()):
+            print(
+                f"[{stamp}] every prompt has a final answer from both judges; spent ${spent:.2f}", flush=True
+            )
+            break
+        in_flight = sum(v.get("in_flight", 0) for v in left.values())
+        stalled = 0 if in_flight else stalled + 1
+        if stalled >= 3:
+            raise SystemExit(f"nothing in flight but prompts are still open: {left}. Check `status`.")
+        print(f"[{stamp}] waiting on {left}; spent ${spent:.2f} of ${lab.cap:.0f}", flush=True)
+        sleep(poll)
+    counts = lab.build(names[0], names[1])
+    return {"labels": counts, "status": lab.status()}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m imr_training.labelling", description=__doc__.split("\n")[0])
-    ap.add_argument("command", choices=["status", "estimate", "smoke", "submit", "collect", "retry", "build"])
+    ap.add_argument(
+        "command", choices=["status", "estimate", "smoke", "submit", "collect", "retry", "build", "run"]
+    )
     ap.add_argument("--prompts", type=Path, nargs="+", default=DEFAULT_PROMPTS)
     ap.add_argument("--root", type=Path, default=LABELS_DIR)
     ap.add_argument("--judges", default="claude,openai", help="comma separated; the first is judge A")
@@ -94,6 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--yes", action="store_true", help="allow commands that spend money")
     ap.add_argument("--n", type=int, default=100, help="smoke test size")
     ap.add_argument("--max-batches", type=int)
+    ap.add_argument("--poll", type=float, default=300, help="seconds between checks in `run`")
     args = ap.parse_args(argv)
 
     try:
@@ -135,6 +177,10 @@ def main(argv: list[str] | None = None) -> int:
             out = lab.collect(names) | {"status": lab.status()}
         elif args.command == "retry":
             out = lab.retry(names)
+        elif args.command == "run":
+            if len(names) != 2:
+                ap.error("run combines two judges")
+            out = run_all(lab, names, args.poll, args.max_batches)
         else:
             if len(names) != 2:
                 ap.error("build combines two judges")

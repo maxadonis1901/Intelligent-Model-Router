@@ -228,3 +228,26 @@ def test_cli_estimate_writes_a_file(tmp_path):
     saved = json.loads((root / "estimate.json").read_text())
     assert saved["per_judge"]["claude"]["prompts"] == 5 and saved["per_judge"]["claude"]["input_tokens"] > 0
     assert saved["fits_cap"] and saved["per_judge"]["openai"]["output_basis"].startswith("output limit")
+
+
+def test_run_all_waits_retries_and_builds(tmp_path):
+    from imr_training.labelling.__main__ import run_all
+
+    new = make(
+        tmp_path,
+        claude={"bad_in_batch": {"imr-0003"}, "polls_to_end": 3},
+        openai={"bad_always": {"imr-0007"}},
+    )
+    lab = new()
+    naps = []
+    out = run_all(lab, ["claude", "openai"], poll=60, max_batches=None, sleep=naps.append)
+    assert out["labels"] == {"ok": 24, "failed": 1}
+    assert naps and all(n == 60 for n in naps)  # it waited for the slow judge
+    # a rerun after everything is done sends nothing new and does not wait
+    again = []
+    assert run_all(new(), ["claude", "openai"], poll=60, max_batches=None, sleep=again.append)["labels"] == {
+        "ok": 24,
+        "failed": 1,
+    }
+    assert again == []
+    assert len(FakeJudge("claude", "fake-a", tmp_path / "server").server_batches()) == 3
