@@ -69,3 +69,20 @@ column, so only the rows we keep are downloaded. Content is CC BY-SA, so every r
 question URL, the author's name and profile link, and the Stack Exchange part of the published
 dataset must be CC BY-SA 4.0. To raise at Gate 1: whether the click-through's intent matters for
 a router model (which is not a generative LLM) and the share-alike effect on the dataset licence.
+
+## 2026-11-25: How labels map onto Laya (IMR-35)
+Facts in `docs/VERIFIED.md` (Laya section). Laya 0.5.4 takes soft targets for both question kinds, so:
+- **Complexity** is a `score` question with five levels, one per rubric band (trivial … expert). Each
+  judge's 0–100 value maps to the level scale (`value / 100 × 4`) and is split linearly between its
+  two neighbouring levels; the two judges get half the mass each. The expected level over this target
+  is exactly the averaged label × 4, so the spec's `complexity` is preserved and disagreement is kept.
+  Inference: `score = expected level / 4`.
+- **Type** is a `choice` over the 15 names. Resolved rows train one-hot; unresolved rows
+  (`type_agreed: false`) train 50/50 over the two judges' types, the spec's split target.
+- **Truncation:** Laya keeps only the start of a long prompt. We cut to start + end ourselves (one
+  shared function, also used at inference) so Laya's own cut never fires.
+- **Base revision:** pinned to Laya's reviewed SHA `55cf4c4e…` of `convaiinnovations/laya`
+  (Apache-2.0), downloaded into the cache and passed to `laya-train --base` as a path.
+- **Resume and export:** `laya-train` saves weights per epoch but cannot resume, and Laya ships no
+  ONNX exporter. IMR-38 writes a driver that saves optimizer state, and the npm/Python ONNX path needs
+  our own exporter (to raise if it turns out larger than a ticket).

@@ -40,3 +40,32 @@ an existing project; that is only known when the name is claimed.
 | OpenAI batches | up to 50,000 requests and 200 MB per input file, one model per file, `completion_window: "24h"`, endpoint `/v1/responses`; failed and expired requests go to `error_file_id`; completed requests of an expired batch are billed and returned | https://developers.openai.com/api/docs/guides/batch.md |
 
 The brief asks for temperature 0 "where supported": neither judge supports it, so the judges run at their default sampling.
+
+## Laya (2026-11-25, IMR-35)
+Checked on `laya==0.5.4` (installed in `.venv`, `laya-train --help` run) by reading its source, plus the
+base checkpoint's config on the Hub. Line numbers refer to the 0.5.4 wheel.
+
+| Question | Found | How |
+|---|---|---|
+| Training format | JSONL rows `{state, questions, gold}` or `{state, questions, expected}`; several questions per row share one tokenised state. Question types `choice`, `score`, `noul` (yes/no); each needs `instructions` and `criteria` | `train.py:320-361`, `common.py:19`, `agent.py:1114-1196` |
+| Score levels | K = `len(criteria)`, chosen by us. A target is on the level scale [0, K-1]; a fractional value is split linearly between the two neighbouring levels. Inference returns the expected value over level probabilities, also on [0, K-1] | `train.py:255-263`, `agent.py:1505` |
+| Soft targets | Yes, for both. `gold[qid].probabilities`: label → p for `choice`, `"0".."K-1"` → p for `score`; renormalised | `train.py:167-193` |
+| Calibration | Temperature scaling per question type (and per option-count bucket with ≥ 2000 items), fitted on 10% of training items (max 400), clamped to [0.5, 5]. The held-out slice is per item, not per prompt | `train.py:108-109, 474-488, 1017, 1138`, `calibrate.py:41-43`, `common.py:1033` |
+| Flags | `--data --eval --out --base --epochs(4) --micro-batch(8) --grad-accum(8) --encoder-lr(2.5e-5) --head-lr(1e-4) --loss {rlcd,soft-ce} --label-smoothing --shuffle-options --freeze-encoder --device --seed --max-len --head-max-len --dry-run` | `laya-train --help` |
+| MPS | Yes: `--device auto` picks cuda, then mps. AMP only on CUDA. Torch 2.15 in `.venv` reports MPS available | `train.py:528-537, 657`; `torch.backends.mps.is_available()` |
+| Checkpoints and resume | `checkpoint_latest/` after every epoch. **No resume**: optimizer and scheduler state are not saved, weights are saved in fp16 | `train.py:595, 1125-1130` |
+| `--dry-run` | Builds items and prints stats without training; still downloads the base weights if they are not cached | `train.py:560-561, 1282-1331` |
+| Truncation | **Keeps the start only** for string states (`state_ids[:room]`), `max_len` 512, `head_max_len` 192. 15 options overflow the head budget and are cut to 11 tokens each; identical options are dropped | `common.py:205, 245-258`, `train.py:290, 309-310` |
+| Base model | `convaiinnovations/laya`: encoder `answerdotai/ModernBERT-large` (28 layers, hidden 1024), `max_len` 512, `head_max_len` 192, bf16. Licence `apache-2.0` (model card) | `rl_agent_config.json` and `encoder/config.json` at the reviewed revision; `HfApi.model_info` |
+| Revision | Hub head is `246177e5…`; Laya's own reviewed SHA is `55cf4c4ebb4ebe31b2550e8bdf3bd21b99753851`, but `laya-train` does not pin a revision. We pin the reviewed SHA by downloading it ourselves and passing the local path as `--base` | `revisions.py:28-30`, `train.py:558-564` |
+| Export | **No built-in ONNX export** (the runtime refers to an `export_onnx.py` that is not shipped). The ONNX runtime expects inputs `input_ids`, `attention_mask` (int64 [N,L]), `marker_pos` int64 [N,K], `marker_mask` bool [N,K], `qtype` int64 [N]; outputs `logits`, `act_logits` | `onnx_agent.py:54-73, 194-202, 849` |
+| Inference | `laya.load(path)` then `agent.predict(state, questions)` → `answers[qid]` with `choice`/`score`, `probabilities`, `confidence` | `agent.py:1494-1522, 2129, 2237` |
+
+**What this means for the plan** (decision recorded in `docs/DECISIONS.md`):
+- Score K: five levels, one per rubric band. The 0–1 label becomes `complexity × 4` as `expected` (split
+  between neighbouring levels), and the judges' two values become a two-level soft target. Output `score` = expected level ÷ 4.
+- Type disagreement without a resolved label trains as a 50/50 `probabilities` target over the two judges' types (the spec's split target).
+- Truncation: we cut each prompt to start + end ourselves so it fits the state budget, so Laya's head-only
+  cut never fires. The same function runs at inference in both libraries.
+- Resume and ONNX export are ours to write: a training driver that saves optimizer state, and an exporter
+  matching the input names above.
