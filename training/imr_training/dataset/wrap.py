@@ -98,6 +98,42 @@ PHRASINGS: dict[str, list[str]] = {
         "Story prompt: {x}\nWrite it.",
         "Write a piece of fiction from this idea: {x}",
     ],
+    "fix_code": [
+        "This {lang} code has a bug. Find it and fix it.\n\n{x}",
+        "My {lang} function gives the wrong result. What's wrong with it?\n\n{x}",
+        "Debug this {lang} code and explain the fix:\n\n{x}",
+        "Something is off in this {lang} solution. Can you spot the bug?\n\n{x}",
+    ],
+    "edit_file": [
+        "Here is my {lang} file:\n\n{x}\n\n{task}",
+        "{task}\n\n{x}",
+        "Can you update this {lang} so that: {task}\n\n{x}",
+        "Change this {lang} code. {task}\n\n{x}",
+    ],
+    "tools": [
+        "{x}\n\nYou can use these tools:\n{tools}",
+        "Available tools:\n{tools}\n\nRequest: {x}",
+        "You have access to the following functions:\n{tools}\n\n{x}",
+        "{x}\n\nTools you may call:\n{tools}",
+    ],
+    "premises": [
+        "Premises:\n{x}\n\nConclusion: {claim}\n"
+        "Is the conclusion true, false, or uncertain given the premises?",
+        "Given the following statements:\n{x}\n\nDoes it follow that {claim}? Answer true, false or unknown.",
+        "{x}\n\nBased only on the above, is this true: {claim}",
+    ],
+    "passages": [
+        "Read the passages and answer the question.\n\n{x}\n\nQuestion: {question}",
+        "{x}\n\nUsing the information above, answer: {question}",
+        "Here are some paragraphs:\n\n{x}\n\n{question}",
+    ],
+    "report": [
+        "Summarise this section of a government report for a busy policymaker:\n\n{x}",
+        "Write an executive summary of the following report excerpt, with the key findings and "
+        "recommendations:\n\n{x}",
+        "Pull out the main findings and recommendations from this report text:\n\n{x}",
+        "Condense this report into a one-page brief:\n\n{x}",
+    ],
     "multiple_choice": [
         "{x}\n\n{options}",
         "{x}\n\n{options}\n\nWhich option is correct?",
