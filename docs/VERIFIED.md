@@ -24,3 +24,19 @@ an existing project; that is only known when the name is claimed.
 | 18 MCP tools incl. the eleven named | True: 18 listed in the bundled `plugin/skills/clara/tools.md`, all eleven present | package files |
 | `review.mode` can make checks approve | `gates` is one of `human`, `agent`, `gates` | `dist/schemas/config.schema.json` |
 | `clara serve` | Agents cannot start it: "the page acts for a person" | `clara help serve` |
+
+## Judge models (2026-11-25, IMR-28)
+| Fact | Found | How |
+|---|---|---|
+| Claude judge | `claude-sonnet-5-5`: $2 input / $10 output per 1M tokens; Message Batches cost half ($1 / $5) | claude-api reference (bundled skill, models and pricing tables) |
+| Claude: thinking off | `thinking={"type":"between_tools"}` gives no thinking for a single tool-free turn; `{"type":"disabled"}` returns HTTP 400 on Sonnet 5.5 | claude-api reference |
+| Claude: sampling | Sonnet 5.5 rejects non-default `temperature`/`top_p`/`top_k` (HTTP 400), so none are sent | claude-api reference |
+| Claude batches | up to 100,000 requests or 256 MB per batch; most finish within an hour, all within 24 h; results kept 29 days; results arrive in any order (key by `custom_id`) | claude-api reference (batches) |
+| Claude token counts | `client.messages.count_tokens(model, system, messages).input_tokens` | claude-api reference |
+| OpenAI judge | `gpt-6.2-sol`: $2 input / $10 output per 1M tokens, Batch $1 / $5. The same price point as Sonnet 5.5; OpenAI calls it the "go-to model for everyday work" | https://developers.openai.com/api/docs/models/gpt-6.2-sol.md and https://developers.openai.com/api/docs/pricing.md |
+| OpenAI: lowest reasoning | `gpt-6.2-sol` rejects `reasoning.effort: "none"`; the migration guide says to use `low` in place of `none` or `minimal`. We send `low` | https://developers.openai.com/api/docs/guides/reasoning.md, https://developers.openai.com/api/docs/guides/latest-model.md |
+| OpenAI: sampling | `temperature`, `top_p` and `top_logprobs` are unsupported on GPT-6.2 models (omit them) | latest-model guide |
+| OpenAI: output limit | reasoning tokens count against `max_output_tokens`; hitting it gives `status: "incomplete"`, possibly with no visible text, still billed. So the OpenAI limit is larger than the Claude one | reasoning guide |
+| OpenAI batches | up to 50,000 requests and 200 MB per input file, one model per file, `completion_window: "24h"`, endpoint `/v1/responses`; failed and expired requests go to `error_file_id`; completed requests of an expired batch are billed and returned | https://developers.openai.com/api/docs/guides/batch.md |
+
+The brief asks for temperature 0 "where supported": neither judge supports it, so the judges run at their default sampling.

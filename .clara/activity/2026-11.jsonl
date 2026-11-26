@@ -132,3 +132,5 @@
 {"v":1,"id":"01M8AHQJA9BW110ET6X2YM7JQN","ts":"2026-11-25T23:47:52Z","actor":"agent:claude","kind":"linked","ticket":"IMR-29","data":{"kind":"relates","target":"IMR-14"}}
 {"v":1,"id":"01M8AHQJMXEW6RMDJXQXZJVC0G","ts":"2026-11-25T23:47:52Z","actor":"agent:claude","kind":"unlinked","ticket":"IMR-35","data":{"kind":"depends_on","target":"IMR-16"}}
 {"v":1,"id":"01M8AHQK1M5ZFHP2BSB5AN48VJ","ts":"2026-11-25T23:47:53Z","actor":"agent:claude","kind":"linked","ticket":"IMR-35","data":{"kind":"relates","target":"IMR-16"}}
+{"v":1,"id":"01M8AHQN3C6FYHTGQZGE27CK4Z","ts":"2026-11-25T23:47:55Z","actor":"agent:claude","kind":"claimed","ticket":"IMR-28","data":{"from":"todo","to":"in_progress","assignee":"agent:claude"}}
+{"v":1,"id":"01M8AHQNFPN2ZS9XKB5AMVQZPE","ts":"2026-11-25T23:47:55Z","actor":"agent:claude","kind":"claimed","ticket":"IMR-29","data":{"from":"todo","to":"in_progress","assignee":"agent:claude"}}
