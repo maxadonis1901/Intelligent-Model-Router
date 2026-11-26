@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "preset": "balanced",
+  "target": "claude-code",
+  "tiers": [
+    { "upto": 0.20, "model": "haiku" },
+    { "upto": 0.60, "model": "sonnet" },
+    { "upto": 1.00, "model": "opus" }
+  ],
+  "types": {},
+  "type_min_confidence": 0.6,
+  "default_model": "sonnet",
+  "unsure": { "below_confidence": 0.5, "action": "escalate" },
+  "rules": [],
+  "command": null,
+  "model_source": {
+    "repo": "sherwinvishesh/intelligent-model-router-engine",
+    "revision": "main",
+    "variant": "auto",
+    "path": null,
+    "offline": false
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "$comment": "The one shared type list. Read by the dataset code, the judge prompt, training and both libraries. Do not add or rename types without the project owner's approval (docs/SPEC.md A2). Order is fixed: it is the label order of the model's type head.",
+  "version": 1,
+  "types": [
+    { "name": "frontend_ui", "description": "UI components, styling, layout, accessibility, design polish" },
+    { "name": "backend_logic", "description": "APIs, services, business logic, algorithms in application code" },
+    { "name": "debugging", "description": "Finding and fixing a fault, failing tests, error messages" },
+    { "name": "devops_shell", "description": "Shell, CI, containers, infrastructure, deployment" },
+    { "name": "data_sql", "description": "SQL, data analysis, pipelines, spreadsheets" },
+    { "name": "architecture_planning", "description": "System design, technical plans, trade-offs, refactor strategy" },
+    { "name": "code_explain_review", "description": "Explaining, reviewing or documenting existing code" },
+    { "name": "math_quant", "description": "Mathematics, statistics, quantitative problems" },
+    { "name": "reasoning", "description": "Logic puzzles and multi-step reasoning outside math" },
+    { "name": "knowledge_qa", "description": "Factual and domain questions: science, medicine, law, finance, humanities" },
+    { "name": "writing_editing", "description": "Drafting, rewriting, summarising, translating" },
+    { "name": "creative", "description": "Fiction, poetry, brainstorming" },
+    { "name": "agent_tool_use", "description": "Tool or API calls, multi-step agent actions, automation" },
+    { "name": "conversation", "description": "Chat, advice, small talk" },
+    { "name": "other", "description": "Anything that fits none of the above" }
+  ]
+}

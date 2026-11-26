@@ -1,0 +1,31 @@
+[project]
+name = "intelligent-model-router"
+version = "0.0.0"
+description = "Route each prompt to the right model by type and complexity, scored by a small local model."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+dependencies = ["jsonschema>=4.18"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+intelligent_model_router = ["data/*.json"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/sherwinvishesh/Intelligent-Model-Router/schema/config.schema.json",
+  "title": "Intelligent Model Router config",
+  "description": "One config file (user or project). Every field is optional in a file: missing fields come from the lower layers (built-in defaults, preset, user, project, environment, flags). The merged result must also pass the checks the libraries run on top of this schema (docs/CONFIG.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1, "description": "Config format version." },
+    "preset": {
+      "enum": ["balanced", "save-money", "best-quality"],
+      "description": "Starting point applied just above the built-in defaults; anything set in this file or a higher layer wins."
+    },
+    "target": {
+      "enum": ["claude-code", "command"],
+      "description": "What `run` launches: Claude Code, or the `command` template."
+    },
+    "tiers": { "$ref": "#/$defs/tiers" },
+    "types": {
+      "type": "object",
+      "description": "Per-type settings (opt-in). A type uses either a fixed model or its own ranges. null removes a setting made by a lower layer.",
+      "propertyNames": { "enum": ["frontend_ui", "backend_logic", "debugging", "devops_shell", "data_sql", "architecture_planning", "code_explain_review", "math_quant", "reasoning", "knowledge_qa", "writing_editing", "creative", "agent_tool_use", "conversation", "other"] },
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "null" },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["model"],
+            "properties": { "model": { "$ref": "#/$defs/model" } }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tiers"],
+            "properties": { "tiers": { "$ref": "#/$defs/tiers" } }
+          }
+        ]
+      }
+    },
+    "type_min_confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "A type setting is used only when the type confidence is at least this."
+    },
+    "default_model": { "$ref": "#/$defs/model" },
+    "unsure": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "below_confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "action": {
+          "enum": ["escalate", "default", "none"],
+          "description": "escalate: one tier up; default: use default_model; none: keep the choice."
+        }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "description": "Checked first, in order. `match` is a regular expression searched in the prompt, case-insensitive; keep to syntax both Python and JavaScript accept.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["match"],
+        "minProperties": 2,
+        "maxProperties": 2,
+        "properties": {
+          "match": { "type": "string", "minLength": 1 },
+          "model": { "$ref": "#/$defs/model" },
+          "min_model": { "$ref": "#/$defs/model" },
+          "max_model": { "$ref": "#/$defs/model" }
+        }
+      }
+    },
+    "command": {
+      "type": ["string", "null"],
+      "description": "Generic adapter, e.g. \"my-tool --model {model} {prompt}\". Must contain {model}."
+    },
+    "model_source": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repo": { "type": "string", "pattern": "^[^/\\s]+/[^/\\s]+$" },
+        "revision": { "type": "string", "minLength": 1 },
+        "variant": { "enum": ["auto", "full", "quantized"] },
+        "path": { "type": ["string", "null"], "description": "A local model directory; skips the download." },
+        "offline": { "type": "boolean", "description": "Never contact the network; use the cache or path only." }
+      }
+    }
+  },
+  "$defs": {
+    "model": { "type": "string", "minLength": 1, "description": "Any model name, including ones that do not exist yet." },
+    "tiers": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Complexity ranges, lowest first. Each covers scores above the previous `upto` up to its own; the last must end at 1.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["upto", "model"],
+        "properties": {
+          "upto": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+          "model": { "$ref": "#/$defs/model" }
+        }
+      }
+    }
+  }
+}
