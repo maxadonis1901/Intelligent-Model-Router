@@ -83,7 +83,8 @@ def fit_type(train: list[data.Example], val: list[data.Example]) -> dict[str, Ca
 
 
 def run(questions: Path = data.QUESTIONS, labels: Path = data.LABELS, out: Path = OUT) -> dict:
-    train, val, test = (data.load(s, questions, labels) for s in data.SPLITS)
+    # The same rows the model trains and is tested on: rows where the judges' types differ are skipped.
+    train, val, test = (data.agreed(data.load(s, questions, labels)) for s in data.SPLITS)
     if not (train and val and test):
         raise SystemExit("no labelled rows: build the dataset and labels first")
     texts = [e.text for e in test]

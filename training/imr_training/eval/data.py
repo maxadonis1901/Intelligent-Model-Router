@@ -36,6 +36,11 @@ def read_jsonl(path: Path) -> list[dict]:
         return [json.loads(line) for line in f if line.strip()]
 
 
+def agreed(examples: list[Example]) -> list[Example]:
+    """The rows training and evaluation use: both judges gave the same type."""
+    return [e for e in examples if e.type]
+
+
 def load(split: str, questions: Path = QUESTIONS, labels: Path = LABELS) -> list[Example]:
     """Labelled examples of one split, in file order. Rows without an `ok` label are left out."""
     if split not in SPLITS:

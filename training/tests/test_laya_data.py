@@ -81,16 +81,41 @@ def _ex(type_, a="debugging", b="debugging"):
     return Example("imr-1", "Fix my code", "train", 0.5, 40, 60, type_, a, b, "debugging")
 
 
-def test_type_target_one_hot_or_split():
+def test_type_target_is_one_hot_and_disagreements_are_skipped():
     assert laya_data.type_target(_ex("debugging")) == {"debugging": 1.0}
-    assert laya_data.type_target(_ex(None, "debugging", "backend_logic")) == {
-        "debugging": 0.5,
-        "backend_logic": 0.5,
-    }
+    disagreed = _ex(None, "debugging", "backend_logic")
+    with pytest.raises(ValueError):
+        laya_data.type_target(disagreed)
+    keep, skipped = laya_data.trainable([_ex("debugging"), disagreed])
+    assert [e.type for e in keep] == ["debugging"] and skipped == 1
+
+
+class FakeHeadTok(WordTok):
+    """Enough of a tokenizer for laya.common.build_head: special ids and a call that returns ids."""
+
+    mask_token, mask_token_id, cls_token_id, sep_token_id = "[MASK]", 10**6, 10**6 + 1, 10**6 + 2
+
+    def __init__(self, per_word=1):
+        super().__init__()
+        self.per_word = per_word
+
+    def __call__(self, text, add_special_tokens=False, truncation=False, max_length=None, **_):
+        ids = [i * self.per_word + k for i in self.encode(text) for k in range(self.per_word)]
+        return {"input_ids": ids[:max_length] if truncation and max_length else ids}
+
+
+def test_check_options_passes_when_every_type_fits():
+    out = laya_data.check_options(FakeHeadTok())
+    assert out[TYPE_Q]["options"] == 24
+
+
+def test_check_options_stops_when_laya_would_cut_type_names():
+    with pytest.raises(SystemExit, match="cut the options"):
+        laya_data.check_options(FakeHeadTok(per_word=12))
 
 
 def test_case_is_accepted_by_laya():
-    row, cut = laya_data.case(_ex(None, "debugging", "backend_logic"), WordTok(), 50)
+    row, cut = laya_data.case(_ex("debugging"), WordTok(), 50)
     assert not cut and row["state"] == "Fix my code"
     assert set(row["questions"]) == {TYPE_Q, COMPLEXITY_Q}
     names = type_names()
@@ -99,7 +124,7 @@ def test_case_is_accepted_by_laya():
         assert sum(target) == pytest.approx(1.0)
         if qid == TYPE_Q:
             assert len(target) == len(names)
-            assert target[names.index("debugging")] == pytest.approx(0.5)
+            assert target[names.index("debugging")] == pytest.approx(1.0)
         else:
             assert len(target) == score_levels()
 

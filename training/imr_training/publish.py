@@ -1,0 +1,244 @@
+"""Upload a trained model to Hugging Face, with a model card built from the training and test reports.
+
+    python -m imr_training.publish               # artifacts/model/run-1/final, asks before uploading
+    python -m imr_training.publish --dry-run     # writes the card, lists the files, uploads nothing
+    python -m imr_training.publish --run run-2 --public
+
+Needs HF_TOKEN (a write token) in .env. The token is read, never printed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+from imr_training.shared import REPO_ROOT, project, type_descriptions
+
+MODELS = REPO_ROOT / "artifacts" / "model"
+EVAL = REPO_ROOT / "artifacts" / "eval"
+REQUIRED = ("model.safetensors", "rl_agent_config.json", "questions.json")
+
+
+def _read(path: Path) -> dict | None:
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def _f(x) -> str:
+    return "n/a" if x is None else f"{x:.3f}"
+
+
+def card(repo_id: str, run_dir: Path, model_eval: dict | None, baselines: dict | None) -> str:
+    cfg = project()
+    train = _read(run_dir / "train_report.json") or {}
+    bands = cfg["complexity_bands"]
+    lo = 0.0
+    lines = [
+        "---",
+        "license: apache-2.0",
+        "library_name: laya",
+        "pipeline_tag: text-classification",
+        f"base_model: {cfg['model']['base']}",
+        "language: [en]",
+        "tags: [router, prompt-classification, complexity, modernbert]",
+        "---",
+        "",
+        f"# {repo_id.split('/')[-1]}",
+        "",
+        "Reads a prompt sent to an AI model and returns its **type** (24 types) and its **complexity**"
+        " (0 to 1), so a harness can pick a model that fits. Fine-tuned from"
+        f" [{cfg['model']['base']}](https://huggingface.co/{cfg['model']['base']})"
+        " (ModernBERT-large, 512 tokens).",
+        "",
+        f"Code, dataset and labels: {cfg['github_remote']}",
+        "",
+        "## Use",
+        "",
+        "```python",
+        "import json, laya",
+        "from huggingface_hub import snapshot_download",
+        "",
+        f'path = snapshot_download("{repo_id}")',
+        "agent = laya.load(path)",
+        'questions = json.load(open(f"{path}/questions.json"))',
+        'out = agent.predict("Fix the race condition in this Go worker pool", questions)',
+        'kind = out["answers"]["type"]["choice"]',
+        f'complexity = out["answers"]["complexity"]["score"] / {cfg["model"]["score_levels"] - 1}',
+        "```",
+        "",
+        "Prompts longer than the model's window are best cut keeping the start and the end"
+        " (see `truncation.json` and `imr_training/model/truncate.py`), as in training.",
+        "",
+        "## Types",
+        "",
+        "| type | meaning |",
+        "|---|---|",
+    ]
+    lines += [f"| `{name}` | {desc} |" for name, desc in type_descriptions().items()]
+    lines += ["", "## Complexity bands", "", "| band | complexity |", "|---|---|"]
+    for b in bands:
+        lines.append(f"| {b['name']} | {lo:.1f} to {b['upto']:.1f} |")
+        lo = b["upto"]
+    lines += [
+        "",
+        "## Training data",
+        "",
+        "30,000 real prompts (human-written first) from public datasets, listed with their licences"
+        " in the GitHub repository (`dataset/README.md`). Each prompt was labelled by two LLM judges;"
+        " complexity is the average of their scores, and prompts where the judges gave different"
+        " types were left out of training.",
+        "",
+    ]
+    if all(isinstance(train.get(k), int) for k in ("train_items", "validation_items", "updates")):
+        lines += [
+            f"Training rows: {train['train_items']:,}; validation rows: {train['validation_items']:,};"
+            f" optimizer updates: {train['updates']:,}.",
+            "",
+        ]
+    lines += ["## Results on the test split", ""]
+    if model_eval:
+        c, t = model_eval["complexity"], model_eval["type"]
+        lines += [
+            f"{model_eval['n']:,} held-out prompts with an agreed type.",
+            "",
+            "| model | complexity spearman | complexity MAE | band accuracy | type accuracy | type F1 |",
+            "|---|---:|---:|---:|---:|---:|",
+            f"| this model | {_f(c['spearman'])} | {_f(c['mae'])} | {_f(c['band_accuracy'])}"
+            f" | {_f(t['accuracy'])} | {_f(t['macro_f1'])} |",
+        ]
+        for name, m in (baselines or {}).get("complexity", {}).items():
+            lines.append(
+                f"| baseline {name} | {_f(m['spearman'])} | {_f(m['mae'])} | {_f(m['band_accuracy'])} | | |"
+            )
+        for name, m in (baselines or {}).get("type", {}).items():
+            lines.append(f"| baseline {name} | | | | {_f(m['accuracy'])} | {_f(m['macro_f1'])} |")
+    else:
+        lines.append("Not measured yet (run `python -m imr_training.eval.model`).")
+    lines += [
+        "",
+        "## Limits",
+        "",
+        "- English prompts; other languages were rare in training.",
+        "- Labels come from LLM judges, not people: the model learns their view of complexity.",
+        "- Only the first and last part of a very long prompt is read.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def files(folder: Path) -> list[tuple[str, int]]:
+    return sorted((str(p.relative_to(folder)), p.stat().st_size) for p in folder.rglob("*") if p.is_file())
+
+
+def _size(n: int) -> str:
+    x = float(n)
+    for unit in ("B", "KB", "MB"):
+        if x < 1024:
+            return f"{n} B" if unit == "B" else f"{x:.1f} {unit}"
+        x /= 1024
+    return f"{x:.1f} GB"
+
+
+def token_from_env() -> str | None:
+    try:
+        from dotenv import load_dotenv
+
+        load_dotenv(REPO_ROOT / ".env")
+    except ImportError:
+        pass
+    return os.environ.get("HF_TOKEN") or None
+
+
+def publish(
+    run: str = "run-1",
+    repo: str | None = None,
+    private: bool | None = None,
+    dry_run: bool = False,
+    api=None,
+    token: str | None = None,
+    ask: Callable[[str], str] = input,
+    out=sys.stdout,
+    models: Path = MODELS,
+    eval_dir: Path = EVAL,
+) -> dict:
+    run_dir = models / run
+    final = run_dir / "final"
+    missing = [f for f in REQUIRED if not (final / f).exists()]
+    if missing:
+        raise SystemExit(
+            f"{final} is not a finished model (missing {', '.join(missing)}); run ./start_training.sh"
+        )
+    name = project()["names"]["hf_model_repo"]
+    if dry_run:
+        repo_id = repo or f"<your-hf-name>/{name}"
+    else:
+        token = token or token_from_env()
+        if not token:
+            raise SystemExit(
+                "HF_TOKEN is not set. Create a write token at https://huggingface.co/settings/tokens"
+                " and add the line HF_TOKEN=... to .env (never commit it)."
+            )
+        if api is None:
+            from huggingface_hub import HfApi
+
+            api = HfApi()
+        repo_id = repo or f"{api.whoami(token=token)['name']}/{name}"
+    model_eval = _read(eval_dir / "model.json")
+    (final / "README.md").write_text(card(repo_id, run_dir, model_eval, _read(eval_dir / "baselines.json")))
+    listing = files(final)
+    total = sum(s for _, s in listing)
+    print(f"Model folder: {final}", file=out)
+    for path, size in listing:
+        print(f"  {path:40} {_size(size):>10}", file=out)
+    print(f"  {'total':40} {_size(total):>10}", file=out)
+    if model_eval is None:
+        print("Note: no test results yet (artifacts/eval/model.json); the card says so.", file=out)
+    if dry_run:
+        print(f"Dry run: nothing uploaded. The model card is {final / 'README.md'}", file=out)
+        return {"uploaded": False, "repo": repo_id, "files": len(listing)}
+    if private is None:
+        answer = (
+            ask("Make the Hugging Face repo private or public? [private/public] (private) ").strip().lower()
+        )
+        if answer not in ("", "private", "public"):
+            raise SystemExit("answer private or public")
+        private = answer != "public"
+    vis = "private" if private else "public"
+    url = f"https://huggingface.co/{repo_id}"
+    if (
+        ask(f"Upload {len(listing)} files ({_size(total)}) to {url} as {vis}? Type yes: ").strip().lower()
+        != "yes"
+    ):
+        print("Not uploaded.", file=out)
+        return {"uploaded": False, "repo": repo_id, "files": len(listing)}
+    assert api is not None
+    api.create_repo(repo_id, token=token, private=private, exist_ok=True)
+    api.upload_folder(
+        repo_id=repo_id,
+        folder_path=str(final),
+        token=token,
+        commit_message=f"Upload {run}",
+    )
+    print(f"Uploaded: {url}", file=out)
+    print("(If the repo already existed, its visibility was left as it was.)", file=out)
+    return {"uploaded": True, "repo": repo_id, "files": len(listing), "private": private}
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--run", default=os.environ.get("IMR_RUN", "run-1"), help="folder under artifacts/model/")
+    ap.add_argument("--repo", help="override <your-hf-name>/intelligent-model-router-engine")
+    vis = ap.add_mutually_exclusive_group()
+    vis.add_argument("--private", dest="private", action="store_true", default=None)
+    vis.add_argument("--public", dest="private", action="store_false")
+    ap.add_argument("--dry-run", action="store_true", help="show the card and files, upload nothing")
+    args = ap.parse_args(argv)
+    publish(args.run, args.repo, args.private, args.dry_run)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

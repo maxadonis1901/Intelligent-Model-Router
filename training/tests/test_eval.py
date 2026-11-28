@@ -117,3 +117,29 @@ def test_baselines_run_and_tfidf_beats_trivial(tmp_path):
     assert logreg["accuracy"] > ty["majority"]["accuracy"]
     assert logreg["accuracy"] > 0.95
     assert all(m["ms_per_prompt"] >= 0 for m in list(cx.values()) + list(ty.values()))
+
+
+def test_baselines_use_only_rows_with_an_agreed_type(tmp_path):
+    build, lab = _fake_project(tmp_path)
+    r = baselines.run(build, lab, tmp_path / "b.json")
+    test = data.load("test", build, lab)
+    assert r["n"]["test"] == len(data.agreed(test)) < len(test)
+    assert all(m["n"] == r["n"]["test"] for m in r["complexity"].values())
+
+
+def test_model_eval_scores_a_predictor_on_agreed_rows(tmp_path):
+    from imr_training.eval import model
+
+    build, lab = _fake_project(tmp_path)
+    test = data.load("test", build, lab)
+
+    def oracle(texts):
+        by_text = {e.text: e for e in test}
+        return [{"type": by_text[t].type, "complexity": by_text[t].complexity} for t in texts]
+
+    r = model.evaluate(oracle, test)
+    assert r["n"] == len(data.agreed(test))
+    assert r["type"]["accuracy"] == 1.0 and r["complexity"]["mae"] == pytest.approx(0.0)
+    base = baselines.run(build, lab, tmp_path / "b.json")
+    text = model.table(r, base)
+    assert "laya (this model)" in text and "baseline length_only" in text
