@@ -2,7 +2,8 @@
 
 Type is a `choice` over the 24 type names (names only: descriptions would overflow Laya's
 192-token head budget; the 24 names alone take 104 tokens and none is cut).
-Complexity is a `score` with one level per rubric band; Laya's score is the expected level, so `score / (K - 1)` is the 0-1 complexity.
+Complexity is a `score` with one level per rubric band; Laya's score is the expected level,
+so `score / (K - 1)` is the 0-1 complexity.
 """
 
 from __future__ import annotations
