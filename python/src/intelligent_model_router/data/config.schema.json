@@ -20,7 +20,7 @@
     "types": {
       "type": "object",
       "description": "Per-type settings (opt-in). A type uses either a fixed model or its own ranges. null removes a setting made by a lower layer.",
-      "propertyNames": { "enum": ["frontend_ui", "backend_logic", "debugging", "devops_shell", "data_sql", "architecture_planning", "code_explain_review", "math_quant", "reasoning", "knowledge_qa", "writing_editing", "creative", "agent_tool_use", "conversation", "other"] },
+      "propertyNames": { "enum": ["frontend_ui", "backend_logic", "debugging", "testing", "devops_shell", "data_sql", "ml_data_science", "security", "architecture_planning", "code_explain_review", "math_quant", "reasoning", "science_engineering", "medical_health", "law_finance", "general_knowledge", "writing_editing", "summarization", "translation", "extraction_classification", "creative", "agent_tool_use", "conversation", "other"] },
       "additionalProperties": {
         "oneOf": [
           { "type": "null" },

@@ -342,9 +342,9 @@ SITES = [
     Site("cstheory.stackexchange.com", 1, _const("backend_logic"), cstheory),
     Site("ux.stackexchange.com", 1, _const("frontend_ui"), ux),
     Site("dba.stackexchange.com", 1, _const("data_sql"), by_score(0, 15)),
-    Site("physics.stackexchange.com", 1, _const("knowledge_qa"), by_score(1, 25)),
-    Site("history.stackexchange.com", 1, _const("knowledge_qa"), by_score(2, 30, low="L2")),
-    Site("law.stackexchange.com", 1, _const("knowledge_qa"), by_score(1, 20)),
+    Site("physics.stackexchange.com", 1, _const("general_knowledge"), by_score(1, 25)),
+    Site("history.stackexchange.com", 1, _const("general_knowledge"), by_score(2, 30, low="L2")),
+    Site("law.stackexchange.com", 1, _const("general_knowledge"), by_score(1, 20)),
     Site("writers.stackexchange.com", 1, _const("writing_editing"), by_score(1, 15)),
     Site("worldbuilding.stackexchange.com", 1, _const("creative"), worldbuilding),
     Site("interpersonal.stackexchange.com", 1, _const("conversation"), interpersonal),
@@ -447,7 +447,7 @@ _WC_TYPES = [
             r"who are you|are you)\b"
         ),
     ),
-    ("knowledge_qa", re.compile(r"(?i)^(what|who|when|where|why|how) (is|are|was|were|did|does|do)\b")),
+    ("general_knowledge", re.compile(r"(?i)^(what|who|when|where|why|how) (is|are|was|were|did|does|do)\b")),
 ]
 
 

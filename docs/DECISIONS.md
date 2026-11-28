@@ -2,16 +2,6 @@
 
 Each entry: date, decision, why, and whether it departs from the brief (docs/SPEC.md).
 
-## 2026-11-25. Clara docs read from help text and the bundled skill
-The brief says to read Clara's `docs/CLI.md` and `docs/MCP.md`. The npm package `clara-ipm@0.1.0`
-does not ship a `docs/` folder. I read `clara help <command>` for every command used and the
-bundled `plugin/skills/clara/tools.md` (the MCP tool reference). Logged in docs/CLARA-FEEDBACK.md.
-Departs from brief: no (the substance, reading the reference before use, is kept).
-
-## 2026-11-25. Clara run from npm, not the local build
-Part E overrides B1: `npm install --save-dev clara-ipm`, run with `npx clara --as agent:claude`.
-A root `package.json` (private, dev tools only) holds it.
-
 ## 2026-11-25. Recommend training on Kaggle, not this Mac (to confirm at Gate 0)
 This machine is an M2 Pro with 16 GB of unified memory. A full fine-tune of a 421M-parameter encoder
 with AdamW needs about 7 GB for weights, gradients and optimizer state before activations at 512
@@ -23,16 +13,7 @@ slower, over a day of a laptop that must not sleep. Recommendation: dry run and 
 here, the full run on Kaggle with checkpoints saved to its output. These are estimates; the Laya facts
 get verified in IMR-35.
 
-## 2026-11-25. Board shape
-- One epic per Part C step (IMR-1, IMR-5 to IMR-12) and one gate ticket per gate (IMR-13 to IMR-19).
-- Gate tickets have no dependencies (Part E.5); what each waits for is in its description.
-- The first tickets of each step depend on the previous gate ticket, so the board itself enforces the
-  gate order: they cannot be claimed until the gate ticket is done.
-- Every ticket created with `--status todo` (Part E.4).
-- Ticket IMR-47 (package names on PyPI and npm) is placed early in Step 5's epic but only depends on
-  Gate 0, so I can check it before Step 5 as the brief asks.
-
-## 2026-11-25. Gate 0 answers (given in chat, quoted on IMR-13)
+## 2026-11-25. Gate 0 answers (given in chat)
 - GitHub remote: https://github.com/sherwinvishesh/Intelligent-Model-Router (private, was empty). Added as
   `origin`; pushing is allowed from here on.
 - Training: on this laptop (M2 Pro, 16 GB, MPS), not Kaggle. This overrides my recommendation. Training
@@ -40,18 +21,10 @@ get verified in IMR-35.
   and the run will need the Mac kept awake (`caffeinate`).
 - Model and dataset go to Hugging Face later (Gate 5, as planned).
 - Spend cap: not answered, so the default `LABEL_BUDGET_USD=80` stands until changed.
-- "Complete the 3 in review": approving is a person-only Clara action (Part E.3), so I asked the person
-  to run `clara approve` rather than do it as them.
-
-## 2026-11-25. Removed the Gate 0 dependency from IMR-20, IMR-47 and IMR-55
-The gate was answered in chat, but the ticket stays blocked until the person runs `clara answer`.
-So Step 1 does not stall, I replaced `depends_on IMR-13` with `relates IMR-13` on the three tickets that
-waited on it. Later gates keep their dependencies.
 
 ## 2026-11-25: Labelling and training code written before Gates 1 and 3
 The person asked (in chat) for the batch labelling and training code to be written now, alongside
-the dataset. IMR-28 and IMR-29 no longer depend on Gate 1 (IMR-14), and IMR-35 no longer depends on
-Gate 3 (IMR-16); each now `relates` to its gate. Only code and free checks happen early: no paid
+the dataset. Only code and free checks happen early: no paid
 call, no smoke test, no full run and no training run starts before the gate that covers it.
 
 ## 2026-11-25: Synthetic fill and short agent prompts
@@ -99,3 +72,9 @@ The owner asked to start labelling and training themselves, not have the agent r
   the Laya data and fine-tunes with `imr_training.model.train` (gradient checkpointing on, micro-batch
   4 x 16 accumulation, so 64 prompts per update, to fit 16 GB). Both scripts are safe to stop and rerun.
 - The agent never starts either one.
+
+## 2026-11-28: Clara removed
+The owner asked to remove Clara from the project ("delete .clara and everything in regards to it").
+Deleted the board (`.clara/`), its skill, `.mcp.json`, `package.json` (it held only `clara-ipm`) and
+`docs/CLARA-FEEDBACK.md`, and took the Clara parts out of the brief (B1, Part E, the board steps at the
+gates). Progress lives in `docs/PROGRESS.md`; decisions here. Departs from brief: yes, by the owner's choice.

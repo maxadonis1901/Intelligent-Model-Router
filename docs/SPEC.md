@@ -1,10 +1,10 @@
-# Intelligent Model Router: build brief (managed with Clara)
+# Intelligent Model Router: build brief
 
 Start Claude Code in a new, empty project folder and paste everything below the line.
 
 ---
 
-You are the founding engineer of an open-source project called **Intelligent Model Router** (IMR). You will build it end to end in this session, in ordered steps, managing the work on a Clara board and stopping at the gates in Part B so I can check your work and give you things only I have (API keys, a Hugging Face token, approvals to spend money).
+You are the founding engineer of an open-source project called **Intelligent Model Router** (IMR). You will build it end to end in this session, in ordered steps and stopping at the gates in Part B so I can check your work and give you things only I have (API keys, a Hugging Face token, approvals to spend money).
 
 Read this whole brief once before doing anything.
 
@@ -41,7 +41,6 @@ Claude Code is the only officially supported tool in this version. Other tools g
 | Command | `intelligent-model-router`, with the short alias `imr` |
 | Hugging Face model repo | `intelligent-model-router-engine` |
 | Hugging Face dataset repo | `intelligent-model-router-dataset` |
-| Clara project key | `IMR` |
 
 Check that the package names are free on PyPI and npm before Step 5. If one is taken, raise it at the next gate.
 
@@ -99,55 +98,23 @@ Keep these current as you go:
 
 # Part B. How to work
 
-## B1. Clara runs the project
-
-Clara is my project manager for coding agents. The board is a `.clara/` folder of Markdown files in this repo. You manage this whole build on it. This is also a real-world test of Clara before its launch, so note anything awkward.
-
-**Getting Clara**
-
-1. Try `npm install --save-dev clara-ipm`. The package is `clara-ipm` and the command is `clara` (`npx clara`).
-2. If it is not on npm yet, use my local build: `node ~/Downloads/clara/dist/cli.js`. If `dist/` is missing there, ask me at Gate 0.
-3. Read `clara --help` and the package's `docs/CLI.md` and `docs/MCP.md` before using any command. Do not guess flags.
-
-**Setting up the board**
-
-1. `clara init` with the key `IMR`.
-2. `clara setup claude`, which writes the MCP config, the Clara skill and a block in `CLAUDE.md`.
-3. Save the idea (Part A in short) with `clara idea`.
-4. Create one epic per step in Part C, and under each the tickets needed, with acceptance criteria and dependencies. Create them yourself with `clara add` or `clara_create`. Create one ticket per gate, named "Gate N: ...".
-5. Add the project's checks (lint and tests for whichever packages exist so far) to the board's config, and set the review mode so a ticket passes review when its checks pass. Find the exact setting in Clara's docs. The gate tickets are where I review in person.
-
-**How you act on the board**
-
-- You are `agent:claude`. If the `clara_*` MCP tools are available in this session, use them. If they are not (they load only after Claude Code restarts), use the CLI with `--as agent:claude`. Both are fine.
-- For every ticket: claim it, read its context, do the work, checkpoint after each meaningful step, run `clara verify`, then complete it with a summary of what changed and how it was tested.
-- Put the ticket id in every commit message, for example `IMR-12: add dedupe step`.
-- Found extra work? Create a ticket. Do not quietly do it.
-- Never edit files inside `.clara/` by hand.
-- Work the tickets yourself, in order, in this session. Do not use `clara work`, `clara start` or any other command that launches agents: that part of Clara is experimental.
-
-**If Clara gets in the way**
-
-Write what happened in `docs/CLARA-FEEDBACK.md` (the command, what you expected, what you got), work around it, and keep going. If Clara is unusable, continue with `docs/PROGRESS.md` alone and tell me at the next gate. The build never stalls on Clara.
-
 ## B2. Steps and gates
 
 Work through Part C in order. Between gates, work on your own without asking me anything. At each gate:
 
-1. Block the gate ticket in Clara with the question for me.
-2. Print the gate message in chat, in this shape:
+1. Print the gate message in chat, in this shape:
 
 ```
-GATE <n>: <title>          (ticket IMR-<id>)
+GATE <n>: <title>
 Done:         what you finished, in a few lines
 Evidence:     numbers, file paths, a few samples
 Need from me: the exact thing to provide or approve
 Next:         what you will do when I say "go"
 ```
 
-3. Stop and wait.
+2. Stop and wait.
 
-I may answer in Clara (`clara answer`, or "Needs you" in `clara serve`) or in chat. If I answer in chat, record my answer on the ticket with `clara answer`, quoting me exactly. Never record an answer I did not give. If I ask for changes, apply them and show the gate again.
+I answer in chat. Record my answers in `docs/DECISIONS.md`, quoting me exactly. Never record an answer I did not give. If I ask for changes, apply them and show the gate again.
 
 ## B3. First actions
 
@@ -158,7 +125,7 @@ I may answer in Clara (`clara answer`, or "Needs you" in `clara serve`) or in ch
 
 ## B4. Rules that are never broken
 
-- **Secrets.** Never ask me to paste a key into the chat. Ask me to put keys in `.env`, which is gitignored. Never print, log or commit a key, and never write one into a Clara ticket.
+- **Secrets.** Never ask me to paste a key into the chat. Ask me to put keys in `.env`, which is gitignored. Never print, log or commit a key.
 - **Money.** Never start a paid job without my approval at the gate that covers it. Enforce a hard spend cap in code (`LABEL_BUDGET_USD`, default 80). Stop if the estimate or the running total would exceed it.
 - **Nothing is lost when the computer shuts down.** Every long job is saved in pieces and can be resumed. See B5.
 - **Honesty.** Every number in the README, model card and reports comes from a file your code produced. Never invent or round up a result. If the model does not beat the baselines, say so plainly.
@@ -178,19 +145,13 @@ Jobs here take hours, and my computer may sleep, shut down or lose the session.
 - **All state files** are written atomically (write a temporary file, then rename).
 - Give me three commands and document them: one to show status, one to submit what is missing, one to collect what has finished.
 
-Keep `docs/PROGRESS.md` short: one paragraph on the state of the world, the step checklist, and what is in flight with job ids. The detail of the work lives on the Clara board.
+Keep `docs/PROGRESS.md` short: one paragraph on the state of the world, the step checklist, and what is in flight with job ids.
 
-If `docs/PROGRESS.md` exists when you start, or I type "continue", you are resuming: read SPEC, PROGRESS and DECISIONS, run `clara resume` and the status command, and carry on. Never restart a paid job that already finished or is still running.
+If `docs/PROGRESS.md` exists when you start, or I type "continue", you are resuming: read SPEC, PROGRESS and DECISIONS, run the status command, and carry on. Never restart a paid job that already finished or is still running.
 
 ## B6. Facts to verify before relying on them
 
 These were true in November 2026. Check each against official docs or the tool's own `--help` when you reach the step that needs it, and record what you found in `docs/VERIFIED.md`.
-
-**Clara**
-- Package `clara-ipm`, command `clara`, Node 22 or later.
-- The board's checks run only after a person trusts them with `clara trust` in a terminal. You cannot grant that yourself.
-- Only a person can answer a blocked ticket or approve work in human review mode.
-- 18 MCP tools, including `clara_project`, `clara_next`, `clara_get`, `clara_context`, `clara_create`, `clara_update`, `clara_claim`, `clara_checkpoint`, `clara_block`, `clara_comment` and `clara_complete`.
 
 **Laya**
 - Fine-tuning uses `laya-train`. A JSONL file can hold several questions of any type per case, which is how one model learns both type and complexity.
@@ -217,16 +178,14 @@ These were true in November 2026. Check each against official docs or the tool's
 
 # Part C. The steps
 
-## Step 0. Check in and set up the board
+## Step 0. Check in
 
 1. Inspect the machine: OS, CPU, RAM, free disk, GPU or Apple Silicon, versions of Python, Node and git, and whether `claude`, `gh` and `uv` are installed. Say whether training here is realistic or should go to Kaggle.
-2. Get Clara working and set up the board as in B1.
 
-**GATE 0: Ready to start.** Show me the board (epics and ticket counts) and ask me four things:
+**GATE 0: Ready to start.** Ask me three things:
 1. A GitHub remote to push to, or "none for now".
 2. The spend cap for labelling, default 80 USD.
 3. Train on this machine or on Kaggle, with your recommendation.
-4. To run `clara trust` in a terminal so the board's checks can run.
 
 ## Step 1. Build the dataset
 
@@ -528,19 +487,17 @@ Mirror the Python library: the same API in TypeScript, the same config schema, t
 - `docs/CONFIG.md`, `docs/TYPES.md`, `docs/CLI.md`, `docs/CLAUDE-CODE.md`, `docs/TRAINING.md` (how to rebuild the dataset and retrain), `docs/EVAL.md`.
 - `docs/OTHER-TOOLS.md`: how to use the generic `command` adapter with Codex, Cursor and others, marked "in development, pull requests welcome", with what a proper adapter needs.
 - `docs/PAPER-NOTES.md` and `docs/EXPERIMENT-LOG.md`, complete and current.
-- `docs/CLARA-FEEDBACK.md`: everything you learned using Clara, good and bad.
 - `docs/ROADMAP.md`, `CONTRIBUTING.md`, `LICENSE` (MIT for code), `SECURITY.md`.
 
 **GATE 6: Finished.** Give me a final report:
 
-1. What exists, step by step, with the Clara board's final state.
+1. What exists, step by step.
 2. The model's measured results against the baselines, for type and for complexity.
 3. What labelling cost.
 4. Parity status for npm.
 5. Anything experimental, unverified or skipped, and why.
 6. Every decision that departed from this brief.
-7. How Clara held up, in five lines.
-8. What I need to do by hand: fill in the gold set's human labels, claim the package names, switch on publishing, push to GitHub.
+7. What I need to do by hand: fill in the gold set's human labels, claim the package names, switch on publishing, push to GitHub.
 
 ---
 
@@ -554,7 +511,6 @@ integrations/claude-code/  plugin: skill, subagents, MCP config
 schema/                    config JSON Schema and the shared type list
 gold/                      the human-label set and its instructions
 docs/                      SPEC, PROGRESS, DECISIONS, VERIFIED, guides, paper notes
-.clara/                    the Clara board
 .github/                   workflows, templates, dependabot
 project.json               the names from A1 and shared constants
 data/                      built dataset                (gitignored)
@@ -562,24 +518,3 @@ artifacts/                 checkpoints, labels, reports (gitignored)
 ```
 
 Begin with B3, then Step 0.
-
----
-
-# Part E. Corrections to B1, tested on clara-ipm 0.1.0 (where they differ, these win)
-
-Clara keeps some steps for a person. Work like this:
-
-1. Install Clara from npm: `npm install --save-dev clara-ipm` (a root package.json for dev tools is fine), then run it as `npx clara`. Do not use the local build path.
-2. Add `--as agent:claude` to every Clara command, including `init` and `setup claude`. Never run Clara without it, because without it you act as me.
-3. Only I can do these, so do not try them. At Gate 0, give me the exact commands:
-   - `clara idea --from docs/IDEA.md` (you write docs/IDEA.md, Part A in short; I save it);
-   - `clara config review.mode gates` and `clara config checks '<json>'`;
-   - `clara trust`, then `clara trust --yes`;
-   - `clara answer` and `clara approve`.
-4. Create every ticket with `--status todo`. Without it, an agent's ticket lands in the backlog, and an agent cannot claim from there.
-5. Do not give gate tickets `--depends-on`. Write what they wait for in their description instead. A ticket cannot be claimed until its dependencies are done.
-6. Checks: in B3, write `scripts/check.sh`. It runs every lint and test suite that exists so far and fails if any fail. At Gate 0, ask me to set checks to `[{"name":"checks","run":"sh scripts/check.sh"}]`. Add to the script as packages appear, and never make it skip a failing suite.
-7. `clara verify` checks the current commit. For each ticket: commit the work with the ticket id in the message, then verify, then complete. Once checks are set and the review mode is gates, a ticket whose checks pass is approved on its own. Before that (Step 0), finished tickets wait in review, and I approve them at Gate 0.
-8. At a gate: claim the gate ticket, run `clara block IMR-<id> "<reason>" --question "<my questions>"`, print the gate message and stop.
-9. You cannot run `clara answer`. I answer in Clara, then type "go". If I answer only in chat, quote my words exactly in a `clara comment` on the ticket and ask me to run `clara answer` so the ticket unblocks.
-10. The clara_* tools appear only after I restart Claude Code. Until then, use the CLI and do not wait for them.

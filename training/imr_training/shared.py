@@ -23,7 +23,7 @@ def _types_doc() -> dict:
 
 
 def type_names() -> list[str]:
-    """All 15 type names, in the fixed label order."""
+    """All 24 type names, in the fixed label order."""
     return [t["name"] for t in _types_doc()["types"]]
 
 
@@ -32,7 +32,7 @@ def type_descriptions() -> dict[str, str]:
 
 
 def grid_types() -> list[str]:
-    """The 14 named types the dataset grid samples (every type except `other`)."""
+    """The 23 named types the dataset grid samples (every type except `other`)."""
     return [t for t in type_names() if t != "other"]
 
 

@@ -25,21 +25,30 @@ Write exactly one of these names, the category that best fits the main thing bei
 
 | Type | Meaning |
 |---|---|
-| `frontend_ui` | UI components, styling, layout, accessibility, design polish |
+| `frontend_ui` | UI components, styling, layout, accessibility, front-end frameworks |
 | `backend_logic` | APIs, services, business logic, algorithms in application code |
-| `debugging` | Finding and fixing a fault, failing tests, error messages |
-| `devops_shell` | Shell, CI, containers, infrastructure, deployment |
-| `data_sql` | SQL, data analysis, pipelines, spreadsheets |
+| `debugging` | Finding and fixing a fault: errors, crashes, wrong output, failing tests |
+| `testing` | Writing or designing tests, test strategy, mocking, test tooling |
+| `devops_shell` | Shell, CI, containers, cloud infrastructure, deployment, sysadmin |
+| `data_sql` | SQL, databases, data pipelines, spreadsheets, data wrangling |
+| `ml_data_science` | Machine learning, model training and evaluation, data science, prompting models |
+| `security` | Vulnerabilities, authentication, cryptography, hardening, threat analysis |
 | `architecture_planning` | System design, technical plans, trade-offs, refactor strategy |
 | `code_explain_review` | Explaining, reviewing or documenting existing code |
-| `math_quant` | Mathematics, statistics, quantitative problems |
+| `math_quant` | Mathematics, statistics, calculations, quantitative problems |
 | `reasoning` | Logic puzzles and multi-step reasoning outside math |
-| `knowledge_qa` | Factual and domain questions: science, medicine, law, finance, humanities |
-| `writing_editing` | Drafting, rewriting, summarising, translating |
-| `creative` | Fiction, poetry, brainstorming |
-| `agent_tool_use` | Tool or API calls, multi-step agent actions, automation |
-| `conversation` | Chat, advice, small talk |
-| `other` | Anything that fits none of the above |
+| `science_engineering` | Physics, chemistry, biology, earth science, engineering questions |
+| `medical_health` | Medicine, health, symptoms, treatments, clinical questions |
+| `law_finance` | Law, regulation, contracts, personal finance, economics, accounting |
+| `general_knowledge` | Factual questions on history, geography, culture, everyday topics |
+| `writing_editing` | Drafting, rewriting, proofreading, emails, essays, documents |
+| `summarization` | Condensing a given text, meeting or document into a summary |
+| `translation` | Translating text between languages |
+| `extraction_classification` | Pulling fields or entities out of text, tagging, classifying, sentiment |
+| `creative` | Fiction, poetry, worldbuilding, brainstorming ideas |
+| `agent_tool_use` | Tool or API calls, multi-step agent actions, automation commands |
+| `conversation` | Chat, advice, small talk, short follow-up messages |
+| `other` | Only when no type above fits even loosely |
 
 ## Label 2: complexity
 

@@ -7,7 +7,7 @@ runs: `./start_labeling.sh` (needs both keys in `.env`) and then `./start_traini
 does not run either. The router library (IMR-48) is paused, with a security fix noted on the ticket.
 
 ## Steps
-- [x] Step 0. Check in and set up the board (Gate 0 answered in chat; IMR-13 awaits `clara answer`)
+- [x] Step 0. Check in (Gate 0 answered in chat)
 - [ ] Step 1. Build the dataset (IMR-20 done, in review)
 - [ ] Step 2. Label with two judges
 - [ ] Step 3. Train and evaluate

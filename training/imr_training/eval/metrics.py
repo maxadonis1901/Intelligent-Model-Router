@@ -1,7 +1,7 @@
 """Metrics for the test-split report (docs/SPEC.md Step 3, "Evaluate").
 
 Complexity: Spearman correlation, mean absolute error, band accuracy and calibration error.
-Type: accuracy, macro F1 and a confusion matrix over the 15 type names.
+Type: accuracy, macro F1 and a confusion matrix over the 24 type names.
 
 Calibration error for a point prediction is the reliability-diagram error used for regression:
 bin the predictions into ten equal-width bins on [0, 1] and take the count-weighted mean of

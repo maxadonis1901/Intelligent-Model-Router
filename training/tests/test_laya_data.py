@@ -106,5 +106,5 @@ def test_case_is_accepted_by_laya():
 
 def test_questions_cover_all_types_and_bands():
     q = questions()
-    assert q[TYPE_Q]["criteria"] == type_names() and len(type_names()) == 15
+    assert q[TYPE_Q]["criteria"] == type_names() and len(type_names()) == 24
     assert len(q[COMPLEXITY_Q]["criteria"]) == score_levels() == 5

@@ -8,8 +8,7 @@
     "command": "intelligent-model-router",
     "command_alias": "imr",
     "hf_model_repo": "intelligent-model-router-engine",
-    "hf_dataset_repo": "intelligent-model-router-dataset",
-    "clara_key": "IMR"
+    "hf_dataset_repo": "intelligent-model-router-dataset"
   },
   "github_remote": "https://github.com/sherwinvishesh/Intelligent-Model-Router",
   "types_file": "schema/types.json",
@@ -30,14 +29,13 @@
   "dataset": {
     "seed": 20261125,
     "total": 30000,
-    "per_type": 2100,
-    "per_cell": 420,
-    "short_agent_prompts": 600,
-    "short_agent_min_phrasings": 150,
+    "per_type": 1280,
+    "per_cell": 256,
+    "short_followups": 560,
     "synthetic_max_share_per_type": 0.30,
     "max_chars": 6000,
     "splits": { "train": 27000, "validation": 1500, "test": 1500 },
-    "gold_per_type": 30
+    "gold_per_type": 18
   },
   "model": {
     "max_tokens": 512,

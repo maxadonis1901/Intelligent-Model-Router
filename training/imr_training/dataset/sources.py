@@ -194,8 +194,8 @@ SOURCES: list[Source] = [
         "math_quant",
     ),
     S("deepmath", "DeepMath-103K", HUB + "zwhe99/DeepMath-103K", "MIT", True, hf.deepmath, "math_quant"),
-    # knowledge_qa (and some math)
-    S("mmlu", "MMLU", HUB + "cais/mmlu", "MIT", True, hf.mmlu, "knowledge_qa math_quant"),
+    # general_knowledge (and some math)
+    S("mmlu", "MMLU", HUB + "cais/mmlu", "MIT", True, hf.mmlu, "general_knowledge math_quant"),
     S(
         "mmlu-pro",
         "MMLU-Pro",
@@ -203,9 +203,9 @@ SOURCES: list[Source] = [
         "MIT",
         True,
         hf.mmlu_pro,
-        "knowledge_qa math_quant",
+        "general_knowledge math_quant",
     ),
-    S("arc", "AI2 ARC", HUB + "allenai/ai2_arc", "CC-BY-SA-4.0", True, hf.arc, "knowledge_qa"),
+    S("arc", "AI2 ARC", HUB + "allenai/ai2_arc", "CC-BY-SA-4.0", True, hf.arc, "general_knowledge"),
     S(
         "medqa",
         "MedQA (USMLE, 4 options)",
@@ -213,7 +213,7 @@ SOURCES: list[Source] = [
         "CC-BY-4.0",
         True,
         hf.medqa,
-        "knowledge_qa",
+        "general_knowledge",
     ),
     S(
         "medmcqa",
@@ -222,7 +222,7 @@ SOURCES: list[Source] = [
         "Apache-2.0",
         True,
         hf.medmcqa,
-        "knowledge_qa",
+        "general_knowledge",
     ),
     S(
         "supergpqa",
@@ -231,7 +231,7 @@ SOURCES: list[Source] = [
         "ODC-BY",
         True,
         hf.supergpqa,
-        "knowledge_qa math_quant",
+        "general_knowledge math_quant",
     ),
     S(
         "barexam-qa",
@@ -240,7 +240,7 @@ SOURCES: list[Source] = [
         "CC-BY-SA-4.0",
         True,
         hf.barexam,
-        "knowledge_qa",
+        "general_knowledge",
     ),
     # reasoning
     S(
@@ -268,7 +268,7 @@ SOURCES: list[Source] = [
         "CC-BY-SA-3.0",
         True,
         hf.dolly,
-        "writing_editing creative knowledge_qa reasoning",
+        "writing_editing creative general_knowledge reasoning",
     ),
     S(
         "gov-report",
@@ -409,7 +409,7 @@ SOURCES: list[Source] = [
         "ODC-BY-1.0",
         True,
         se.wildchat,
-        "conversation writing_editing creative knowledge_qa",
+        "conversation writing_editing creative general_knowledge",
         real_user=True,
     ),
 ]

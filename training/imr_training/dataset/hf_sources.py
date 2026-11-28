@@ -712,12 +712,12 @@ def _mmlu_level(subject: str) -> tuple[str, str]:
     if subject in MMLU_MATH:
         return "math_quant", MMLU_MATH[subject]
     if subject in MMLU_L1:
-        return "knowledge_qa", "L1"
+        return "general_knowledge", "L1"
     if subject.startswith("high_school_"):
-        return "knowledge_qa", "L2"
+        return "general_knowledge", "L2"
     if subject in MMLU_L4:
-        return "knowledge_qa", "L4"
-    return "knowledge_qa", "L3"
+        return "general_knowledge", "L4"
+    return "general_knowledge", "L3"
 
 
 def mmlu(rng):
@@ -753,9 +753,9 @@ def mmlu_pro(rng):
                     level
                 ]  # ten options, harder distractors
             else:
-                type_, level = ("math_quant" if r["category"] == "math" else "knowledge_qa"), "L3"
+                type_, level = ("math_quant" if r["category"] == "math" else "general_knowledge"), "L3"
             if r["category"] in ("computer science", "engineering") and type_ != "math_quant":
-                type_ = "knowledge_qa"
+                type_ = "general_knowledge"
             out.append(
                 rec(
                     multiple_choice(r["question"], list(r["options"]), rng),
@@ -778,7 +778,7 @@ def arc(rng):
                 out.append(
                     rec(
                         multiple_choice(r["question"], options, rng),
-                        "knowledge_qa",
+                        "general_knowledge",
                         level,
                         r["id"],
                         "https://allenai.org/data/arc",
@@ -796,7 +796,7 @@ def medqa(rng):
             out.append(
                 rec(
                     multiple_choice(r["question"], options, rng),
-                    "knowledge_qa",
+                    "general_knowledge",
                     "L4",
                     f"{split}-{i}",
                     "https://github.com/jind11/MedQA",
@@ -813,7 +813,7 @@ def medmcqa(rng):
         out.append(
             rec(
                 multiple_choice(r["question"], options, rng),
-                "knowledge_qa",
+                "general_knowledge",
                 level,
                 r["id"],
                 "https://medmcqa.github.io/",
@@ -832,7 +832,7 @@ def supergpqa(rng):
             if r.get("discipline") == "Science"
             and r.get("is_calculation")
             and r.get("field") in ("Mathematics", "Statistics")
-            else "knowledge_qa"
+            else "general_knowledge"
         )
         out.append(
             rec(
@@ -862,7 +862,7 @@ def barexam(rng):
                 out.append(
                     rec(
                         multiple_choice(stem, options, rng),
-                        "knowledge_qa",
+                        "general_knowledge",
                         "L4",
                         r.get("idx") or len(out),
                         "https://huggingface.co/datasets/reglab/barexam_qa",
@@ -1047,9 +1047,9 @@ DOLLY_TYPE = {
     "information_extraction": "writing_editing",
     "creative_writing": "creative",
     "brainstorming": "creative",
-    "open_qa": "knowledge_qa",
-    "general_qa": "knowledge_qa",
-    "closed_qa": "knowledge_qa",
+    "open_qa": "general_knowledge",
+    "general_qa": "general_knowledge",
+    "closed_qa": "general_knowledge",
     "classification": "reasoning",
 }
 
