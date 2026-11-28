@@ -63,11 +63,9 @@ def _fake_project(tmp_path, n=600, seed=0):
     """Split files plus labels where complexity grows with length and the type shows in the text."""
     rng = random.Random(seed)
     types = grid_types()[:4]
-    build = tmp_path / "build"
-    build.mkdir()
-    labels = []
+    build = tmp_path / "questions.jsonl"
+    rows, labels = [], []
     for split, k in (("train", n), ("validation", n // 5), ("test", n // 5)):
-        rows = []
         for i in range(k):
             ty = rng.choice(types)
             words = rng.randint(3, 60)
@@ -75,7 +73,7 @@ def _fake_project(tmp_path, n=600, seed=0):
                 rng.choice(["alpha", "beta", "gamma"]) for _ in range(words)
             )
             pid = f"{split}-{i}"
-            rows.append({"id": pid, "text": text, "type_hint": ty})
+            rows.append({"id": pid, "text": text, "type_hint": ty, "split": split})
             cx = min(1.0, words / 60)
             agreed = i % 10 != 0
             labels.append(
@@ -90,7 +88,7 @@ def _fake_project(tmp_path, n=600, seed=0):
                     "type_b": ty if agreed else types[0],
                 }
             )
-        (build / f"{split}.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    build.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
     lab = tmp_path / "labels.jsonl"
     lab.write_text("\n".join(json.dumps(r) for r in labels) + "\n")
     return build, lab

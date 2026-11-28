@@ -11,9 +11,9 @@ from imr_training.labelling.prompt import system_prompt, user_message
 def test_claude_request_has_no_sampling_and_no_thinking():
     p = AnthropicJudge(client=object()).params("hello")
     assert p["model"] == "claude-sonnet-5-5"
-    assert p["max_tokens"] == 16
+    assert p["max_tokens"] == 24
     assert p["thinking"] == {"type": "between_tools"}
-    assert p["system"] == system_prompt()
+    assert p["system"] == [{"type": "text", "text": system_prompt(), "cache_control": {"type": "ephemeral"}}]
     assert p["messages"] == [{"role": "user", "content": user_message("hello")}]
     assert not {"temperature", "top_p", "top_k"} & set(p)
 

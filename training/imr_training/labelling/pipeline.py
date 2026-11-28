@@ -38,6 +38,8 @@ from .store import append_jsonl, read_jsonl, write_json_atomic, write_jsonl_atom
 
 LABELS_DIR = REPO_ROOT / "artifacts" / "labels"
 STATES = ("valid", "in_flight", "needs_retry", "failed", "missing")
+LIVE = ("creating", "submitted")  # batch statuses that may still run at the provider
+DEAD = ("abandoned", "rejected")  # batch statuses whose prompts count as never sent
 OUTPUT_MARGIN = 1.2  # estimate output as the smoke-test mean plus 20%
 
 
@@ -47,6 +49,7 @@ class Prompt:
     text: str
     type_hint: str
     split: str
+    level_hint: str = ""
 
 
 def load_prompts(paths: list[Path]) -> list[Prompt]:
@@ -59,7 +62,9 @@ def load_prompts(paths: list[Path]) -> list[Prompt]:
             rows = pq.read_table(path, columns=["id", "text", "type_hint", "split"]).to_pylist()
         else:
             rows = read_jsonl(path)
-        out += [Prompt(r["id"], r["text"], r["type_hint"], r["split"]) for r in rows]
+        out += [
+            Prompt(r["id"], r["text"], r["type_hint"], r["split"], r.get("level_hint") or "") for r in rows
+        ]
     dup = [k for k, n in Counter(p.id for p in out).items() if n > 1]
     if dup:
         raise ValueError(f"duplicate prompt ids, e.g. {dup[:3]}")
@@ -89,6 +94,7 @@ class Labeller:
         *,
         cap: float,
         batch_size: int | None = None,
+        max_in_flight: int | None = None,
         workers: int = 8,
     ):
         self.root = Path(root)
@@ -96,7 +102,9 @@ class Labeller:
         self.prompts = {p.id: p for p in prompts}
         self.order = [p.id for p in prompts]
         self.cap = cap
-        self.batch_size = batch_size or project()["labelling"]["batch_size"]
+        cfg = project()["labelling"]
+        self.batch_size = batch_size or cfg["batch_size"]
+        self.max_in_flight = max_in_flight or cfg.get("max_in_flight", 4)
         self.workers = workers
 
     # files ------------------------------------------------------------------------------------
@@ -131,7 +139,7 @@ class Labeller:
         in_flight, attempted, retried = set(), set(), set()
         valid: dict[str, tuple[str, int]] = {}
         for b in m["batches"]:
-            if b["judge"] != judge or b["status"] == "abandoned":
+            if b["judge"] != judge or b["status"] in DEAD:
                 continue
             if b["status"] != "collected":
                 in_flight.update(b["prompt_ids"])
@@ -179,8 +187,7 @@ class Labeller:
 
     def committed(self) -> float:
         """Estimated dollars of batches still in flight."""
-        live = ("creating", "submitted")
-        return sum(b.get("estimate_usd", 0.0) for b in self.manifest()["batches"] if b["status"] in live)
+        return sum(b.get("estimate_usd", 0.0) for b in self.manifest()["batches"] if b["status"] in LIVE)
 
     def _all_judge_names(self) -> list[str]:
         names = set(self.judges)
@@ -264,16 +271,29 @@ class Labeller:
             out[name] = [missing[i : i + self.batch_size] for i in range(0, len(missing), self.batch_size)]
         return out
 
+    def live(self, judge_name: str) -> int:
+        return sum(1 for b in self.manifest()["batches"] if b["judge"] == judge_name and b["status"] in LIVE)
+
     def submit(self, judge_names: list[str], *, max_batches: int | None = None) -> list[str]:
-        """Create batches for every prompt without a valid label or a batch in flight. Returns new ids."""
+        """Create batches for prompts without a valid label or a batch in flight, keeping at most
+        `max_in_flight` batches per judge at the provider. Returns the new ids.
+
+        The budget check covers every prompt still missing, not only this wave, so a run that would
+        pass the cap stops before its first batch."""
         plan = self.plan(judge_names)
-        jobs = [(name, chunk) for name in judge_names for chunk in plan[name]][: max_batches or None]
-        if not jobs:
+        everything = [(name, chunk) for name in judge_names for chunk in plan[name]]
+        if not everything:
             return []
-        estimates = [self.estimate_usd(name, chunk, batch=True) for name, chunk in jobs]
-        check_budget(self.spent_total(), self.committed(), sum(estimates), self.cap)
+        estimates = {id(c): self.estimate_usd(n, c, batch=True) for n, c in everything}
+        check_budget(self.spent_total(), self.committed(), sum(estimates.values()), self.cap)
+        jobs = []
+        for name in judge_names:
+            room = max(0, self.max_in_flight - self.live(name))
+            jobs += [(name, c) for c in plan[name][:room]]
+        jobs = jobs[: max_batches or None]
         created = []
-        for (name, chunk), est in zip(jobs, estimates, strict=True):
+        for name, chunk in jobs:
+            est = estimates[id(chunk)]
             check_budget(self.spent_total(), self.committed(), est, self.cap)
             judge = self.judges[name]
             local_id = uuid.uuid4().hex[:16]
@@ -306,10 +326,16 @@ class Labeller:
             if b["status"] != "submitted" or (judge_names and b["judge"] not in judge_names):
                 continue
             judge = self.judges[b["judge"]]
-            if judge.batch_state(b["id"]) != "ended":
+            state = judge.batch_state(b["id"])
+            if state == "running":
                 counts["running"] += 1
                 continue
-            rows = [r.to_row() for r in judge.batch_results(b["id"])]
+            rows = [] if state.startswith("rejected") else [r.to_row() for r in judge.batch_results(b["id"])]
+            if not rows:
+                reason = state.split(":", 1)[1] if ":" in state else "the batch ended with no results"
+                self._reject(b, reason)
+                counts["rejected"] += 1
+                continue
             path = self.batch_file(b["judge"], b["id"])
             write_jsonl_atomic(path, rows)
             m = self.manifest()
@@ -321,6 +347,48 @@ class Labeller:
             self._save(m)
             counts["collected"] += 1
         return dict(counts)
+
+    def _reject(self, b: dict, reason: str) -> None:
+        """The provider refused a whole batch. Its prompts become missing again; two in a row stop."""
+        m = self.manifest()
+        entry = next(x for x in m["batches"] if x["local_id"] == b["local_id"])
+        entry |= {"status": "rejected", "reason": reason, "ended_at": time.time()}
+        self._save(m)
+        print(f"{b['judge']} batch {b['id']} was rejected by the provider: {reason}", flush=True)
+        if self.rejected_streak(b["judge"]) >= 2:
+            raise BatchesRejected(b["judge"], reason)
+
+    def rejected_streak(self, judge_name: str) -> int:
+        """Rejections in a row among this judge's finished batches, newest first."""
+        ended = [
+            b
+            for b in self.manifest()["batches"]
+            if b["judge"] == judge_name and b["status"] in ("collected", "rejected")
+        ]
+        ended.sort(key=lambda b: b.get("ended_at") or b.get("collected_at") or 0, reverse=True)
+        n = 0
+        for b in ended:
+            if b["status"] != "rejected":
+                break
+            n += 1
+        return n
+
+    def progress(self) -> dict:
+        """Per judge: batches done, batches still to finish (in flight plus planned), prompts labelled."""
+        out = {}
+        for name in self.judges:
+            states = Counter(s for s, _ in self.outcomes(name).values())
+            done = sum(
+                1 for b in self.manifest()["batches"] if b["judge"] == name and b["status"] == "collected"
+            )
+            todo = self.live(name) + math.ceil(states["missing"] / self.batch_size)
+            out[name] = {
+                "done": done,
+                "total": done + todo,
+                "valid": states["valid"],
+                "prompts": len(self.order),
+            }
+        return out
 
     def retry(self, judge_names: list[str]) -> dict:
         """One synchronous retry for each prompt whose batch reply was unusable."""
@@ -364,7 +432,7 @@ class Labeller:
             (sa, la), (sb, lb) = oa[pid], ob[pid]
             row = {"id": pid, "split": p.split, "type_hint": p.type_hint}
             if la and lb:
-                row |= {"status": "ok"} | combine(p.type_hint, la, lb)
+                row |= {"status": "ok"} | combine(la, lb)
             else:
                 pending = {sa, sb} & {"in_flight", "needs_retry", "missing"}
                 row |= {
@@ -379,6 +447,14 @@ class Labeller:
             rows.append(row)
         write_jsonl_atomic(path or self.root / "labels.jsonl", rows)
         return dict(counts)
+
+
+class BatchesRejected(RuntimeError):
+    """Two batches in a row were refused as a whole by the provider."""
+
+    def __init__(self, judge: str, reason: str):
+        self.judge, self.reason = judge, reason
+        super().__init__(f"{judge}: {reason}")
 
 
 def percent(n: int, d: int) -> float:

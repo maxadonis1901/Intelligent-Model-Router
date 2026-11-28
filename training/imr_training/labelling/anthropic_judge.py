@@ -5,7 +5,7 @@ from __future__ import annotations
 import itertools
 from collections.abc import Iterator
 
-from .judge import AmbiguousBatch, Reply, TransientError
+from .judge import AmbiguousBatch, OutOfCredits, Reply, TransientError
 from .prompt import system_prompt, user_message
 
 MODEL = "claude-sonnet-5-5"
@@ -24,10 +24,17 @@ def _text(message) -> str:
     return "".join(b.text for b in message.content if b.type == "text")
 
 
+def is_out_of_credits(e) -> bool:
+    """402 billing_error, or the 400 "credit balance is too low" the API sends to an empty account."""
+    if e.status_code == 402 or getattr(e, "type", None) == "billing_error":
+        return True
+    return e.status_code == 400 and "credit balance" in str(getattr(e, "message", e)).lower()
+
+
 class AnthropicJudge:
     name = "claude"
     model = MODEL
-    output_limit = 16  # "architecture_planning,100" is well under 16 tokens
+    output_limit = 24  # "extraction_classification,100" fits with room to spare
 
     def __init__(self, client=None):
         if client is None:
@@ -42,7 +49,9 @@ class AnthropicJudge:
         return {
             "model": self.model,
             "max_tokens": self.output_limit,
-            "system": system_prompt(),
+            # The system prompt is the same for every request, so it is cached (best effort inside a
+            # batch; reads cost a tenth of input). costs.py prices the 5-minute cache write.
+            "system": [{"type": "text", "text": system_prompt(), "cache_control": {"type": "ephemeral"}}],
             "messages": [{"role": "user", "content": user_message(text)}],
             "thinking": {"type": "between_tools"},
         }
@@ -52,10 +61,12 @@ class AnthropicJudge:
 
         try:
             return fn(*args, **kwargs)
-        except (anthropic.RateLimitError, anthropic.APIConnectionError, anthropic.InternalServerError) as e:
+        except anthropic.APIConnectionError as e:
             raise TransientError(f"{type(e).__name__}: try again later") from e
         except anthropic.APIStatusError as e:
-            if e.status_code >= 500 or e.status_code == 529:
+            if is_out_of_credits(e):
+                raise OutOfCredits("Anthropic", "credit balance or billing problem") from e
+            if isinstance(e, anthropic.RateLimitError) or e.status_code >= 500:
                 raise TransientError(f"HTTP {e.status_code}: try again later") from e
             raise
 

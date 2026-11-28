@@ -447,7 +447,7 @@ def ds1000(rng):
         out.append(
             rec(
                 text,
-                "data_sql",
+                "data_sql" if meta.get("library") == "Pandas" else "ml_data_science",
                 level,
                 meta.get("problem_id", i),
                 "https://ds1000-code-gen.github.io/",
@@ -702,22 +702,43 @@ MMLU_MATH = {
     "high_school_mathematics": "L2",
     "high_school_statistics": "L2",
     "college_mathematics": "L3",
+    "econometrics": "L3",
     "abstract_algebra": "L4",
+}
+MMLU_TYPE = {
+    "science_engineering": (
+        "biology chemistry physics astronomy electrical_engineering conceptual_physics computer_science"
+    ),
+    "medical_health": "medicine clinical_knowledge nutrition anatomy virology human_aging medical_genetics",
+    "law_finance": (
+        "law jurisprudence accounting macroeconomics microeconomics marketing management business_ethics"
+    ),
+    "security": "computer_security",
+    "ml_data_science": "machine_learning",
+    "reasoning": "formal_logic logical_fallacies",
 }
 MMLU_L1 = {"miscellaneous", "global_facts"}
 MMLU_L4 = {"professional_law", "professional_medicine", "professional_psychology", "professional_accounting"}
 
 
+def _mmlu_type(subject: str) -> str:
+    for type_, words in MMLU_TYPE.items():
+        if any(subject == w or subject.endswith("_" + w) for w in words.split()):
+            return type_
+    return "general_knowledge"
+
+
 def _mmlu_level(subject: str) -> tuple[str, str]:
     if subject in MMLU_MATH:
         return "math_quant", MMLU_MATH[subject]
+    type_ = _mmlu_type(subject)
     if subject in MMLU_L1:
-        return "general_knowledge", "L1"
+        return type_, "L1"
     if subject.startswith("high_school_"):
-        return "general_knowledge", "L2"
+        return type_, "L2"
     if subject in MMLU_L4:
-        return "general_knowledge", "L4"
-    return "general_knowledge", "L3"
+        return type_, "L4"
+    return type_, "L3"
 
 
 def mmlu(rng):
@@ -738,6 +759,20 @@ def mmlu(rng):
     return cap(out, rng)
 
 
+MMLU_PRO_TYPE = {
+    "math": "math_quant",
+    "physics": "science_engineering",
+    "chemistry": "science_engineering",
+    "biology": "science_engineering",
+    "engineering": "science_engineering",
+    "computer science": "science_engineering",
+    "health": "medical_health",
+    "law": "law_finance",
+    "economics": "law_finance",
+    "business": "law_finance",
+}
+
+
 def mmlu_pro(rng):
     out = []
     for split in ("test", "validation"):
@@ -753,9 +788,9 @@ def mmlu_pro(rng):
                     level
                 ]  # ten options, harder distractors
             else:
-                type_, level = ("math_quant" if r["category"] == "math" else "general_knowledge"), "L3"
-            if r["category"] in ("computer science", "engineering") and type_ != "math_quant":
-                type_ = "general_knowledge"
+                type_, level = MMLU_PRO_TYPE.get(r["category"], "general_knowledge"), "L3"
+            if r["category"] in MMLU_PRO_TYPE and type_ != "math_quant":
+                type_ = MMLU_PRO_TYPE[r["category"]]
             out.append(
                 rec(
                     multiple_choice(r["question"], list(r["options"]), rng),
@@ -778,7 +813,7 @@ def arc(rng):
                 out.append(
                     rec(
                         multiple_choice(r["question"], options, rng),
-                        "general_knowledge",
+                        "science_engineering",
                         level,
                         r["id"],
                         "https://allenai.org/data/arc",
@@ -796,7 +831,7 @@ def medqa(rng):
             out.append(
                 rec(
                     multiple_choice(r["question"], options, rng),
-                    "general_knowledge",
+                    "medical_health",
                     "L4",
                     f"{split}-{i}",
                     "https://github.com/jind11/MedQA",
@@ -813,7 +848,7 @@ def medmcqa(rng):
         out.append(
             rec(
                 multiple_choice(r["question"], options, rng),
-                "general_knowledge",
+                "medical_health",
                 level,
                 r["id"],
                 "https://medmcqa.github.io/",
@@ -821,6 +856,17 @@ def medmcqa(rng):
             )
         )
     return out
+
+
+SUPERGPQA_TYPE = {  # by discipline
+    "Science": "science_engineering",
+    "Engineering": "science_engineering",
+    "Agronomy": "science_engineering",
+    "Medicine": "medical_health",
+    "Law": "law_finance",
+    "Economics": "law_finance",
+    "Management": "law_finance",
+}
 
 
 def supergpqa(rng):
@@ -832,7 +878,7 @@ def supergpqa(rng):
             if r.get("discipline") == "Science"
             and r.get("is_calculation")
             and r.get("field") in ("Mathematics", "Statistics")
-            else "general_knowledge"
+            else SUPERGPQA_TYPE.get(r.get("discipline"), "general_knowledge")
         )
         out.append(
             rec(
@@ -862,7 +908,7 @@ def barexam(rng):
                 out.append(
                     rec(
                         multiple_choice(stem, options, rng),
-                        "general_knowledge",
+                        "law_finance",
                         "L4",
                         r.get("idx") or len(out),
                         "https://huggingface.co/datasets/reglab/barexam_qa",
@@ -1043,14 +1089,14 @@ def coedit(rng):
 
 
 DOLLY_TYPE = {
-    "summarization": "writing_editing",
-    "information_extraction": "writing_editing",
+    "summarization": "summarization",
+    "information_extraction": "extraction_classification",
     "creative_writing": "creative",
     "brainstorming": "creative",
     "open_qa": "general_knowledge",
     "general_qa": "general_knowledge",
     "closed_qa": "general_knowledge",
-    "classification": "reasoning",
+    "classification": "extraction_classification",
 }
 
 
@@ -1093,7 +1139,7 @@ def gov_report(rng):
             out.append(
                 rec(
                     wrap("report", piece, rng),
-                    "writing_editing",
+                    "summarization",
                     level,
                     r["id"],
                     "https://gov-report-data.github.io/",
@@ -1450,6 +1496,40 @@ def oasst2(rng):
                     real_user=True,
                 )
             )
+    return out
+
+
+def oasst2_followups(rng):
+    """Real short follow-ups: a prompter message that replies to the assistant, under 80 characters."""
+    out = []
+    for split in ("train", "validation"):
+        for r in hub.table(
+            "OpenAssistant/oasst2",
+            f"default/{split}/0000.parquet",
+            ["message_id", "parent_id", "text", "lang", "deleted", "review_result", "role", "detoxify"],
+        ):
+            if (
+                not r.get("parent_id")
+                or r.get("role") != "prompter"
+                or r.get("lang") != "en"
+                or r.get("deleted")
+                or r.get("review_result") is False
+            ):
+                continue
+            if ((r.get("detoxify") or {}).get("toxicity") or 0) > 0.2:
+                continue
+            text = r["text"].strip()
+            if 2 <= len(text) <= 80:
+                out.append(
+                    rec(
+                        text,
+                        "conversation",
+                        "L1",
+                        r["message_id"],
+                        "https://huggingface.co/datasets/OpenAssistant/oasst2",
+                        followup=True,
+                    )
+                )
     return out
 
 

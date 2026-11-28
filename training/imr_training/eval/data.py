@@ -1,4 +1,7 @@
-"""Join the dataset splits (data/build) with the combined labels (artifacts/labels/labels.jsonl)."""
+"""Join the questions (dataset/questions.jsonl) with the final labels (dataset/labels.jsonl).
+
+Both files are tracked in git, so a fresh clone can train and evaluate without the judges' keys.
+"""
 
 from __future__ import annotations
 
@@ -8,8 +11,9 @@ from pathlib import Path
 
 from imr_training.shared import REPO_ROOT
 
-BUILD_DIR = REPO_ROOT / "data" / "build"
-LABELS = REPO_ROOT / "artifacts" / "labels" / "labels.jsonl"
+DATASET_DIR = REPO_ROOT / "dataset"
+QUESTIONS = DATASET_DIR / "questions.jsonl"
+LABELS = DATASET_DIR / "labels.jsonl"
 SPLITS = ("train", "validation", "test")
 
 
@@ -21,7 +25,7 @@ class Example:
     complexity: float
     complexity_a: int
     complexity_b: int
-    type: str | None  # None when the judges disagreed and neither matched type_hint
+    type: str | None  # None when the judges gave different types: left out of type training
     type_a: str
     type_b: str
     type_hint: str
@@ -32,13 +36,15 @@ def read_jsonl(path: Path) -> list[dict]:
         return [json.loads(line) for line in f if line.strip()]
 
 
-def load(split: str, build_dir: Path = BUILD_DIR, labels: Path = LABELS) -> list[Example]:
+def load(split: str, questions: Path = QUESTIONS, labels: Path = LABELS) -> list[Example]:
     """Labelled examples of one split, in file order. Rows without an `ok` label are left out."""
     if split not in SPLITS:
         raise ValueError(f"unknown split {split!r}")
     by_id = {r["id"]: r for r in read_jsonl(labels) if r.get("status") == "ok"}
     out = []
-    for row in read_jsonl(build_dir / f"{split}.jsonl"):
+    for row in read_jsonl(questions):
+        if row["split"] != split:
+            continue
         lab = by_id.get(row["id"])
         if lab is None:
             continue

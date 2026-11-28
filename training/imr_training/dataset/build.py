@@ -3,10 +3,10 @@
     python -m imr_training.dataset.build            # fetch what is missing, then build
     python -m imr_training.dataset.build --offline  # build only from data/raw
 
-Steps: fetch (cached per source) -> clean -> dedupe the whole pool -> sample the grid (14 types x
-2100, templates for frontend within the 30% cap) -> add the 600 short agent prompts -> split ->
-gold from the leftovers -> write files and the Gate 1 report. Every random choice comes from the
-seed in project.json, so a second run gives byte-identical files.
+Steps: fetch (cached per source) -> clean -> dedupe the whole pool -> sample the grid (23 types x
+1,280, machine-written public rows within the 30% cap) -> add the 560 real short follow-ups ->
+split -> gold from the leftovers -> write dataset/ (tracked in git) and the Gate 1 report. Every
+random choice comes from the seed in project.json, so a second run gives byte-identical files.
 """
 
 from __future__ import annotations
@@ -21,20 +21,33 @@ from pathlib import Path
 
 from ..labelling.store import write_jsonl_atomic
 from ..shared import REPO_ROOT, dataset_config, grid_types
-from . import short_agent, templates
 from .clean import clean
 from .dedupe import dedupe
 from .fetch import RAW_DIR, fetch_all, is_done, load
 from .record import LEVELS, REPUBLISH, Record
-from .sampler import sample_grid
-from .sources import CHECKED, EXCLUDED, GENERATED, SOURCES
+from .sampler import pick_balanced, sample_grid
+from .sources import CHECKED, EXCLUDED, SOURCES
 from .split import select_gold, split, write_gold_files
 
-BUILD_DIR = REPO_ROOT / "data" / "build"
+DATASET_DIR = REPO_ROOT / "dataset"
+SUMMARY = REPO_ROOT / "data" / "build" / "summary.json"
 GOLD_DIR = REPO_ROOT / "gold"
 SOURCES_MD = REPO_ROOT / "data" / "SOURCES.md"
 REPORT_MD = REPO_ROOT / "docs" / "DATASET-REPORT.md"
-TEMPLATE_POOL = 450  # template candidates per frontend level; the cap (630 per type) limits use
+PUBLIC_FIELDS = (
+    "id",
+    "text",
+    "type_hint",
+    "level_hint",
+    "source",
+    "source_id",
+    "source_url",
+    "licence",
+    "attribution",
+    "synthetic",
+    "followup",
+    "split",
+)
 
 
 def _republish(flag) -> str:
@@ -55,8 +68,9 @@ def load_pool(root: Path = RAW_DIR) -> tuple[list[Record], dict]:
         recs = sorted(load(src, root), key=lambda r: r.id)
         for r in recs:
             r.extra["republish"] = _republish(src.republish)
-            if src.llm_written:
+            if src.llm_written:  # `synthetic` means "machine-written upstream" (owner, 2026-11-27)
                 r.extra["llm_written"] = True
+                r.synthetic = True
             if src.real_user:
                 r.extra["real_user"] = True
         pool += recs
@@ -66,7 +80,9 @@ def load_pool(root: Path = RAW_DIR) -> tuple[list[Record], dict]:
 def clean_pool(pool: list[Record]) -> tuple[list[Record], dict]:
     kept, dropped = [], defaultdict(Counter)
     for r in pool:
-        text, reason = clean(r.text, real_user=bool(r.extra.get("real_user")))
+        text, reason = clean(
+            r.text, real_user=bool(r.extra.get("real_user")), any_language=bool(r.extra.get("any_language"))
+        )
         if text is None:
             dropped[r.source][reason] += 1
             continue
@@ -82,8 +98,7 @@ def dedupe_pool(records: list[Record]) -> tuple[list[Record], dict]:
         key=lambda i: (records[i].synthetic, bool(records[i].extra.get("llm_written")), i),
     )
     ordered = [records[i] for i in order]
-    exempt = [i for i, r in enumerate(ordered) if r.source == short_agent.SOURCE]
-    keep, stats = dedupe([r.text for r in ordered], exempt=exempt)
+    keep, stats = dedupe([r.text for r in ordered])
     return [ordered[i] for i in keep], stats
 
 
@@ -95,7 +110,29 @@ def pools_of(records: list[Record]) -> tuple[dict, dict]:
     return real, synth
 
 
-def build(*, offline: bool = False, out_dir: Path = BUILD_DIR, write_docs: bool = True) -> dict:
+def attribution(r: Record, names: dict[str, str]) -> str:
+    """Who to credit for a row. Stack Exchange (CC BY-SA) names the author and links the question."""
+    x = r.extra
+    if x.get("site"):
+        who = x.get("author") or "anonymous"
+        link = f" ({x['author_url']})" if x.get("author_url") else ""
+        lic = x.get("content_licence") or "CC BY-SA"
+        return f"Question by {who}{link} on {x['site']}, {lic}: {r.source_url}"
+    return f"{names.get(r.source, r.source)}, {r.licence}: {r.source_url}"
+
+
+def public_row(r: Record, names: dict[str, str]) -> dict:
+    row = r.to_row(with_extra=False)
+    row["attribution"] = attribution(r, names)
+    row["followup"] = bool(r.extra.get("followup"))
+    return {k: row[k] for k in PUBLIC_FIELDS}
+
+
+def is_followup(r: Record) -> bool:
+    return bool(r.extra.get("followup"))
+
+
+def build(*, offline: bool = False, out_dir: Path = DATASET_DIR, write_docs: bool = True) -> dict:
     cfg = dataset_config()
     seed = cfg["seed"]
     types = grid_types()
@@ -103,19 +140,12 @@ def build(*, offline: bool = False, out_dir: Path = BUILD_DIR, write_docs: bool 
 
     pool, missing = load_pool()
     rng = random.Random(seed)
-    generated = []
-    for lv in LEVELS:
-        generated += templates.generate(
-            "frontend_ui", lv, TEMPLATE_POOL, random.Random(f"{seed}:templates:{lv}")
-        )
-    shorts = short_agent.generate(cfg["short_agent_prompts"], random.Random(f"{seed}:short-agent"))
-    candidates = pool + generated + shorts
-    fetched = Counter(r.source for r in candidates)
+    fetched = Counter(r.source for r in pool)
 
-    cleaned, dropped = clean_pool(candidates)
+    cleaned, dropped = clean_pool(pool)
     unique, dup_stats = dedupe_pool(cleaned)
-    shorts_kept = [r for r in unique if r.source == short_agent.SOURCE]
-    grid_pool = [r for r in unique if r.source != short_agent.SOURCE and r.type_hint in types]
+    followups = sorted((r for r in unique if is_followup(r)), key=lambda r: r.id)
+    grid_pool = [r for r in unique if not is_followup(r) and r.type_hint in types]
 
     real, synth = pools_of(grid_pool)
     for t in types:  # deterministic pool order whatever the dict history
@@ -123,9 +153,13 @@ def build(*, offline: bool = False, out_dir: Path = BUILD_DIR, write_docs: bool 
             for lv in pools:
                 pools[lv].sort(key=lambda r: r.id)
     chosen, plans = sample_grid(real, synth, types, cfg["per_type"], cfg["synthetic_max_share_per_type"], rng)
-    if len(shorts_kept) < cfg["short_agent_prompts"]:
-        raise RuntimeError(f"only {len(shorts_kept)} short agent prompts survived cleaning")
-    dataset = chosen + shorts_kept[: cfg["short_agent_prompts"]]
+    want_followups = cfg["short_followups"]
+    if len(followups) < want_followups:
+        raise RuntimeError(f"only {len(followups)} short follow-ups survived cleaning, need {want_followups}")
+    dataset = chosen + pick_balanced(followups, want_followups, random.Random(f"{seed}:followups"))
+    short = {p["type"]: p["short_by"] for p in plans if p["short_by"]}
+    if short or len(dataset) != cfg["total"]:
+        raise RuntimeError(f"dataset has {len(dataset)} rows, not {cfg['total']}; short types: {short}")
 
     sizes = cfg["splits"]
     split_counts = split(dataset, {"validation": sizes["validation"], "test": sizes["test"]}, rng)
@@ -140,18 +174,15 @@ def build(*, offline: bool = False, out_dir: Path = BUILD_DIR, write_docs: bool 
         key=lambda r: ({"train": 0, "validation": 1, "test": 2}[r.split], r.type_hint, r.level_hint, r.id)
     )
     gold.sort(key=lambda r: (r.type_hint, r.level_hint, r.id))
+    names = {src.key: src.name for src in SOURCES}
     out_dir.mkdir(parents=True, exist_ok=True)
-    write_jsonl_atomic(out_dir / "dataset.jsonl", [r.to_row() for r in dataset])
-    write_jsonl_atomic(out_dir / "gold.jsonl", [r.to_row() for r in gold])
-    for name in ("train", "validation", "test"):
-        write_jsonl_atomic(
-            out_dir / f"{name}.jsonl", [r.to_row(with_extra=False) for r in dataset if r.split == name]
-        )
-    write_gold_files(gold, GOLD_DIR if write_docs else out_dir / "gold")
+    write_jsonl_atomic(out_dir / "questions.jsonl", [public_row(r, names) for r in dataset])
+    write_jsonl_atomic(out_dir / "gold.jsonl", [public_row(r, names) for r in gold])
+    write_gold_files(gold, GOLD_DIR if write_docs else out_dir / "gold-sheet")
 
     digest = {
         name: hashlib.sha256((out_dir / name).read_bytes()).hexdigest()
-        for name in ("dataset.jsonl", "gold.jsonl", "train.jsonl", "validation.jsonl", "test.jsonl")
+        for name in ("questions.jsonl", "gold.jsonl")
     }
     summary = {
         "seed": seed,
@@ -167,15 +198,67 @@ def build(*, offline: bool = False, out_dir: Path = BUILD_DIR, write_docs: bool 
         "gold_plans": gold_plans,
         "sha256": digest,
     }
-    (out_dir / "summary.json").write_text(
-        json.dumps(summary, indent=1, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    (out_dir / "README.md").write_text(readme_markdown(dataset, gold, summary), encoding="utf-8")
     if write_docs:
+        SUMMARY.parent.mkdir(parents=True, exist_ok=True)
+        SUMMARY.write_text(json.dumps(summary, indent=1, sort_keys=True) + "\n", encoding="utf-8")
         write_sources_md(Counter(r.source for r in dataset + gold))
         REPORT_MD.write_text(
             report_markdown(dataset, gold, summary, random.Random(f"{seed}:report")), encoding="utf-8"
         )
     return summary
+
+
+# ---------------------------------------------------------------- dataset/README.md
+
+
+def readme_markdown(dataset: list[Record], gold: list[Record], s: dict) -> str:
+    types = grid_types()
+    by_key = {src.key: src for src in SOURCES}
+    n_syn = sum(r.synthetic for r in dataset)
+    out = [
+        "# The prompts",
+        "",
+        "Written by `python -m imr_training.dataset.build` from the seed in `project.json`; "
+        "do not edit by hand.",
+        "",
+        f"- `questions.jsonl`: {s['total']} prompts (train {s['splits'].get('train', 0)}, validation "
+        f"{s['splits'].get('validation', 0)}, test {s['splits'].get('test', 0)}), one JSON object per line.",
+        f"- `gold.jsonl`: {s['gold']} held-out prompts for human labelling. No model trains on them.",
+        "- `labels.jsonl` (after labelling): both judges' answers and the averaged labels.",
+        "",
+        "Every prompt was written by a person, except "
+        f"{n_syn} ({_pct(n_syn, len(dataset))}) marked `synthetic: true`, which public datasets",
+        "generated with a language model. No prompt was written for this project.",
+        "`followup: true` marks the real short follow-up messages taken from later turns of chats.",
+        "",
+        "Fields: " + ", ".join(f"`{f}`" for f in PUBLIC_FIELDS) + ".",
+        "`type_hint` and `level_hint` come from the source and only steer sampling; the labels",
+        "come from two LLM judges.",
+        "",
+        "## Licences and attribution",
+        "",
+        "Each row carries its source's licence and an `attribution` line. Stack Exchange rows are",
+        "CC BY-SA (version per post) and name the author and the question URL; any copy must keep",
+        "that and share alike. Full source list with licences: `data/SOURCES.md`.",
+        "",
+        "| Licence | Prompts |",
+        "|---|---:|",
+    ]
+    out += [f"| {k} | {v} |" for k, v in Counter(r.licence for r in dataset + gold).most_common()]
+    out += ["", "## Prompts per type", "", "| Type | " + " | ".join(LEVELS) + " | Total |"]
+    out.append("|---|" + "---:|" * (len(LEVELS) + 1))
+    for t in types:
+        cells = Counter(r.level_hint for r in dataset if r.type_hint == t and not is_followup(r))
+        out.append(
+            f"| {t} | " + " | ".join(str(cells.get(lv, 0)) for lv in LEVELS) + f" | {sum(cells.values())} |"
+        )
+    out.append(f"| follow-ups | | | | | | {sum(is_followup(r) for r in dataset)} |")
+    out += ["", "## Prompts per source", "", "| Source | Prompts | Licence |", "|---|---:|---|"]
+    for key, n in Counter(r.source for r in dataset).most_common():
+        out.append(f"| {key} | {n} | {by_key[key].licence if key in by_key else ''} |")
+    out += ["", f"sha256 of questions.jsonl: `{s['sha256']['questions.jsonl']}`"]
+    return "\n".join(out) + "\n"
 
 
 # ---------------------------------------------------------------- data/SOURCES.md
@@ -194,7 +277,8 @@ def sources_markdown(used: Counter | None = None) -> str:
         "script that rebuilds the prompt from the original source.",
         "",
         "Stack Exchange rows also carry the question id, its URL and the author's display name and",
-        "profile URL, as CC BY-SA requires. Rows written by a language model are marked `llm_written`.",
+        "profile URL, as CC BY-SA requires. Rows written by a language model upstream are marked",
+        "`synthetic`. No prompt is written for this project.",
         "",
         "## Sources",
         "",
@@ -211,11 +295,6 @@ def sources_markdown(used: Counter | None = None) -> str:
         lines.append(
             f"| [{s.name}]({s.url}) | {types} | {s.licence} | {CHECKED} | {_republish(s.republish)} | {n}"
             f" | {notes.strip()} |"
-        )
-    for key, name, licence, notes in GENERATED:
-        n = "-" if used is None else str(used.get(key, 0))
-        lines.append(
-            f"| {name} (`{key}`) | generated | {licence} | {CHECKED} | {REPUBLISH[0]} | {n} | {notes} |"
         )
     lines += ["", "## Excluded sources", "", "| Source | Why |", "|---|---|"]
     lines += [f"| {name} | {why} |" for name, why in EXCLUDED]
@@ -246,27 +325,24 @@ def report_markdown(dataset: list[Record], gold: list[Record], s: dict, rng: ran
         f"{s['splits'].get('validation', 0)}, test {s['splits'].get('test', 0)})",
         f"- Gold: {s['gold']}",
         f"- Duplicates removed: {s['duplicates']['exact']} exact, {s['duplicates']['near']} near",
-        f"- dataset.jsonl sha256: `{s['sha256']['dataset.jsonl']}`",
+        f"- questions.jsonl sha256: `{s['sha256']['questions.jsonl']}`",
         "",
         "## Grid (prompts per type and level)",
         "",
-        "| Type | " + " | ".join(LEVELS) + " | Total | Synthetic | LLM-written | Recipe only |",
-        "|---|" + "---:|" * (len(LEVELS) + 4),
+        "| Type | " + " | ".join(LEVELS) + " | Total | Synthetic (machine-written upstream) |",
+        "|---|" + "---:|" * (len(LEVELS) + 2),
     ]
-    for t in types + ["(short agent)"]:
-        if t == "(short agent)":
-            rows = [r for r in dataset if r.source == short_agent.SOURCE]
+    for t in types + ["(follow-ups)"]:
+        if t == "(follow-ups)":
+            rows = [r for r in dataset if is_followup(r)]
         else:
-            rows = [r for r in dataset if r.type_hint == t and r.source != short_agent.SOURCE]
+            rows = [r for r in dataset if r.type_hint == t and not is_followup(r)]
         cells = Counter(r.level_hint for r in rows)
         syn = sum(r.synthetic for r in rows)
-        llm = sum(bool(r.extra.get("llm_written")) for r in rows)
-        recipe = sum(r.extra.get("republish") == REPUBLISH[1] for r in rows)
         out.append(
             f"| {t} | "
             + " | ".join(str(cells.get(lv, 0)) for lv in LEVELS)
-            + f" | {len(rows)} | {_pct(syn, len(rows))} | {_pct(llm, len(rows))}"
-            + f" | {_pct(recipe, len(rows))} |"
+            + f" | {len(rows)} | {_pct(syn, len(rows))} |"
         )
 
     out += ["", "## Redistributed cells", ""]
@@ -276,6 +352,11 @@ def report_markdown(dataset: list[Record], gold: list[Record], s: dict, rng: ran
             moved = True
             to = ", ".join(f"{lv} +{k}" for lv, k in m["to"].items())
             out.append(f"- {p['type']}: {m['from']} was short; filled with {m['kind']} prompts from {to}.")
+        if p.get("cap_lifted"):
+            moved = True
+            out.append(
+                f"- {p['type']}: too few human-written prompts, so its 30% cap on synthetic rows was lifted."
+            )
         if p["short_by"]:
             out.append(f"- {p['type']}: still short by {p['short_by']} after redistribution.")
     if not moved:
@@ -329,14 +410,13 @@ def report_markdown(dataset: list[Record], gold: list[Record], s: dict, rng: ran
         "",
         "## Three random samples per type",
         "",
-        "Drawn only from rows whose prompts may be republished. Long prompts are cut at 400 characters here.",
+        "Long prompts are cut at 400 characters here.",
     ]
-    for t in types + ["agent_tool_use (short agent)"]:
-        rows = [r for r in dataset if r.extra.get("republish") == REPUBLISH[0]]
+    for t in types + ["(follow-ups)"]:
         rows = (
-            [r for r in rows if r.source == short_agent.SOURCE]
-            if t.endswith("(short agent)")
-            else [r for r in rows if r.type_hint == t and r.source != short_agent.SOURCE]
+            [r for r in dataset if is_followup(r)]
+            if t == "(follow-ups)"
+            else [r for r in dataset if r.type_hint == t and not is_followup(r)]
         )
         out += ["", f"### {t}", ""]
         for r in rng.sample(rows, min(3, len(rows))):
@@ -358,9 +438,6 @@ def main(argv: list[str] | None = None) -> None:
         return
     s = build(offline=args.offline)
     print(json.dumps({k: s[k] for k in ("total", "gold", "splits", "duplicates", "sha256")}, indent=1))
-    short = {p["type"]: p["short_by"] for p in s["plans"] if p["short_by"]}
-    if short or s["total"] != dataset_config()["total"]:
-        print("SHORT:", short)
 
 
 if __name__ == "__main__":

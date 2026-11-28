@@ -2,12 +2,13 @@
 
     python -m imr_training.labelling status            what is labelled, in flight, failed; spend so far
     python -m imr_training.labelling estimate          what a submit would cost now (writes estimate.json)
-    python -m imr_training.labelling smoke --yes       Gate 2: 100 prompts via the normal API, then a report
+    python -m imr_training.labelling smoke --yes       Gate 2: 115 prompts via the normal API, then a report
     python -m imr_training.labelling submit --yes      submit batches for prompts with no label and no batch
     python -m imr_training.labelling collect           download every finished batch
     python -m imr_training.labelling retry --yes       one synchronous retry for unusable batch replies
     python -m imr_training.labelling build             combine both judges into artifacts/labels/labels.jsonl
     python -m imr_training.labelling run --yes         all of it: submit, wait and collect, retry, build
+    python -m imr_training.labelling finalize          dataset/labels.jsonl and docs/LABEL-REPORT.md
 
 Every command can be rerun at any time; state comes from the files under artifacts/labels/.
 Commands that spend money need --yes. Keys come from .env and are never printed.
@@ -24,14 +25,15 @@ from pathlib import Path
 
 from ..shared import REPO_ROOT, dataset_config
 from .costs import BudgetExceeded, budget_usd
-from .judge import AmbiguousBatch, FakeJudge, TransientError
-from .pipeline import LABELS_DIR, Labeller, load_prompts
+from .finalize import finalize
+from .judge import AmbiguousBatch, FakeJudge, OutOfCredits, TransientError
+from .pipeline import LABELS_DIR, BatchesRejected, Labeller, load_prompts
 from .smoke import run_smoke, smoke_report
 from .store import write_json_atomic
 
 DEFAULT_PROMPTS = [
-    REPO_ROOT / "data" / "build" / "dataset.jsonl",
-    REPO_ROOT / "data" / "build" / "gold.jsonl",
+    REPO_ROOT / "dataset" / "questions.jsonl",
+    REPO_ROOT / "dataset" / "gold.jsonl",
 ]
 KEYS = {"claude": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
 PAID = {"smoke", "submit", "retry", "run"}
@@ -92,6 +94,15 @@ def _open(st: dict) -> dict:
     }
 
 
+NAMES = {"claude": "Claude", "openai": "OpenAI"}
+
+
+def progress_line(lab: Labeller) -> str:
+    """'Claude 6/16 done, OpenAI 5/16 done, spent $X of $Y' (batches)."""
+    parts = [f"{NAMES.get(n, n)} {v['done']}/{v['total']} done" for n, v in lab.progress().items()]
+    return ", ".join(parts) + f", spent ${lab.spent_total():.2f} of ${lab.cap:.0f}"
+
+
 def run_all(lab: Labeller, names: list[str], poll: float, max_batches: int | None, sleep=time.sleep) -> dict:
     """Submit what is unlabelled, collect finished batches every `poll` seconds, retry unusable
     replies once, and build labels.jsonl. Safe to stop at any point and rerun."""
@@ -117,7 +128,7 @@ def run_all(lab: Labeller, names: list[str], poll: float, max_batches: int | Non
         stalled = 0 if in_flight else stalled + 1
         if stalled >= 3:
             raise SystemExit(f"nothing in flight but prompts are still open: {left}. Check `status`.")
-        print(f"[{stamp}] waiting on {left}; spent ${spent:.2f} of ${lab.cap:.0f}", flush=True)
+        print(f"[{stamp}] {progress_line(lab)}", flush=True)
         sleep(poll)
     counts = lab.build(names[0], names[1])
     return {"labels": counts, "status": lab.status()}
@@ -126,14 +137,15 @@ def run_all(lab: Labeller, names: list[str], poll: float, max_batches: int | Non
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m imr_training.labelling", description=__doc__.split("\n")[0])
     ap.add_argument(
-        "command", choices=["status", "estimate", "smoke", "submit", "collect", "retry", "build", "run"]
+        "command",
+        choices=["status", "estimate", "smoke", "submit", "collect", "retry", "build", "run", "finalize"],
     )
     ap.add_argument("--prompts", type=Path, nargs="+", default=DEFAULT_PROMPTS)
     ap.add_argument("--root", type=Path, default=LABELS_DIR)
     ap.add_argument("--judges", default="claude,openai", help="comma separated; the first is judge A")
     ap.add_argument("--fake", type=Path, help="use fake judges whose server state lives in this folder")
     ap.add_argument("--yes", action="store_true", help="allow commands that spend money")
-    ap.add_argument("--n", type=int, default=100, help="smoke test size")
+    ap.add_argument("--n", type=int, default=115, help="smoke test size (115 = one per type and level)")
     ap.add_argument("--max-batches", type=int)
     ap.add_argument("--poll", type=float, default=300, help="seconds between checks in `run`")
     args = ap.parse_args(argv)
@@ -183,8 +195,11 @@ def main(argv: list[str] | None = None) -> int:
             out = run_all(lab, names, args.poll, args.max_batches)
         else:
             if len(names) != 2:
-                ap.error("build combines two judges")
-            out = lab.build(names[0], names[1])
+                ap.error(f"{args.command} combines two judges")
+            if args.command == "finalize":
+                out = finalize(lab, names[0], names[1])
+            else:
+                out = lab.build(names[0], names[1])
     except BudgetExceeded as e:
         print(f"Stopped by the spend cap: {e}", file=sys.stderr)
         return 3
@@ -194,6 +209,21 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 4
+    except OutOfCredits as e:
+        print(
+            f"Out of credits at {e.provider}. Everything so far is saved. "
+            "Top up and run ./start_labeling.sh again.",
+            file=sys.stderr,
+        )
+        return 6
+    except BatchesRejected as e:
+        print(
+            f"{NAMES.get(e.judge, e.judge)} rejected two batches in a row: {e.reason}\n"
+            "Nothing was lost; those prompts go out again on the next run. Wait (for a queue limit, "
+            "until earlier batches finish) and run ./start_labeling.sh again.",
+            file=sys.stderr,
+        )
+        return 7
     except AmbiguousBatch as e:
         print(f"Needs a person: {e}", file=sys.stderr)
         return 5

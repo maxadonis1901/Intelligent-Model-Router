@@ -1,11 +1,13 @@
 """Grid sampling with redistribution (docs/SPEC.md, Step 1, "The grid").
 
-For each type, aim for an even share per level. A cell that real sources cannot fill is topped up,
-in this order, and every move is recorded:
+For each type, aim for an even share per level. Human-written prompts come first. A cell they
+cannot fill is topped up, in this order, and every move is recorded:
 
-1. template prompts of the same level, while the type stays within its synthetic cap (30%);
-2. real prompts from the neighbouring levels of the same type, nearest first, both sides evenly;
-3. template prompts from neighbouring levels, still within the cap.
+1. machine-written public prompts ("synthetic") of the same level, while the type stays within its
+   synthetic cap (30%);
+2. human-written prompts from the neighbouring levels of the same type, nearest first, both sides;
+3. synthetic prompts from neighbouring levels, still within the cap;
+4. only if the type is still short: the same plan again with the cap lifted (`cap_lifted`).
 
 Nothing is padded with junk: if a type still falls short, the shortfall is reported.
 Inside a cell, prompts are taken round-robin across sources so no single source dominates.
@@ -138,12 +140,12 @@ def sample_type(
     rng: random.Random,
 ) -> tuple[list[Record], dict]:
     """Sample one type's prompts and return them with the plan that produced them."""
-    plan = plan_type(
-        {lv: len(real_pools.get(lv, [])) for lv in LEVELS},
-        {lv: len(synth_pools.get(lv, [])) for lv in LEVELS},
-        per_type,
-        math.floor(per_type * max_synth_share),
-    )
+    real_n = {lv: len(real_pools.get(lv, [])) for lv in LEVELS}
+    synth_n = {lv: len(synth_pools.get(lv, [])) for lv in LEVELS}
+    plan = plan_type(real_n, synth_n, per_type, math.floor(per_type * max_synth_share))
+    plan["cap_lifted"] = False
+    if plan["short_by"] > 0 and max_synth_share < 1:
+        plan = plan_type(real_n, synth_n, per_type, per_type) | {"cap_lifted": True}
     chosen: list[Record] = []
     for lv in LEVELS:
         chosen += pick_balanced(real_pools.get(lv, []), plan["real"][lv], rng)

@@ -11,6 +11,7 @@ import random
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from . import hf_more as more
 from . import hf_sources as hf
 from . import se_sources as se
 from .record import Record
@@ -87,16 +88,6 @@ SOURCES: list[Source] = [
         "debugging",
     ),
     S(
-        "debugbench",
-        "DebugBench",
-        HUB + "Rtian/DebugBench",
-        "Apache-2.0",
-        False,
-        hf.debugbench,
-        "debugging",
-        notes="Built from LeetCode problems; kept recipe only.",
-    ),
-    S(
         "swebench-verified",
         "SWE-bench Verified",
         HUB + "princeton-nlp/SWE-bench_Verified",
@@ -140,7 +131,16 @@ SOURCES: list[Source] = [
     # data_sql
     S("spider", "Spider", HUB + "xlangai/spider", "CC-BY-SA-4.0", True, hf.spider, "data_sql"),
     S("bird", "BIRD dev", HUB + "birdsql/bird_sql_dev_20251106", "CC-BY-SA-4.0", True, hf.bird, "data_sql"),
-    S("ds1000", "DS-1000", HUB + "xlangai/DS-1000", "CC-BY-SA-4.0", True, hf.ds1000, "data_sql"),
+    S(
+        "ds1000",
+        "DS-1000",
+        HUB + "xlangai/DS-1000",
+        "CC-BY-SA-4.0",
+        True,
+        hf.ds1000,
+        "data_sql ml_data_science",
+        version=2,
+    ),
     S(
         "sql-create-context",
         "sql-create-context",
@@ -195,7 +195,17 @@ SOURCES: list[Source] = [
     ),
     S("deepmath", "DeepMath-103K", HUB + "zwhe99/DeepMath-103K", "MIT", True, hf.deepmath, "math_quant"),
     # general_knowledge (and some math)
-    S("mmlu", "MMLU", HUB + "cais/mmlu", "MIT", True, hf.mmlu, "general_knowledge math_quant"),
+    S(
+        "mmlu",
+        "MMLU",
+        HUB + "cais/mmlu",
+        "MIT",
+        True,
+        hf.mmlu,
+        "general_knowledge math_quant science_engineering medical_health law_finance security "
+        "ml_data_science reasoning",
+        version=2,
+    ),
     S(
         "mmlu-pro",
         "MMLU-Pro",
@@ -203,9 +213,19 @@ SOURCES: list[Source] = [
         "MIT",
         True,
         hf.mmlu_pro,
-        "general_knowledge math_quant",
+        "general_knowledge math_quant science_engineering medical_health law_finance",
+        version=2,
     ),
-    S("arc", "AI2 ARC", HUB + "allenai/ai2_arc", "CC-BY-SA-4.0", True, hf.arc, "general_knowledge"),
+    S(
+        "arc",
+        "AI2 ARC",
+        HUB + "allenai/ai2_arc",
+        "CC-BY-SA-4.0",
+        True,
+        hf.arc,
+        "science_engineering",
+        version=2,
+    ),
     S(
         "medqa",
         "MedQA (USMLE, 4 options)",
@@ -213,7 +233,8 @@ SOURCES: list[Source] = [
         "CC-BY-4.0",
         True,
         hf.medqa,
-        "general_knowledge",
+        "medical_health",
+        version=2,
     ),
     S(
         "medmcqa",
@@ -222,7 +243,8 @@ SOURCES: list[Source] = [
         "Apache-2.0",
         True,
         hf.medmcqa,
-        "general_knowledge",
+        "medical_health",
+        version=2,
     ),
     S(
         "supergpqa",
@@ -231,7 +253,8 @@ SOURCES: list[Source] = [
         "ODC-BY",
         True,
         hf.supergpqa,
-        "general_knowledge math_quant",
+        "science_engineering medical_health law_finance general_knowledge math_quant",
+        version=2,
     ),
     S(
         "barexam-qa",
@@ -240,7 +263,8 @@ SOURCES: list[Source] = [
         "CC-BY-SA-4.0",
         True,
         hf.barexam,
-        "general_knowledge",
+        "law_finance",
+        version=2,
     ),
     # reasoning
     S(
@@ -268,7 +292,8 @@ SOURCES: list[Source] = [
         "CC-BY-SA-3.0",
         True,
         hf.dolly,
-        "writing_editing creative general_knowledge reasoning",
+        "summarization extraction_classification creative general_knowledge",
+        version=2,
     ),
     S(
         "gov-report",
@@ -277,37 +302,8 @@ SOURCES: list[Source] = [
         "CC-BY-4.0",
         True,
         hf.gov_report,
-        "writing_editing",
-    ),
-    S(
-        "cnn-dailymail",
-        "CNN / Daily Mail",
-        HUB + "abisee/cnn_dailymail",
-        "Apache-2.0 (articles are news copyright)",
-        False,
-        hf.cnn_dailymail,
-        "writing_editing",
-        notes="News articles stay recipe only.",
-    ),
-    S(
-        "xsum",
-        "XSum",
-        HUB + "EdinburghNLP/xsum",
-        "CC-BY-SA-4.0 (articles are BBC copyright)",
-        False,
-        hf.xsum,
-        "writing_editing",
-        notes="BBC articles stay recipe only.",
-    ),
-    S(
-        "opus-100",
-        "OPUS-100",
-        HUB + "Helsinki-NLP/opus-100",
-        "Mixed per corpus",
-        False,
-        hf.opus100,
-        "writing_editing",
-        notes="Mixed upstream licences: recipe only.",
+        "summarization",
+        version=2,
     ),
     # creative
     S(
@@ -409,7 +405,150 @@ SOURCES: list[Source] = [
         "ODC-BY-1.0",
         True,
         se.wildchat,
-        "conversation writing_editing creative general_knowledge",
+        "translation summarization extraction_classification creative writing_editing conversation "
+        "general_knowledge",
+        real_user=True,
+        version=2,
+    ),
+    S(
+        "wildchat-followups",
+        "WildChat-1M (later user turns under 80 characters)",
+        HUB + "allenai/WildChat-1M",
+        "ODC-BY-1.0",
+        True,
+        se.wildchat_followups,
+        "conversation",
+        real_user=True,
+        notes="Short follow-up messages, outside the type grid.",
+    ),
+    S(
+        "oasst2-followups",
+        "OpenAssistant oasst2 (later prompter turns under 80 characters)",
+        HUB + "OpenAssistant/oasst2",
+        "Apache-2.0",
+        True,
+        hf.oasst2_followups,
+        "conversation",
+        real_user=True,
+        notes="Short follow-up messages, outside the type grid.",
+    ),
+    # v2 types (2026-11-27)
+    S(
+        "ntrex",
+        "NTREX-128 (news sentences, professional translations)",
+        HUB + "mteb/NTREX",
+        "CC-BY-SA-4.0",
+        True,
+        more.ntrex,
+        "translation",
+        notes="Instruction line from wrap.py; the sentence is human-written.",
+    ),
+    S(
+        "billsum",
+        "BillSum (US Congress and California bills)",
+        HUB + "FiscalNote/billsum",
+        "CC0-1.0",
+        True,
+        more.billsum,
+        "summarization",
+        notes="Instruction line from wrap.py.",
+    ),
+    S(
+        "billsum-extract",
+        "BillSum train split, asked for structured fields",
+        HUB + "FiscalNote/billsum",
+        "CC0-1.0",
+        True,
+        more.billsum_extract,
+        "extraction_classification",
+        notes="Instruction line from wrap.py.",
+    ),
+    S(
+        "banking77",
+        "Banking77",
+        HUB + "PolyAI/banking77",
+        "CC-BY-4.0",
+        True,
+        more.banking77,
+        "extraction_classification",
+        notes="Instruction line from wrap.py.",
+    ),
+    S(
+        "clinc150",
+        "CLINC150 (plus)",
+        HUB + "clinc/clinc_oos",
+        "CC-BY-3.0",
+        True,
+        more.clinc,
+        "extraction_classification",
+        notes="Instruction line from wrap.py.",
+    ),
+    S(
+        "few-nerd",
+        "Few-NERD (supervised)",
+        HUB + "DFKI-SLT/few-nerd",
+        "CC-BY-SA-4.0",
+        True,
+        more.few_nerd,
+        "extraction_classification",
+        notes="Instruction line from wrap.py; sentences from Wikipedia.",
+    ),
+    S(
+        "snips",
+        "SNIPS voice assistant commands",
+        HUB + "benayas/snips",
+        "Apache-2.0 (Hub card)",
+        True,
+        more.snips,
+        "agent_tool_use",
+    ),
+    S(
+        "massive",
+        "MASSIVE (English)",
+        HUB + "mteb/amazon_massive_intent",
+        "CC-BY-4.0",
+        True,
+        more.massive,
+        "agent_tool_use",
+    ),
+    S(
+        "mind2web",
+        "Mind2Web task descriptions",
+        HUB + "osunlp/Multimodal-Mind2Web",
+        "CC-BY-4.0",
+        True,
+        more.mind2web,
+        "agent_tool_use",
+        notes="Task text from Mind2Web (CC BY 4.0); read from the Multimodal-Mind2Web "
+        "parquet, whose OpenRAIL terms cover its screenshots, which we do not use.",
+    ),
+    S(
+        "pubmedqa",
+        "PubMedQA (expert-labelled)",
+        HUB + "qiaojin/PubMedQA",
+        "MIT",
+        True,
+        more.pubmedqa,
+        "medical_health",
+    ),
+    S(
+        "medquad",
+        "MedQuAD (NIH consumer health questions)",
+        HUB + "lavita/MedQuAD",
+        "CC-BY-4.0",
+        True,
+        more.medquad,
+        "medical_health",
+        notes="Licence from the original repo (abachaa/MedQuAD).",
+    ),
+    S(
+        "natural-questions",
+        "Natural Questions (Google search queries)",
+        HUB + "sentence-transformers/natural-questions",
+        "CC-BY-SA-3.0",
+        True,
+        more.natural_questions,
+        "general_knowledge",
         real_user=True,
     ),
 ]
@@ -422,6 +561,8 @@ def _se_source(site: se.Site) -> Source:
     name = site.site.split(".")[0]
     one = site.typer(set(), "")
     types = (one,) if one else ("frontend_ui", "data_sql", "devops_shell", "debugging", "backend_logic")
+    if site.tag_override and one not in ("testing", "security", "ml_data_science"):
+        types += ("testing", "security", "ml_data_science")
     return Source(
         f"se-{name}",
         f"Stack Exchange: {site.site}",
@@ -431,28 +572,19 @@ def _se_source(site: se.Site) -> Source:
         fetch,
         types,
         notes="Question title and body; id, URL and author kept per row.",
+        version=2,
     )
 
 
 SOURCES += [_se_source(s) for s in se.SITES]
 
-# Generated prompts. They do not go through fetch: the build makes them from the seed.
-GENERATED = [
-    (
-        "imr-templates",
-        "Frontend task templates",
-        "MIT (written for this project)",
-        "Hand-written templates with slots; marked synthetic, at most 30% of frontend_ui.",
-    ),
-    (
-        "imr-short-agent",
-        "Short agent prompts",
-        "MIT (written for this project)",
-        'Hand-written short agent prompts ("run the tests", "push it") at L1.',
-    ),
-]
-
+RECIPE_ONLY = "Text may not be republished, and every prompt must ship in the repository (owner, 2026-11-27)."
 EXCLUDED: list[tuple[str, str]] = [
+    ("DebugBench", "Built from LeetCode problems. " + RECIPE_ONLY),
+    ("CNN/DailyMail", "News articles under the publishers' copyright. " + RECIPE_ONLY),
+    ("XSum", "BBC articles. " + RECIPE_ONLY),
+    ("OPUS-100", "Mixed upstream corpus licences. " + RECIPE_ONLY),
+    ("security.stackexchange.com, medicalsciences.stackexchange.com", "Not in the 2025 mirror."),
     ("LMSYS-Chat-1M", "Its licence forbids redistribution; the brief rules it out."),
     ("MATH (hendrycks/competition_math) and its mirrors", "Taken down after a DMCA notice."),
     ("GPQA", "Carries a canary string asking not to train on it."),

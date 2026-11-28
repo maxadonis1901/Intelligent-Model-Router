@@ -82,8 +82,8 @@ def fit_type(train: list[data.Example], val: list[data.Example]) -> dict[str, Ca
     }
 
 
-def run(build_dir: Path = data.BUILD_DIR, labels: Path = data.LABELS, out: Path = OUT) -> dict:
-    train, val, test = (data.load(s, build_dir, labels) for s in data.SPLITS)
+def run(questions: Path = data.QUESTIONS, labels: Path = data.LABELS, out: Path = OUT) -> dict:
+    train, val, test = (data.load(s, questions, labels) for s in data.SPLITS)
     if not (train and val and test):
         raise SystemExit("no labelled rows: build the dataset and labels first")
     texts = [e.text for e in test]

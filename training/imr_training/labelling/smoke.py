@@ -20,18 +20,33 @@ from .pipeline import Labeller, Prompt
 from .store import append_jsonl, read_jsonl
 
 
+def _interleave_levels(items: list[Prompt], rng: random.Random) -> list[Prompt]:
+    """Shuffle within each level, then take one per level in turn, so a type's first picks span L1-L5."""
+    by_level: dict[str, list[Prompt]] = defaultdict(list)
+    for p in sorted(items, key=lambda p: p.id):
+        by_level[p.level_hint].append(p)
+    lanes = []
+    for lv in sorted(by_level):
+        lane = by_level[lv]
+        rng.shuffle(lane)
+        lanes.append(lane)
+    out = []
+    while any(lanes):
+        for lane in lanes:
+            if lane:
+                out.append(lane.pop())
+    return out
+
+
 def pick_smoke(prompts: list[Prompt], n: int, seed: int) -> list[Prompt]:
-    """n training prompts, round-robin over types so every type is represented."""
+    """n training prompts spread evenly over types, and within each type over levels."""
     pool = [p for p in prompts if p.split == "train"] or list(prompts)
     by_type: dict[str, list[Prompt]] = defaultdict(list)
     for p in pool:
         by_type[p.type_hint].append(p)
     rng = random.Random(seed)
-    queues = []
-    for t in sorted(by_type):
-        items = sorted(by_type[t], key=lambda p: p.id)
-        rng.shuffle(items)
-        queues.append(items)
+    # queues are popped from the end, so reverse each interleaved list
+    queues = [_interleave_levels(by_type[t], rng)[::-1] for t in sorted(by_type)]
     out: list[Prompt] = []
     while len(out) < n and any(queues):
         for q in queues:
@@ -103,6 +118,25 @@ def _distribution(scores: list[int]) -> dict:
     }
 
 
+MAX_BAND_SHARE = 0.45
+MIN_BANDS = 4
+
+
+def spread_warnings(name: str, scores: list[int]) -> list[str]:
+    """Signs the judge prompt squeezes complexity: one band holding too much, or too few bands used."""
+    if not scores:
+        return []
+    bands = Counter(band_for(s / 100) for s in scores)
+    out = []
+    band, n = bands.most_common(1)[0]
+    if n / len(scores) > MAX_BAND_SHARE:
+        out.append(f"{name}: {100 * n / len(scores):.0f}% of scores are '{band}' (over {MAX_BAND_SHARE:.0%})")
+    used = sum(1 for v in bands.values() if v)
+    if used < MIN_BANDS:
+        out.append(f"{name}: only {used} of 5 bands used (want {MIN_BANDS} or more)")
+    return out
+
+
 def smoke_report(
     lab: Labeller, judge_a: str, judge_b: str, n: int, seed: int, *, full_estimate: bool = True
 ) -> dict:
@@ -156,6 +190,15 @@ def smoke_report(
             if pairs
             else None,
         },
+        "other_percent": {
+            judge_a: round(100 * sum(a[0] == "other" for _, a, _ in pairs) / len(pairs), 2)
+            if pairs
+            else None,
+            judge_b: round(100 * sum(b[0] == "other" for _, _, b in pairs) / len(pairs), 2)
+            if pairs
+            else None,
+        },
+        "spread_warnings": spread_warnings(judge_a, ca) + spread_warnings(judge_b, cb),
         "output_tokens": {judge_a: tokens(judge_a), judge_b: tokens(judge_b)},
         "smoke_cost_usd": {
             name: round(

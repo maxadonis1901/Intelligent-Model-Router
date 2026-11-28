@@ -108,3 +108,16 @@ def test_sample_grid_counts_and_determinism():
     b_syn = [r for r in chosen if r.type_hint == "b" and r.synthetic]
     assert len(b_syn) == 20
     assert len({r.id for r in chosen}) == 200
+
+
+def test_cap_lifted_only_when_the_type_would_be_short():
+    from imr_training.dataset.sampler import sample_type
+
+    rng = random.Random(1)
+    real = {"L1": recs("t", "L1", 100)}
+    synth = {lv: recs("t", lv, 200, source="m", synthetic=True) for lv in LEVELS}
+    chosen, plan = sample_type("t", real, synth, 500, 0.3, rng)
+    assert plan["cap_lifted"] and len(chosen) == 500 and plan["short_by"] == 0
+    full = {lv: recs("t", lv, 200) for lv in LEVELS}
+    chosen, plan = sample_type("t", full, synth, 500, 0.3, random.Random(1))
+    assert not plan["cap_lifted"] and not any(r.synthetic for r in chosen)

@@ -6,7 +6,7 @@ import itertools
 import json
 from collections.abc import Iterator
 
-from .judge import Reply, TransientError
+from .judge import OutOfCredits, Reply, TransientError
 from .prompt import system_prompt, user_message
 
 MODEL = "gpt-6.2-sol"
@@ -48,6 +48,25 @@ def reply_from_batch_line(obj: dict) -> Reply:
     return Reply(pid, None, usage, f"errored:{code}", obj)
 
 
+CREDIT_CODES = {"insufficient_quota", "billing_hard_limit_reached", "billing_not_active"}
+
+
+def is_out_of_credits(e) -> bool:
+    """OpenAI sends an empty account a 429 with code insufficient_quota, not a separate status."""
+    return getattr(e, "code", None) in CREDIT_CODES or getattr(e, "status_code", None) == 402
+
+
+def batch_failure(b) -> str | None:
+    """Why OpenAI rejected a whole batch (status `failed`: validation, enqueued token limit)."""
+    if b.status != "failed":
+        return None
+    errs = getattr(getattr(b, "errors", None), "data", None) or []
+    reasons = [
+        f"{getattr(x, 'code', None) or 'error'}: {getattr(x, 'message', '') or ''}".strip() for x in errs
+    ]
+    return "; ".join(reasons) or "failed with no reason given"
+
+
 class OpenAIJudge:
     name = "openai"
     model = MODEL
@@ -79,10 +98,12 @@ class OpenAIJudge:
 
         try:
             return fn(*args, **kwargs)
-        except (openai.RateLimitError, openai.APIConnectionError, openai.InternalServerError) as e:
+        except openai.APIConnectionError as e:
             raise TransientError(f"{type(e).__name__}: try again later") from e
         except openai.APIStatusError as e:
-            if e.status_code >= 500:
+            if is_out_of_credits(e):
+                raise OutOfCredits("OpenAI", getattr(e, "code", None) or "quota or billing problem") from e
+            if isinstance(e, openai.RateLimitError) or e.status_code >= 500:
                 raise TransientError(f"HTTP {e.status_code}: try again later") from e
             raise
 
@@ -116,7 +137,11 @@ class OpenAIJudge:
         return b.id
 
     def batch_state(self, batch_id: str) -> str:
-        return "ended" if self._call(self.client.batches.retrieve, batch_id).status in ENDED else "running"
+        b = self._call(self.client.batches.retrieve, batch_id)
+        reason = batch_failure(b)
+        if reason:
+            return f"rejected:{reason}"
+        return "ended" if b.status in ENDED else "running"
 
     def batch_results(self, batch_id: str) -> Iterator[Reply]:
         b = self._call(self.client.batches.retrieve, batch_id)

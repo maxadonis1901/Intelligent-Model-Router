@@ -46,6 +46,14 @@ class TransientError(RuntimeError):
     """Try again later: connection, rate limit or server error. Never recorded as an attempt."""
 
 
+class OutOfCredits(RuntimeError):
+    """The provider refused for billing or quota. Nothing is recorded; top up and rerun."""
+
+    def __init__(self, provider: str, detail: str = ""):
+        self.provider, self.detail = provider, detail
+        super().__init__(f"{provider}: {detail}" if detail else provider)
+
+
 class AmbiguousBatch(RuntimeError):
     """A batch may have been created before a crash, and it cannot be identified safely."""
 
@@ -60,7 +68,7 @@ class Judge(Protocol):
     def create_batch(self, items: list[tuple[str, str]], local_id: str) -> str: ...
 
     def batch_state(self, batch_id: str) -> str:
-        """'running' or 'ended'."""
+        """'running', 'ended', or 'rejected:<provider reason>' for a batch that never ran."""
         ...
 
     def batch_results(self, batch_id: str) -> Iterator[Reply]: ...
@@ -88,9 +96,11 @@ class FakeJudge:
     expire: batch numbers (1-based, in creation order) that expire without running.
     crash_after_create: raise right after the Nth batch is created on the "server".
     crash_in_results: raise while reading the results of the Nth batch, after half its rows.
+    reject: batch numbers the provider rejects as a whole (no replies, a reason instead).
+    credits: how many sync calls or batch creations succeed before OutOfCredits (None: unlimited).
     """
 
-    output_limit = 16
+    output_limit = 24
 
     def __init__(
         self,
@@ -105,6 +115,8 @@ class FakeJudge:
         crash_after_create: int | None = None,
         crash_in_results: int | None = None,
         tokens: Callable[[str], int] | None = None,
+        reject: Iterable[int] = (),
+        credits: int | None = None,
     ):
         self.name, self.model = name, model
         self.dir = Path(server_dir) / name
@@ -113,6 +125,8 @@ class FakeJudge:
         self.polls_to_end, self.expire = polls_to_end, set(expire)
         self.crash_after_create, self.crash_in_results = crash_after_create, crash_in_results
         self.tokens = tokens or (lambda text: 600 + len(text) // 4)
+        self.reject = set(reject)
+        self.credits = credits
         self.sync_calls = 0
 
     # server state -----------------------------------------------------------------------------
@@ -131,11 +145,19 @@ class FakeJudge:
         usage = {"input_tokens": self.tokens(text), "output_tokens": 6}
         return Reply(prompt_id, out, usage, None, {"fake": True, "text": out})
 
+    def _spend(self) -> None:
+        if self.credits is not None:
+            if self.credits <= 0:
+                raise OutOfCredits(self.name, "credit balance is too low")
+            self.credits -= 1
+
     def label_one(self, prompt_id: str, text: str) -> Reply:
+        self._spend()
         self.sync_calls += 1
         return self._reply(prompt_id, text, prompt_id in self.bad_always)
 
     def create_batch(self, items: list[tuple[str, str]], local_id: str) -> str:
+        self._spend()
         n = len(self._batches()) + 1
         b = {
             "id": f"batch_{n:04d}",
@@ -156,6 +178,8 @@ class FakeJudge:
         b = self._get(batch_id)
         b["polls"] += 1
         self._save(b)
+        if b["number"] in self.reject:
+            return "rejected:token_limit_exceeded: enqueued token limit reached"
         return "ended" if b["polls"] >= self.polls_to_end else "running"
 
     def batch_results(self, batch_id: str) -> Iterator[Reply]:

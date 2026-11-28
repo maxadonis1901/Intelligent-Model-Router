@@ -1,7 +1,7 @@
 #!/bin/sh
 # Label every prompt with both judges (Claude and OpenAI) through their batch APIs.
 #
-#   ./start_labeling.sh           smoke test (100 prompts), cost estimate, then the full run
+#   ./start_labeling.sh           smoke test (115 prompts), cost estimate, then the full run
 #   ./start_labeling.sh status    what is labelled, in flight, failed, and the spend so far
 #   ./start_labeling.sh -y        same as the first, without the questions (you approve up front)
 #
@@ -36,22 +36,35 @@ esac
 for key in ANTHROPIC_API_KEY OPENAI_API_KEY; do
   grep -q "^$key=." .env || die "$key is missing or empty in .env"
 done
-if [ ! -s data/build/dataset.jsonl ] || [ ! -s data/build/gold.jsonl ]; then
-  echo "==> The dataset is not built yet; building it from data/raw (offline)"
-  $PY -m imr_training.dataset.build --offline
+if [ ! -s dataset/questions.jsonl ] || [ ! -s dataset/gold.jsonl ]; then
+  die "dataset/questions.jsonl or dataset/gold.jsonl is missing; run git pull"
 fi
 # Keep the Mac awake while batches run (macOS only; harmless elsewhere).
 AWAKE=""
 command -v caffeinate >/dev/null 2>&1 && AWAKE="caffeinate -i"
 
-# 2. Smoke test: 100 prompts through the normal API, both judges, then a report (Gate 2).
+# 2. Smoke test: 115 prompts (one per type and level) through the normal API, both judges.
 if [ ! -s artifacts/labels/smoke/report.json ]; then
-  echo "==> Smoke test: 100 prompts per judge with the normal API (a small cost, well under 1% of the cap)"
+  echo "==> Smoke test: 115 prompts per judge with the normal API (about a dollar)"
   ask "Run the smoke test now?"
-  $LABEL smoke --yes
+  $LABEL smoke --yes >/dev/null
   echo "    Report saved: artifacts/labels/smoke/report.json"
 else
   echo "==> Smoke test already done (artifacts/labels/smoke/report.json)"
+fi
+$PY - <<'EOF2'
+import json
+r = json.load(open("artifacts/labels/smoke/report.json"))
+print(f"    type agreement {r['type_agreement_percent']}%, complexity rank correlation {r['spearman']}")
+for name, d in r["distribution"].items():
+    bands = "  ".join(f"{b} {n}" for b, n in d["bands"].items())
+    print(f"    {name:7} {bands}   other {r['other_percent'][name]}%")
+for w in r["spread_warnings"]:
+    print(f"    WARNING {w}")
+EOF2
+if $PY -c "import json,sys; sys.exit(1 if json.load(open('artifacts/labels/smoke/report.json'))['spread_warnings'] else 0)"; then :; else
+  echo "    The scores bunch up. You can stop here and tune training/imr_training/labelling/prompt.py,"
+  echo "    then delete artifacts/labels/smoke/ and run this again."
 fi
 
 # 3. Estimate from real token counts, then the full run.
@@ -70,4 +83,4 @@ ask "Start (or continue) the full labelling run?"
 echo "==> Labelling. Checks every 5 minutes; Ctrl-C is safe, rerun to continue."
 $AWAKE $LABEL run --yes
 
-echo "==> Done. Labels: artifacts/labels/labels.jsonl. Next: ./start_training.sh"
+echo "==> Done. Next: ./finish_labeling.sh (averages, settles types, writes the report, pushes)"

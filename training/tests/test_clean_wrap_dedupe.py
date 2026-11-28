@@ -181,3 +181,11 @@ def test_record_id_is_stable_and_level_checked():
     with pytest.raises(ValueError):
         Record("t", "debugging", "L9", "src", "42", "u", "MIT")
     assert "extra" not in r.to_row(with_extra=False)
+
+
+def test_translation_prompts_skip_the_english_check():
+    text = (
+        "Traduis en anglais : les membres de l'Assemblée galloise ont peur de passer pour des marionnettes."
+    )
+    assert clean.clean(text)[1] == "not_english"
+    assert clean.clean(text, any_language=True)[0] == text

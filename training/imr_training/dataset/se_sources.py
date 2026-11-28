@@ -52,6 +52,7 @@ class Site:
     read: int  # how many shards to read (the biggest sites are sampled)
     typer: Typer
     level: Level
+    tag_override: bool = True  # testing, security and ML tags move a question to those types
 
     def paths(self) -> list[str]:
         """One listing per site (cheap); the first `read` shards in name order."""
@@ -269,6 +270,96 @@ _ERRORISH = re.compile(
 )
 
 
+# Tags that decide the type on any site, before the site's own rule (the new v2 types).
+TESTING = (
+    "unit-testing",
+    "testing",
+    "pytest",
+    "junit",
+    "jestjs",
+    "mocking",
+    "mockito",
+    "selenium",
+    "cypress",
+    "playwright",
+    "tdd",
+    "integration-testing",
+    "test-automation",
+    "automated-tests",
+    "testng",
+    "rspec",
+    "phpunit",
+    "xunit",
+    "nunit",
+    "moq",
+    "vitest",
+    "react-testing-library",
+    "python-unittest",
+    "code-coverage",
+)
+SECURITY = (
+    "security",
+    "authentication",
+    "oauth",
+    "oauth-2.0",
+    "jwt",
+    "xss",
+    "csrf",
+    "sql-injection",
+    "encryption",
+    "cryptography",
+    "ssl",
+    "tls",
+    "spring-security",
+    "penetration-testing",
+    "vulnerability",
+    "firewall",
+    "selinux",
+    "malware",
+    "hashing",
+    "passwords",
+    "csp",
+    "content-security-policy",
+    "openssl",
+    "certificates",
+    "iptables",
+)
+ML = (
+    "machine-learning",
+    "deep-learning",
+    "neural-network",
+    "neural-networks",
+    "tensorflow",
+    "keras",
+    "pytorch",
+    "scikit-learn",
+    "nlp",
+    "huggingface-transformers",
+    "large-language-model",
+    "openai-api",
+    "langchain",
+    "conv-neural-network",
+    "computer-vision",
+    "classification",
+    "xgboost",
+    "reinforcement-learning",
+    "transformer",
+    "lstm",
+    "cross-validation",
+    "random-forest",
+)
+
+
+def tag_type(tags: set[str]) -> str | None:
+    if has(tags, *TESTING):
+        return "testing"
+    if has(tags, *SECURITY):
+        return "security"
+    if has(tags, *ML):
+        return "ml_data_science"
+    return None
+
+
 def so_typer(tags, title):
     if has(tags, *FRONTEND) and not has(tags, "node.js", "express"):
         return "frontend_ui"
@@ -333,28 +424,90 @@ SITES = [
     Site("devops.stackexchange.com", 1, _const("devops_shell"), devops),
     Site("askubuntu.com", 1, _const("devops_shell"), askubuntu),
     Site("softwareengineering.stackexchange.com", 1, _const("architecture_planning"), softeng),
-    Site("codereview.stackexchange.com", 2, _const("code_explain_review"), codereview),
-    Site("math.stackexchange.com", 2, _const("math_quant"), mathse),
-    Site("mathoverflow.net", 1, _const("math_quant"), mathoverflow),
+    Site("codereview.stackexchange.com", 2, _const("code_explain_review"), codereview, tag_override=False),
+    Site("math.stackexchange.com", 2, _const("math_quant"), mathse, tag_override=False),
+    Site("mathoverflow.net", 1, _const("math_quant"), mathoverflow, tag_override=False),
     Site("stats.stackexchange.com", 1, _const("math_quant"), stats),
-    Site("philosophy.stackexchange.com", 1, _const("reasoning"), philosophy),
-    Site("puzzling.stackexchange.com", 1, _const("reasoning"), puzzling),
-    Site("cstheory.stackexchange.com", 1, _const("backend_logic"), cstheory),
-    Site("ux.stackexchange.com", 1, _const("frontend_ui"), ux),
+    Site("philosophy.stackexchange.com", 1, _const("reasoning"), philosophy, tag_override=False),
+    Site("puzzling.stackexchange.com", 1, _const("reasoning"), puzzling, tag_override=False),
+    Site("cstheory.stackexchange.com", 1, _const("backend_logic"), cstheory, tag_override=False),
+    Site("ux.stackexchange.com", 1, _const("frontend_ui"), ux, tag_override=False),
     Site("dba.stackexchange.com", 1, _const("data_sql"), by_score(0, 15)),
-    Site("physics.stackexchange.com", 1, _const("general_knowledge"), by_score(1, 25)),
+    Site("physics.stackexchange.com", 1, _const("science_engineering"), by_score(1, 25), tag_override=False),
     Site("history.stackexchange.com", 1, _const("general_knowledge"), by_score(2, 30, low="L2")),
-    Site("law.stackexchange.com", 1, _const("general_knowledge"), by_score(1, 20)),
-    Site("writers.stackexchange.com", 1, _const("writing_editing"), by_score(1, 15)),
-    Site("worldbuilding.stackexchange.com", 1, _const("creative"), worldbuilding),
-    Site("interpersonal.stackexchange.com", 1, _const("conversation"), interpersonal),
+    Site("law.stackexchange.com", 1, _const("law_finance"), by_score(1, 20), tag_override=False),
+    Site("writers.stackexchange.com", 1, _const("writing_editing"), by_score(1, 15), tag_override=False),
+    Site("worldbuilding.stackexchange.com", 1, _const("creative"), worldbuilding, tag_override=False),
+    Site("interpersonal.stackexchange.com", 1, _const("conversation"), interpersonal, tag_override=False),
     Site(
         "workplace.stackexchange.com",
         1,
         _const("conversation"),
         by_score(2, 40, base="L2", low="L1", high="L3"),
+        tag_override=False,
     ),
-    Site("stackoverflow.com", 4, so_typer, so_level),
+    Site("stackoverflow.com", 6, so_typer, so_level),
+    # v2 types
+    Site("sqa.stackexchange.com", 1, _const("testing"), by_score(1, 15), tag_override=False),
+    Site("crypto.stackexchange.com", 1, _const("security"), by_score(2, 25, base="L4", low="L3", high="L5")),
+    Site("reverseengineering.stackexchange.com", 1, _const("security"), by_score(1, 15)),
+    Site("datascience.stackexchange.com", 1, _const("ml_data_science"), by_score(1, 15)),
+    Site("ai.stackexchange.com", 1, _const("ml_data_science"), by_score(1, 15, high="L5")),
+    Site(
+        "chemistry.stackexchange.com", 1, _const("science_engineering"), by_score(1, 20), tag_override=False
+    ),
+    Site("biology.stackexchange.com", 1, _const("science_engineering"), by_score(1, 20), tag_override=False),
+    Site(
+        "engineering.stackexchange.com", 1, _const("science_engineering"), by_score(1, 15), tag_override=False
+    ),
+    Site(
+        "electronics.stackexchange.com", 1, _const("science_engineering"), by_score(1, 20), tag_override=False
+    ),
+    Site(
+        "astronomy.stackexchange.com", 1, _const("science_engineering"), by_score(1, 20), tag_override=False
+    ),
+    Site(
+        "earthscience.stackexchange.com",
+        1,
+        _const("science_engineering"),
+        by_score(1, 15),
+        tag_override=False,
+    ),
+    Site(
+        "health.stackexchange.com",
+        1,
+        _const("medical_health"),
+        by_score(1, 15, base="L2", low="L1", high="L3"),
+        tag_override=False,
+    ),
+    Site("bioinformatics.stackexchange.com", 1, _const("science_engineering"), by_score(1, 10, high="L5")),
+    Site(
+        "money.stackexchange.com",
+        1,
+        _const("law_finance"),
+        by_score(1, 20, base="L2", low="L1", high="L3"),
+        tag_override=False,
+    ),
+    Site("economics.stackexchange.com", 1, _const("law_finance"), by_score(1, 15), tag_override=False),
+    Site(
+        "quant.stackexchange.com", 1, _const("law_finance"), by_score(1, 15, base="L4", low="L3", high="L5")
+    ),
+    Site("skeptics.stackexchange.com", 1, _const("general_knowledge"), by_score(5, 50), tag_override=False),
+    Site(
+        "travel.stackexchange.com",
+        1,
+        _const("general_knowledge"),
+        by_score(1, 20, base="L2", low="L1", high="L3"),
+        tag_override=False,
+    ),
+    Site(
+        "cooking.stackexchange.com",
+        1,
+        _const("general_knowledge"),
+        by_score(1, 15, base="L2", low="L1", high="L3"),
+        tag_override=False,
+    ),
+    Site("politics.stackexchange.com", 1, _const("general_knowledge"), by_score(2, 25), tag_override=False),
 ]
 
 
@@ -364,7 +517,7 @@ def _pick(rows: list[dict], site: Site, rng: random.Random) -> list[dict]:
         if r.get("PostTypeId") not in (None, 1, "1") or r.get("ClosedDate") or not r.get("Title"):
             continue
         tags = tags_of(r.get("Tags"))
-        type_ = site.typer(tags, r["Title"])
+        type_ = (tag_type(tags) if site.tag_override else None) or site.typer(tags, r["Title"])
         if not type_:
             continue
         score = int(r.get("Score") or 0)
@@ -422,7 +575,31 @@ def stack_exchange(rng: random.Random):
 WILDCHAT_REPO = "allenai/WildChat-1M"
 WILDCHAT_FILES = 3  # of 14
 
+_LANGS = (
+    "english|french|spanish|german|italian|portuguese|dutch|russian|ukrainian|polish|czech|turkish|"
+    "arabic|hebrew|persian|farsi|hindi|urdu|bengali|tamil|chinese|mandarin|cantonese|japanese|korean|"
+    "vietnamese|thai|indonesian|malay|tagalog|filipino|swahili|greek|swedish|norwegian|danish|finnish|"
+    "romanian|hungarian|latin"
+)
 _WC_TYPES = [
+    (
+        "translation",
+        re.compile(
+            rf"(?i)\btranslat(e|ion|ing)\b.{{0,80}}\b(into|to|from|in)\s+({_LANGS})\b"
+            rf"|^\s*translate\b|\b(how do (you|i) say|what is) .{{0,60}} in ({_LANGS})\b"
+        ),
+    ),
+    (
+        "summarization",
+        re.compile(r"(?i)\b(summari[sz]e|summari[sz]ation|summary of|tl;?dr|sum up|condense)\b"),
+    ),
+    (
+        "extraction_classification",
+        re.compile(
+            r"(?i)\b(extract|classify|classification of|categori[sz]e|sentiment|named entit\w*|"
+            r"keywords? from|pull out (the|all)|label (each|the following|these)|tag (each|these))\b"
+        ),
+    ),
     (
         "creative",
         re.compile(
@@ -433,7 +610,7 @@ _WC_TYPES = [
     (
         "writing_editing",
         re.compile(
-            r"(?i)\b(rewrite|paraphrase|proofread|summari[sz]e|reword|polish|"
+            r"(?i)\b(rewrite|paraphrase|proofread|reword|polish|"
             r"improve (this|the|my)|fix (the )?grammar|make (it|this) (more|sound)|"
             r"cover letter|email to|essay)\b"
         ),
@@ -449,6 +626,7 @@ _WC_TYPES = [
     ),
     ("general_knowledge", re.compile(r"(?i)^(what|who|when|where|why|how) (is|are|was|were|did|does|do)\b")),
 ]
+ANY_LANGUAGE = {"translation"}  # types whose prompts may carry text in another language
 
 
 def wildchat_type(text: str) -> str | None:
@@ -467,7 +645,8 @@ def wildchat_level(text: str, type_: str) -> str:
     return "L1" if n < 150 else "L2" if n < 600 else "L3" if n < 2000 else "L4"
 
 
-def wildchat(rng: random.Random):
+def _wildchat_sample(rng: random.Random) -> list[dict]:
+    """The same 40,000 English, non-toxic, unredacted conversations for both WildChat sources."""
     paths = [
         hub.remote(WILDCHAT_REPO, f"data/train-{i:05d}-of-00014.parquet", revision="main")
         for i in range(WILDCHAT_FILES)
@@ -479,19 +658,28 @@ def wildchat(rng: random.Random):
     ]
     sample = rng.sample(light, min(40000, len(light)))
     hub.read_columns(sample, ["conversation"])
+    return sample
+
+
+def _usable(turn: dict | None) -> bool:
+    return bool(turn) and turn.get("role") == "user" and not turn.get("toxic") and not turn.get("redacted")
+
+
+def wildchat(rng: random.Random):
     cells: dict[tuple[str, str], list] = defaultdict(list)
-    for r in sample:
+    for r in _wildchat_sample(rng):
         conv = r.get("conversation") or []
         first = conv[0] if conv else None
-        if not first or first.get("role") != "user" or first.get("toxic") or first.get("redacted"):
+        if not _usable(first):
             continue
         text = (first.get("content") or "").strip()
-        if first.get("language") not in (None, "English") or len(text) < 8:
+        if len(text) < 8:
             continue
         type_ = wildchat_type(text)
-        if not type_:
+        if not type_ or (first.get("language") not in (None, "English") and type_ not in ANY_LANGUAGE):
             continue
         level = wildchat_level(text, type_)
+        extra = {"any_language": True} if type_ in ANY_LANGUAGE else {}
         cells[(type_, level)].append(
             rec(
                 text,
@@ -500,10 +688,43 @@ def wildchat(rng: random.Random):
                 f"wildchat1m:{first.get('turn_identifier') or r['conversation_hash']}",
                 f"https://huggingface.co/datasets/{WILDCHAT_REPO}",
                 conversation_hash=r["conversation_hash"],
+                **extra,
             )
         )
     out = []
     for key in sorted(cells):
         items = cells[key]
         out += items if len(items) <= PER_CELL else rng.sample(items, PER_CELL)
+    return out
+
+
+FOLLOWUP_MAX_CHARS = 80
+
+
+def wildchat_followups(rng: random.Random):
+    """Real short follow-up messages: a later user turn under 80 characters, one per conversation."""
+    out = []
+    for r in _wildchat_sample(rng):
+        conv = r.get("conversation") or []
+        later = [
+            t
+            for t in conv[1:]
+            if _usable(t)
+            and t.get("language") in (None, "English")
+            and 2 <= len((t.get("content") or "").strip()) <= FOLLOWUP_MAX_CHARS
+        ]
+        if not later:
+            continue
+        t = rng.choice(later)
+        out.append(
+            rec(
+                t["content"].strip(),
+                "conversation",
+                "L1",
+                f"wildchat1m:{t.get('turn_identifier') or r['conversation_hash'] + ':' + str(conv.index(t))}",
+                f"https://huggingface.co/datasets/{WILDCHAT_REPO}",
+                conversation_hash=r["conversation_hash"],
+                followup=True,
+            )
+        )
     return out

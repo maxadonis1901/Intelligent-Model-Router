@@ -1,7 +1,8 @@
 """Cleaning rules for dataset prompts (docs/SPEC.md, Step 1, "Clean").
 
-English only, at most 6,000 characters keeping the start and the end, no empty prompts, and for
-real-user sources no rows with obvious personal data. Everything here is pure and deterministic.
+English only (translation prompts excepted), at most 6,000 characters keeping the start and the end,
+no empty prompts, and for real-user sources no rows with obvious personal data. Everything here is
+pure and deterministic.
 """
 
 from __future__ import annotations
@@ -125,14 +126,19 @@ def html_to_text(markup: str) -> str:
     return normalise_whitespace(html.unescape("".join(parser.out)))
 
 
-def clean(text: str | None, *, real_user: bool = False) -> tuple[str | None, str | None]:
-    """Return (cleaned text, None) or (None, reason it was dropped)."""
+def clean(
+    text: str | None, *, real_user: bool = False, any_language: bool = False
+) -> tuple[str | None, str | None]:
+    """Return (cleaned text, None) or (None, reason it was dropped).
+
+    `any_language` skips the English check, for translation prompts that carry foreign text.
+    """
     if text is None:
         return None, "empty"
     text = normalise_whitespace(text)
     if not text:
         return None, "empty"
-    if not is_english(text):
+    if not any_language and not is_english(text):
         return None, "not_english"
     if real_user and has_personal_data(text):
         return None, "personal_data"

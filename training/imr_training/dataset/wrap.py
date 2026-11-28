@@ -49,6 +49,36 @@ PHRASINGS: dict[str, list[str]] = {
         "Please render this in {lang}:\n\n{x}",
         "How would you say this in {lang}?\n\n{x}",
     ],
+    "classify_intent": [
+        "Classify the intent of this {domain} customer message:\n\n{x}",
+        "Which intent does this message to a {domain} assistant express? Give one label.\n\n{x}",
+        'Label this {domain} query with its intent category:\n"{x}"',
+        "What is the user trying to do here? Answer with a short intent name.\n\n{x}",
+    ],
+    "extract_entities": [
+        "Extract the named entities (people, places, organisations) from this sentence:\n\n{x}",
+        "List every person, location and organisation mentioned here:\n\n{x}",
+        "Find the named entities in the text below and say what kind each one is.\n\n{x}",
+    ],
+    "extract_entities_fine": [
+        "Extract all named entities from this passage and give each a fine-grained type "
+        "(for example politician, river, sports team, award, software):\n\n{x}",
+        "Tag every entity in the text below with a specific category, as a list of entity: type.\n\n{x}",
+        "Pull out each named entity in this passage and classify it as precisely as you can.\n\n{x}",
+    ],
+    "extract_doc": [
+        "From this bill, extract who it applies to, what it requires, the deadlines and penalties:\n\n{x}",
+        "List the key provisions, dates, amounts and agencies named in the following legislation.\n\n{x}",
+        "Go through this legal text and pull out every obligation it creates and on whom.\n\n{x}",
+    ],
+    "extract_doc_json": [
+        "Read this bill and return a JSON list of its requirements, each with who must comply, what they "
+        "must do and by when.\n\n{x}",
+        "Extract the following from this bill as JSON: affected_parties, obligations, deadlines, "
+        "amounts, agencies, amended_sections.\n\n{x}",
+        "Turn this legislation into a JSON object with one entry per section: section number, what it "
+        "changes, who it affects and any dates.\n\n{x}",
+    ],
     "grammar": [
         "Fix the grammar in this sentence: {x}",
         "Correct any spelling and grammar mistakes:\n\n{x}",
