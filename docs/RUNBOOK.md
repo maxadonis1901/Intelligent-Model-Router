@@ -5,8 +5,16 @@ continued by running the same command again. Keys live in `.env` only; never pas
 
 ## 1. Label (this laptop)
 
-Needs `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` in `.env`. `LABEL_BUDGET_USD` (default 80) is a hard
-spend cap; raise it in `.env` if the estimate is higher.
+Needs `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` in `.env`. Spend caps, all in `.env`:
+
+- `OPENAI_BUDGET_USD` (default 50): what the OpenAI account holds. Nothing is sent if the estimate
+  for the whole run would pass it.
+- `ANTHROPIC_BUDGET_USD` (no default): the same for Anthropic, if you want it.
+- `LABEL_BUDGET_USD` (default 80): both together.
+
+Expected cost for 30,414 prompts per judge at batch prices: Claude about $20 to $30, OpenAI about $30
+to $50 (most of it hidden reasoning, which the smoke test measures). The estimate printed before the
+run uses real token counts.
 
 ```sh
 ./setup.sh --label          # once, if .venv does not exist yet
@@ -31,7 +39,8 @@ If it stops:
 |---|---|
 | `Out of credits at <provider>` (exit 6) | Top up that account, rerun `./start_labeling.sh`. Nothing is paid twice. |
 | `batch ... was rejected by the provider` twice (exit 7) | Wait (usually a queue limit), rerun. |
-| `would pass the cap` | Raise `LABEL_BUDGET_USD` in `.env`, rerun. |
+| `would pass the cap ... (OPENAI_BUDGET_USD)` | The run does not fit the OpenAI balance. Top up and raise the cap, or try `OPENAI_REASONING_EFFORT=minimal` in `.env`, delete `artifacts/labels/smoke/` and rerun. |
+| `would pass the cap ... (LABEL_BUDGET_USD)` | Raise `LABEL_BUDGET_USD` in `.env`, rerun. |
 | Network or rate-limit error | Rerun later. |
 
 When `status` shows nothing left:

@@ -34,6 +34,7 @@ def is_out_of_credits(e) -> bool:
 class AnthropicJudge:
     name = "claude"
     model = MODEL
+    caches_prefix = True
     output_limit = 24  # "extraction_classification,100" fits with room to spare
 
     def __init__(self, client=None):

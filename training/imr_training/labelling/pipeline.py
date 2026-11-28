@@ -30,7 +30,7 @@ from pathlib import Path
 
 from ..shared import REPO_ROOT, project
 from .combine import combine
-from .costs import check_budget, estimate, reply_cost
+from .costs import check_budget, estimate, price_for, reply_cost
 from .judge import NOT_RUN, Judge
 from .parse import ParseError, parse_label
 from .prompt import system_prompt
@@ -40,6 +40,7 @@ LABELS_DIR = REPO_ROOT / "artifacts" / "labels"
 STATES = ("valid", "in_flight", "needs_retry", "failed", "missing")
 LIVE = ("creating", "submitted")  # batch statuses that may still run at the provider
 DEAD = ("abandoned", "rejected")  # batch statuses whose prompts count as never sent
+PREFIX_ID = "__system_prompt__"  # tokens-file row holding the cached prefix length
 OUTPUT_MARGIN = 1.2  # estimate output as the smoke-test mean plus 20%
 
 
@@ -93,6 +94,7 @@ class Labeller:
         prompts: list[Prompt],
         *,
         cap: float,
+        judge_caps: dict[str, float] | None = None,
         batch_size: int | None = None,
         max_in_flight: int | None = None,
         workers: int = 8,
@@ -102,7 +104,9 @@ class Labeller:
         self.prompts = {p.id: p for p in prompts}
         self.order = [p.id for p in prompts]
         self.cap = cap
+        self.judge_caps = {k: v for k, v in (judge_caps or {}).items() if k in judges}
         cfg = project()["labelling"]
+        self.cache_hit_estimate = cfg.get("cache_hit_estimate", 0.75)
         self.batch_size = batch_size or cfg["batch_size"]
         self.max_in_flight = max_in_flight or cfg.get("max_in_flight", 4)
         self.workers = workers
@@ -185,9 +189,21 @@ class Labeller:
     def spent_total(self) -> float:
         return sum(self.spent(j) for j in self._all_judge_names())
 
-    def committed(self) -> float:
-        """Estimated dollars of batches still in flight."""
-        return sum(b.get("estimate_usd", 0.0) for b in self.manifest()["batches"] if b["status"] in LIVE)
+    def committed(self, judge: str | None = None) -> float:
+        """Estimated dollars of batches still in flight (of one judge, or all)."""
+        return sum(
+            b.get("estimate_usd", 0.0)
+            for b in self.manifest()["batches"]
+            if b["status"] in LIVE and judge in (None, b["judge"])
+        )
+
+    def check(self, new: dict[str, float]) -> None:
+        """BudgetExceeded if new estimated dollars per judge would pass the total cap or a judge's cap."""
+        check_budget(self.spent_total(), self.committed(), sum(new.values()), self.cap)
+        for name, usd in new.items():
+            if name in self.judge_caps:
+                env = project()["labelling"]["judge_budget_env"].get(name, name)
+                check_budget(self.spent(name), self.committed(name), usd, self.judge_caps[name], env)
 
     def _all_judge_names(self) -> list[str]:
         names = set(self.judges)
@@ -236,11 +252,61 @@ class Labeller:
             return min(mean * OUTPUT_MARGIN, judge.output_limit), how
         return float(judge.output_limit), "output limit (no smoke test yet)"
 
+    def prefix_tokens(self, judge_name: str) -> int:
+        """Tokens of the request around an empty prompt: the system prompt, which is cached."""
+        judge = self.judges[judge_name]
+        if not getattr(judge, "caches_prefix", False):
+            return 0
+        key = self._prompt_key(judge)
+        path = self.tokens_file(judge_name)
+        for r in read_jsonl(path):
+            if r.get("prompt_id") == PREFIX_ID and r.get("key") == key:
+                return r["input_tokens"]
+        n = judge.count_tokens("")
+        append_jsonl(path, {"prompt_id": PREFIX_ID, "key": key, "input_tokens": n})
+        return n
+
+    def prefix_factor(self, judge_name: str) -> tuple[float, str]:
+        """Cost of a system-prompt token as a multiple of input, from this judge's collected batches
+        (each reply read the cache, wrote it, or neither) or from the assumed hit rate."""
+        p = price_for(self.judges[judge_name].model)
+        reads = writes = neither = 0
+        for b in self.manifest()["batches"]:
+            if b["judge"] == judge_name and b["status"] == "collected":
+                for r in read_jsonl(self.batch_file(judge_name, b["id"])):
+                    u = r.get("usage") or {}
+                    if not u.get("input_tokens") and not u.get("cache_read_input_tokens"):
+                        continue
+                    if u.get("cache_read_input_tokens"):
+                        reads += 1
+                    elif u.get("cache_creation_input_tokens"):
+                        writes += 1
+                    else:
+                        neither += 1
+        n = reads + writes + neither
+        if n >= 200:
+            f = (reads * p.cache_read_factor + writes * p.cache_write_factor + neither) / n
+            return f, f"measured on {n:,} batch replies ({100 * reads / n:.0f}% read the cache)"
+        h = self.cache_hit_estimate
+        return p.prefix_factor(h), f"assumed {100 * h:.0f}% cache hits (no batch measured yet)"
+
     def estimate_usd(self, judge_name: str, ids: list[str], *, batch: bool) -> float:
         judge = self.judges[judge_name]
         tokens = self.token_counts(judge_name, ids)
         out, _ = self.expected_output_tokens(judge_name)
-        return sum(estimate(judge.model, tokens[pid], out, batch=batch) for pid in ids)
+        prefix = self.prefix_tokens(judge_name)
+        factor = self.prefix_factor(judge_name)[0] if prefix else 1.0
+        return sum(
+            estimate(
+                judge.model,
+                tokens[pid],
+                out,
+                batch=batch,
+                prefix_tokens=min(prefix, tokens[pid]),
+                prefix_factor=factor,
+            )
+            for pid in ids
+        )
 
     # commands ---------------------------------------------------------------------------------
     def _resolve_intents(self, judge_name: str) -> None:
@@ -285,7 +351,10 @@ class Labeller:
         if not everything:
             return []
         estimates = {id(c): self.estimate_usd(n, c, batch=True) for n, c in everything}
-        check_budget(self.spent_total(), self.committed(), sum(estimates.values()), self.cap)
+        per_judge = Counter()
+        for n, c in everything:
+            per_judge[n] += estimates[id(c)]
+        self.check(dict(per_judge))
         jobs = []
         for name in judge_names:
             room = max(0, self.max_in_flight - self.live(name))
@@ -294,7 +363,7 @@ class Labeller:
         created = []
         for name, chunk in jobs:
             est = estimates[id(chunk)]
-            check_budget(self.spent_total(), self.committed(), est, self.cap)
+            self.check({name: est})
             judge = self.judges[name]
             local_id = uuid.uuid4().hex[:16]
             m = self.manifest()
@@ -396,8 +465,7 @@ class Labeller:
             name: [pid for pid, (state, _) in self.outcomes(name).items() if state == "needs_retry"]
             for name in judge_names
         }
-        est = sum(self.estimate_usd(name, ids, batch=False) for name, ids in todo.items() if ids)
-        check_budget(self.spent_total(), self.committed(), est, self.cap)
+        self.check({name: self.estimate_usd(name, ids, batch=False) for name, ids in todo.items() if ids})
         counts = Counter()
         for name, ids in todo.items():
             judge = self.judges[name]
@@ -421,6 +489,7 @@ class Labeller:
             "spent_usd": {j: round(self.spent(j), 4) for j in self._all_judge_names()},
             "in_flight_estimate_usd": round(self.committed(), 4),
             "cap_usd": self.cap,
+            "judge_caps_usd": self.judge_caps,
         }
 
     def build(self, judge_a: str, judge_b: str, path: Path | None = None) -> dict:

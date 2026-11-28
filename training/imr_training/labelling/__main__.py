@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 
 from ..shared import REPO_ROOT, dataset_config
-from .costs import BudgetExceeded, budget_usd
+from .costs import BudgetExceeded, budget_usd, judge_budgets
 from .finalize import finalize
 from .judge import AmbiguousBatch, FakeJudge, OutOfCredits, TransientError
 from .pipeline import LABELS_DIR, BatchesRejected, Labeller, load_prompts
@@ -72,8 +72,14 @@ def estimate_report(lab: Labeller, names: list[str]) -> dict:
             "input_tokens": sum(tokens.values()),
             "output_tokens_per_reply": round(out_tokens, 2),
             "output_basis": basis,
+            "system_prompt_tokens": lab.prefix_tokens(name),
+            "system_prompt_cost": lab.prefix_factor(name)[1],
             "usd_batch": round(lab.estimate_usd(name, ids, batch=True), 2),
         }
+        cap = lab.judge_caps.get(name)
+        if cap is not None:
+            spent_j = lab.spent(name) + lab.committed(name)
+            per_judge[name] |= {"cap_usd": cap, "fits_cap": spent_j + per_judge[name]["usd_batch"] <= cap}
     total = sum(v["usd_batch"] for v in per_judge.values())
     spent = lab.spent_total()
     return {
@@ -83,7 +89,8 @@ def estimate_report(lab: Labeller, names: list[str]) -> dict:
         "spent_usd": round(spent, 4),
         "in_flight_estimate_usd": round(lab.committed(), 4),
         "cap_usd": lab.cap,
-        "fits_cap": spent + lab.committed() + total <= lab.cap,
+        "fits_cap": spent + lab.committed() + total <= lab.cap
+        and all(v.get("fits_cap", True) for v in per_judge.values()),
     }
 
 
@@ -100,7 +107,10 @@ NAMES = {"claude": "Claude", "openai": "OpenAI"}
 def progress_line(lab: Labeller) -> str:
     """'Claude 6/16 done, OpenAI 5/16 done, spent $X of $Y' (batches)."""
     parts = [f"{NAMES.get(n, n)} {v['done']}/{v['total']} done" for n, v in lab.progress().items()]
-    return ", ".join(parts) + f", spent ${lab.spent_total():.2f} of ${lab.cap:.0f}"
+    line = ", ".join(parts) + f", spent ${lab.spent_total():.2f} of ${lab.cap:.0f}"
+    for name, cap in lab.judge_caps.items():
+        line += f" ({NAMES.get(name, name)} ${lab.spent(name):.2f} of ${cap:.0f})"
+    return line
 
 
 def run_all(lab: Labeller, names: list[str], poll: float, max_batches: int | None, sleep=time.sleep) -> dict:
@@ -168,7 +178,9 @@ def main(argv: list[str] | None = None) -> int:
         ap.error(f"prompt files not found: {missing}. Build the dataset first.")
 
     judges = make_judges(names, args.fake)
-    lab = Labeller(args.root, judges, load_prompts(args.prompts), cap=budget_usd())
+    lab = Labeller(
+        args.root, judges, load_prompts(args.prompts), cap=budget_usd(), judge_caps=judge_budgets()
+    )
     seed = dataset_config()["seed"]
     try:
         if args.command == "status":

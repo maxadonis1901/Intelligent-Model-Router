@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import os
 from collections.abc import Iterator
 
 from .judge import OutOfCredits, Reply, TransientError
@@ -14,8 +15,22 @@ ENDED = {"completed", "expired", "cancelled", "failed"}
 
 
 def _usage(u: dict | None) -> dict:
+    """OpenAI usage in the shape costs.reply_cost reads: OpenAI's input_tokens include cache reads and
+    writes, so they are taken out and kept in their own fields. Reasoning tokens are billed as output."""
     u = u or {}
-    return {"input_tokens": u.get("input_tokens", 0) or 0, "output_tokens": u.get("output_tokens", 0) or 0}
+    details = u.get("input_tokens_details") or {}
+    read = details.get("cached_tokens", 0) or 0
+    write = details.get("cache_write_tokens", 0) or 0
+    out = {
+        "input_tokens": max(0, (u.get("input_tokens", 0) or 0) - read - write),
+        "cache_read_input_tokens": read,
+        "cache_creation_input_tokens": write,
+        "output_tokens": u.get("output_tokens", 0) or 0,
+    }
+    reasoning = (u.get("output_tokens_details") or {}).get("reasoning_tokens")
+    if reasoning is not None:
+        out["reasoning_tokens"] = reasoning
+    return out
 
 
 def _output_text(body: dict) -> str:
@@ -73,9 +88,13 @@ class OpenAIJudge:
     # Reasoning tokens count against this limit, and a reply that hits it is cut off with no text.
     # The smoke test reports the real output sizes; tokens are billed as used, not as allowed.
     output_limit = 1024
-    effort = "low"  # gpt-6.2-sol rejects "none"; OpenAI says use "low" in place of "none"/"minimal"
+    caches_prefix = True
 
-    def __init__(self, client=None):
+    def __init__(self, client=None, effort: str | None = None):
+        # The least reasoning gpt-6.2-sol is documented to take: it rejects "none", and OpenAI says to
+        # use "low" in place of "none" or "minimal". Reasoning cannot be switched off on this model.
+        # OPENAI_REASONING_EFFORT=minimal can be tried; the smoke test shows at once if it is refused.
+        self.effort = effort or os.environ.get("OPENAI_REASONING_EFFORT", "").strip() or "low"
         if client is None:
             import openai
 
@@ -83,12 +102,28 @@ class OpenAIJudge:
         self.client = client
 
     def body(self, text: str) -> dict:
-        """No temperature or top_p: unsupported on GPT-6.2 models. store=False: keep nothing at OpenAI."""
+        """The system prompt is the first `developer` message with an explicit cache breakpoint after it:
+        GPT-6.2 models put top-level `instructions` after the input and never cache them. Explicit mode
+        stops OpenAI writing a cache entry through each (different) prompt. No temperature or top_p:
+        unsupported on GPT-6.2 models. store=False: keep nothing at OpenAI."""
         return {
             "model": self.model,
-            "instructions": system_prompt(),
-            "input": user_message(text),
+            "input": [
+                {
+                    "role": "developer",
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": system_prompt(),
+                            "prompt_cache_breakpoint": {"mode": "explicit"},
+                        }
+                    ],
+                },
+                {"role": "user", "content": [{"type": "input_text", "text": user_message(text)}]},
+            ],
+            "prompt_cache_options": {"mode": "explicit"},
             "reasoning": {"effort": self.effort},
+            "text": {"verbosity": "low"},
             "max_output_tokens": self.output_limit,
             "store": False,
         }
@@ -164,8 +199,8 @@ class OpenAIJudge:
         r = self._call(
             self.client.responses.input_tokens.count,
             model=body["model"],
-            instructions=body["instructions"],
             input=body["input"],
             reasoning=body["reasoning"],
+            text=body["text"],
         )
         return r.input_tokens

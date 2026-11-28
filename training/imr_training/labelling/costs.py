@@ -16,13 +16,19 @@ class Price:
     input: float
     output: float
     batch_factor: float = 0.5
-    cache_write_factor: float = 1.25  # Anthropic 5-minute cache write, as a multiple of input
+    cache_write_factor: float = 1.25  # 5-minute (Anthropic) or 30-minute (OpenAI) write, x input
     cache_read_factor: float = 0.1
+
+    def prefix_factor(self, hit_rate: float) -> float:
+        """Cost of a cached prefix token as a multiple of input, when `hit_rate` of requests read it
+        from the cache and the rest write it."""
+        return hit_rate * self.cache_read_factor + (1 - hit_rate) * self.cache_write_factor
 
 
 PRICES = {
     "claude-sonnet-5-5": Price(2.00, 10.00),
-    "gpt-6.2-sol": Price(2.00, 10.00),
+    # OpenAI: cached input $0.10 (0.05x), 30-minute cache write $2.50 (1.25x), verified 2026-11-28
+    "gpt-6.2-sol": Price(2.00, 10.00, cache_read_factor=0.05),
     # the fake judge is priced like the real ones so budget tests mean something
     "fake-a": Price(2.00, 10.00),
     "fake-b": Price(2.00, 10.00),
@@ -42,8 +48,8 @@ def price_for(model: str) -> Price:
 def reply_cost(usage: dict | None, model: str, *, batch: bool) -> float:
     """US dollars for one reply from its reported usage.
 
-    OpenAI counts cached tokens inside input_tokens; they are charged at the full rate here, which can
-    only overstate the cost. Anthropic reports cache reads and writes separately.
+    `input_tokens` are the uncached ones; cache reads and writes are separate fields. That is how
+    Anthropic reports usage; the OpenAI judge converts its usage to the same shape.
     """
     if not usage:
         return 0.0
@@ -57,8 +63,21 @@ def reply_cost(usage: dict | None, model: str, *, batch: bool) -> float:
     return usd * (p.batch_factor if batch else 1.0)
 
 
-def estimate(model: str, input_tokens: int, output_tokens: float, *, batch: bool) -> float:
-    return reply_cost({"input_tokens": input_tokens, "output_tokens": output_tokens}, model, batch=batch)
+def estimate(
+    model: str,
+    input_tokens: int,
+    output_tokens: float,
+    *,
+    batch: bool,
+    prefix_tokens: int = 0,
+    prefix_factor: float = 1.0,
+) -> float:
+    """Dollars for one request of `input_tokens`, of which the first `prefix_tokens` are the cached
+    system prompt, costing `prefix_factor` x input (see Price.prefix_factor)."""
+    p = price_for(model)
+    tokens_in = (input_tokens - prefix_tokens) + prefix_tokens * prefix_factor
+    usd = (tokens_in * p.input + output_tokens * p.output) / 1_000_000
+    return usd * (p.batch_factor if batch else 1.0)
 
 
 def budget_usd() -> float:
@@ -72,11 +91,30 @@ def budget_usd() -> float:
     return value
 
 
-def check_budget(spent: float, committed: float, new: float, cap: float) -> None:
+def judge_budgets() -> dict[str, float]:
+    """Per-judge caps, e.g. OPENAI_BUDGET_USD for what that account holds. Unset and no default: none."""
+    cfg = project()["labelling"]
+    out = {}
+    for judge, env in cfg.get("judge_budget_env", {}).items():
+        raw = os.environ.get(env, "").strip()
+        default = cfg.get("judge_budget_default_usd", {}).get(judge)
+        if raw:
+            value = float(raw)
+            if value < 0:
+                raise ValueError(f"{env} must not be negative")
+            out[judge] = value
+        elif default is not None:
+            out[judge] = float(default)
+    return out
+
+
+def check_budget(
+    spent: float, committed: float, new: float, cap: float, what: str = "LABEL_BUDGET_USD"
+) -> None:
     """Refuse when what is spent, what is in flight, and the new estimate together pass the cap."""
     total = spent + committed + new
     if total > cap:
         raise BudgetExceeded(
             f"would reach ${total:.2f} (spent ${spent:.2f} + in flight ${committed:.2f} + "
-            f"new ${new:.2f}), over the cap of ${cap:.2f}"
+            f"new ${new:.2f}), over the cap of ${cap:.2f} ({what})"
         )

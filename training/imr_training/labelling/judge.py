@@ -62,6 +62,7 @@ class Judge(Protocol):
     name: str
     model: str
     output_limit: int
+    caches_prefix: bool  # the system prompt is sent as a cached prefix (priced by pipeline.estimate_usd)
 
     def label_one(self, prompt_id: str, text: str) -> Reply: ...
 
@@ -101,6 +102,7 @@ class FakeJudge:
     """
 
     output_limit = 24
+    caches_prefix = False
 
     def __init__(
         self,

@@ -14,7 +14,7 @@ from statistics import mean, median
 import numpy as np
 
 from ..shared import band_for
-from .costs import check_budget, reply_cost
+from .costs import reply_cost
 from .parse import ParseError, parse_label
 from .pipeline import Labeller, Prompt
 from .store import append_jsonl, read_jsonl
@@ -87,8 +87,7 @@ def run_smoke(lab: Labeller, judge_names: list[str], n: int, seed: int) -> dict:
         judge = lab.judges[name]
         done = {r["prompt_id"] for r in read_jsonl(lab.smoke_file(name)) if r.get("model") == judge.model}
         todo[name] = [p.id for p in chosen if p.id not in done]
-    est = sum(lab.estimate_usd(name, ids, batch=False) for name, ids in todo.items() if ids)
-    check_budget(lab.spent_total(), lab.committed(), est, lab.cap)
+    lab.check({name: lab.estimate_usd(name, ids, batch=False) for name, ids in todo.items() if ids})
     for name, ids in todo.items():
         judge = lab.judges[name]
         for pid in ids:
@@ -169,6 +168,25 @@ def smoke_report(
         u = [r["usage"].get("output_tokens", 0) for r in rows[name].values() if r.get("usage")]
         return {"mean": round(mean(u), 2) if u else None, "max": max(u) if u else None}
 
+    def cache(name):
+        """How many replies read the system prompt from the cache, and mean hidden reasoning tokens."""
+        u = [r["usage"] for r in rows[name].values() if r.get("usage")]
+        reads = sum(bool(x.get("cache_read_input_tokens")) for x in u)
+        r = [x["reasoning_tokens"] for x in u if "reasoning_tokens" in x]
+        return {
+            "replies_reading_cache": reads,
+            "replies": len(u),
+            "reasoning_tokens_mean": round(mean(r), 2) if r else None,
+        }
+
+    caching = {judge_a: cache(judge_a), judge_b: cache(judge_b)}
+    cache_warnings = [
+        f"{name}: no reply read the system prompt from the cache; check the request shape"
+        for name, c in caching.items()
+        if getattr(lab.judges[name], "caches_prefix", False)
+        and c["replies"] >= 20
+        and not c["replies_reading_cache"]
+    ]
     report = {
         "models": {judge_a: ja.model, judge_b: jb.model},
         "sample": len(chosen),
@@ -200,6 +218,8 @@ def smoke_report(
         },
         "spread_warnings": spread_warnings(judge_a, ca) + spread_warnings(judge_b, cb),
         "output_tokens": {judge_a: tokens(judge_a), judge_b: tokens(judge_b)},
+        "caching": caching,
+        "cache_warnings": cache_warnings,
         "smoke_cost_usd": {
             name: round(
                 sum(reply_cost(r.get("usage"), r["model"], batch=False) for r in rows[name].values()), 4
@@ -231,12 +251,19 @@ def smoke_report(
                 "output_basis": how,
                 "usd_batch": round(lab.estimate_usd(name, ids, batch=True), 2),
             }
+            if name in lab.judge_caps:
+                cap = lab.judge_caps[name]
+                per_judge[name] |= {
+                    "cap_usd": cap,
+                    "fits_cap": lab.spent(name) + per_judge[name]["usd_batch"] <= cap,
+                }
         total = sum(v["usd_batch"] for v in per_judge.values())
         report["full_run_estimate"] = {
             "per_judge": per_judge,
             "total_usd_batch": round(total, 2),
             "already_spent_usd": round(lab.spent_total(), 4),
             "cap_usd": lab.cap,
-            "fits_cap": lab.spent_total() + total <= lab.cap,
+            "fits_cap": lab.spent_total() + total <= lab.cap
+            and all(v.get("fits_cap", True) for v in per_judge.values()),
         }
     return report

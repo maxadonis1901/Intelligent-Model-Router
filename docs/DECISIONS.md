@@ -128,3 +128,18 @@ Departs from brief: yes.
   `artifacts/model/<run>/final` to `<hf user>/intelligent-model-router-engine` with `HF_TOKEN` from
   `.env`. `--dry-run` uploads nothing. The agent never runs training or the upload.
 Departs from brief: yes (the brief had the agent train and publish).
+
+## 2026-11-28: OpenAI at $50, cached prompt, no extra output
+- Owner: "I will put 50 in gpt side, so if it is out of tokens, stop", only type and complexity out,
+  caching on the OpenAI side, efficient prompts.
+- Per-account caps: `OPENAI_BUDGET_USD` (default 50) and `ANTHROPIC_BUDGET_USD`, checked with the total
+  cap over the whole remaining run before any batch, then before each one. Out of credits still stops
+  with exit 6.
+- The OpenAI system prompt moved from `instructions` (billed uncached on every GPT-6.2 request) to a
+  cached first developer message with an explicit breakpoint. Judge prompt v3 is 1,120 tokens: a
+  shorter one would never be cached, and cached tokens cost 0.05x, so v3 costs less per request than
+  v2 did. The added lines are tie-break rules and anchors, which should also raise agreement.
+- Output stays one line `type,complexity`. Hidden reasoning cannot be turned off on `gpt-6.2-sol`; it
+  runs at `low`, the prompt asks for an immediate answer, and the smoke test measures it.
+- Judge prompts are not truncated: prompts average 264 tokens (99th percentile 1,445), so cutting them
+  would save under 1%.

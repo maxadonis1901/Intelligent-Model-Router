@@ -288,3 +288,35 @@ def test_spread_warnings():
     squeezed = spread_warnings("a", [50] * 8 + [10, 90])
     assert any("moderate" in w for w in squeezed)
     assert any("bands used" in w for w in spread_warnings("a", [45, 50, 55, 15]))
+
+
+# ------------------------------------------------------------------ per-account caps and cached prefix
+
+
+def test_openai_account_cap_stops_before_any_batch(tmp_path):
+    from imr_training.labelling.costs import BudgetExceeded
+
+    lab = make(tmp_path, n=40, batch_size=10)()
+    lab.judge_caps = {"openai": lab.estimate_usd("openai", lab.order, batch=True) * 0.5}
+    with pytest.raises(BudgetExceeded) as info:
+        lab.submit(BOTH)
+    assert "OPENAI_BUDGET_USD" in str(info.value)
+    assert server(tmp_path, "claude") == [] and server(tmp_path, "openai") == []
+    lab.judge_caps = {"openai": lab.estimate_usd("openai", lab.order, batch=True) * 1.1}
+    assert lab.submit(BOTH)
+    assert "OpenAI $0.00 of $" in progress_line(lab)
+
+
+def test_cached_prefix_is_priced_assumed_then_measured(tmp_path):
+    lab = make(tmp_path, n=250, batch_size=250, max_in_flight=1)()
+    plain = lab.estimate_usd("openai", lab.order, batch=True)
+    lab.judges["openai"].caches_prefix = True  # the fake counts 600 tokens around an empty prompt
+    assert lab.prefix_tokens("openai") == 600
+    factor, how = lab.prefix_factor("openai")
+    assert factor == pytest.approx(0.75 * 0.1 + 0.25 * 1.25) and "assumed" in how
+    assert lab.estimate_usd("openai", lab.order, batch=True) < plain
+    lab.submit(["openai"])
+    lab.collect(["openai"])
+    # the fake's replies report no cache use at all, so the measured factor is the full price
+    factor, how = lab.prefix_factor("openai")
+    assert factor == pytest.approx(1.0) and "measured on 250" in how

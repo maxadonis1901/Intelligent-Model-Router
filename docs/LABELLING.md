@@ -7,7 +7,8 @@ The code is `training/imr_training/labelling/`.
 ## Before you start
 
 1. Put `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` in `.env` (copy `.env.example`). Never paste keys in chat,
-   tickets or commits. `LABEL_BUDGET_USD` (default 80) is the hard cap for all labelling spend.
+   tickets or commits. `LABEL_BUDGET_USD` (default 80) is the hard cap for all labelling spend;
+   `OPENAI_BUDGET_USD` (default 50) and `ANTHROPIC_BUDGET_USD` (unset: none) cap each account.
 2. The prompts are in git: `dataset/questions.jsonl` and `dataset/gold.jsonl`.
 3. The easy way is `./start_labeling.sh` then `./finish_labeling.sh` (see `docs/RUNBOOK.md`).
 
@@ -75,6 +76,14 @@ artifacts/labels/
 
 - Claude: `max_tokens` 24, system prompt cached (5-minute TTL), thinking `between_tools` (no thinking on a single turn), no temperature
   (Sonnet 5.5 rejects non-default sampling).
-- OpenAI: Responses API, `reasoning.effort` `low` (the lowest `gpt-6.2-sol` accepts), no temperature
-  (unsupported), `store` false, `max_output_tokens` 1024 because reasoning tokens count against it.
+- OpenAI: Responses API. The system prompt is the first `developer` message with an explicit cache
+  breakpoint (`prompt_cache_options.mode` explicit), so it is read from the cache at a twentieth of
+  the price; it is 1,120 tokens because OpenAI caches nothing under 1,024. `reasoning.effort` `low`
+  (`none` is rejected; reasoning cannot be switched off; `OPENAI_REASONING_EFFORT=minimal` can be
+  tried, then delete `artifacts/labels/smoke/` and rerun), `text.verbosity` low, no temperature
+  (unsupported), `store` false, `max_output_tokens` 1024 because the hidden reasoning counts against
+  it. The reply is still only `type,complexity`.
+- Estimates price the system prompt at an assumed 75% cache hits until 200 batch replies of that judge
+  are collected, then at the measured rate. The smoke test reports how many replies read the cache
+  and the mean hidden reasoning tokens, and warns if nothing was cached.
   Tokens are billed as used, and the smoke test measures the real output size, which the estimates then use.

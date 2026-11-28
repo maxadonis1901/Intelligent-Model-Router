@@ -12,6 +12,7 @@ train = ["scikit-learn>=1.5", "scipy>=1.13", "laya==0.5.4", "python-dotenv>=1.2"
 dev = [
   "pytest>=8",
   "ruff>=0.8",
+  "tiktoken>=0.8",
   "scikit-learn>=1.5",
   "scipy>=1.13",
   "laya==0.5.4",

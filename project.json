@@ -46,5 +46,8 @@
     "score_levels": 5,
     "truncation_margin": 8
   },
-  "labelling": { "budget_env": "LABEL_BUDGET_USD", "budget_default_usd": 80, "batch_size": 2000, "max_in_flight": 4 }
+  "labelling": { "budget_env": "LABEL_BUDGET_USD", "budget_default_usd": 80, "batch_size": 2000, "max_in_flight": 4,
+    "judge_budget_env": { "claude": "ANTHROPIC_BUDGET_USD", "openai": "OPENAI_BUDGET_USD" },
+    "judge_budget_default_usd": { "openai": 50 },
+    "cache_hit_estimate": 0.75 }
 }

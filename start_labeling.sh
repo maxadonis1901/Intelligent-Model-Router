@@ -59,7 +59,11 @@ print(f"    type agreement {r['type_agreement_percent']}%, complexity rank corre
 for name, d in r["distribution"].items():
     bands = "  ".join(f"{b} {n}" for b, n in d["bands"].items())
     print(f"    {name:7} {bands}   other {r['other_percent'][name]}%")
-for w in r["spread_warnings"]:
+for name, c in r.get("caching", {}).items():
+    hidden = c["reasoning_tokens_mean"]
+    extra = f", hidden reasoning {hidden} tokens per reply" if hidden is not None else ""
+    print(f"    {name:7} {c['replies_reading_cache']}/{c['replies']} replies read the cached system prompt{extra}")
+for w in r["spread_warnings"] + r.get("cache_warnings", []):
     print(f"    WARNING {w}")
 EOF2
 if $PY -c "import json,sys; sys.exit(1 if json.load(open('artifacts/labels/smoke/report.json'))['spread_warnings'] else 0)"; then :; else
@@ -74,8 +78,14 @@ $PY - <<'EOF'
 import json
 e = json.load(open("artifacts/labels/estimate.json"))
 for name, j in e["per_judge"].items():
-    print(f"    {name:7} {j['model']:22} {j['prompts']:6} prompts in {j['batches']} batches  ${j['usd_batch']:.2f}")
+    cap = f"  (account cap ${j['cap_usd']:.0f})" if "cap_usd" in j else ""
+    print(f"    {name:7} {j['model']:22} {j['prompts']:6} prompts in {j['batches']} batches  ${j['usd_batch']:.2f}{cap}")
+    print(f"            system prompt {j['system_prompt_tokens']} tokens, {j['system_prompt_cost']}")
 print(f"    to send now ${e['total_usd_batch']:.2f}; spent so far ${e['spent_usd']:.2f}; cap ${e['cap_usd']:.0f}")
+over = [n for n, j in e["per_judge"].items() if not j.get("fits_cap", True)]
+if over:
+    raise SystemExit(f"    This would pass the account cap of {', '.join(over)} (OPENAI_BUDGET_USD / ANTHROPIC_BUDGET_USD)."
+                     " Nothing was sent. Top up that account and raise the cap in .env only if you mean to.")
 if not e["fits_cap"]:
     raise SystemExit("    This would pass the spend cap. Nothing was sent. Raise LABEL_BUDGET_USD in .env only if you mean to.")
 EOF

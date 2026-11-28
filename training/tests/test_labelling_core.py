@@ -87,6 +87,14 @@ def test_batch_is_half_price_and_cache_rates():
     cached = {"cache_read_input_tokens": 1_000_000, "cache_creation_input_tokens": 1_000_000}
     assert reply_cost(cached, "claude-sonnet-5-5", batch=False) == pytest.approx(0.2 + 2.5)
     assert estimate("gpt-6.2-sol", 1000, 10, batch=True) == pytest.approx((1000 * 2 + 10 * 10) / 2e6)
+    # OpenAI cached input is a twentieth of input; a cache write is 1.25x
+    assert reply_cost(cached, "gpt-6.2-sol", batch=False) == pytest.approx(0.1 + 2.5)
+    # 1,000 tokens of which 800 are the cached prefix, read on 75% of requests
+    f = 0.75 * 0.05 + 0.25 * 1.25
+    want = ((200 + 800 * f) * 2 + 10 * 10) / 2e6
+    assert estimate("gpt-6.2-sol", 1000, 10, batch=True, prefix_tokens=800, prefix_factor=f) == pytest.approx(
+        want
+    )
     with pytest.raises(KeyError):
         reply_cost(usage, "unknown-model", batch=False)
 
@@ -123,3 +131,24 @@ def test_atomic_json_and_partial_jsonl_line(tmp_path):
     log.write_text('{"n": 1}\n{broken\n{"n": 3}\n')
     with pytest.raises(json.JSONDecodeError):
         read_jsonl(log)
+
+
+def test_judge_budgets_default_openai_50_and_env(monkeypatch):
+    from imr_training.labelling.costs import judge_budgets
+
+    monkeypatch.delenv("OPENAI_BUDGET_USD", raising=False)
+    monkeypatch.delenv("ANTHROPIC_BUDGET_USD", raising=False)
+    assert judge_budgets() == {"openai": 50.0}
+    monkeypatch.setenv("OPENAI_BUDGET_USD", "42.5")
+    monkeypatch.setenv("ANTHROPIC_BUDGET_USD", "30")
+    assert judge_budgets() == {"openai": 42.5, "claude": 30.0}
+    monkeypatch.setenv("OPENAI_BUDGET_USD", "-1")
+    with pytest.raises(ValueError):
+        judge_budgets()
+
+
+def test_system_prompt_is_long_enough_for_openai_caching():
+    """OpenAI caches a prefix only from 1,024 visible tokens; keep a margin for its own tokenizer."""
+    tiktoken = pytest.importorskip("tiktoken")
+    n = len(tiktoken.get_encoding("o200k_base").encode(system_prompt()))
+    assert 1100 <= n <= 1400
