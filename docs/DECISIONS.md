@@ -50,8 +50,8 @@ Facts in `docs/VERIFIED.md` (Laya section). Laya 0.5.4 takes soft targets for bo
   two neighbouring levels; the two judges get half the mass each. The expected level over this target
   is exactly the averaged label × 4, so the spec's `complexity` is preserved and disagreement is kept.
   Inference: `score = expected level / 4`.
-- **Type** is a `choice` over the 15 names. Resolved rows train one-hot; unresolved rows
-  (`type_agreed: false`) train 50/50 over the two judges' types, the spec's split target.
+- **Type** is a `choice` over the type names (24 since 2026-11-27). Resolved rows train one-hot;
+  unresolved rows trained 50/50 until 2026-11-27, when they were dropped (see below).
 - **Truncation:** Laya keeps only the start of a long prompt. We cut to start + end ourselves (one
   shared function, also used at inference) so Laya's own cut never fires.
 - **Base revision:** pinned to Laya's reviewed SHA `55cf4c4e…` of `convaiinnovations/laya`
@@ -78,3 +78,53 @@ The owner asked to remove Clara from the project ("delete .clara and everything 
 Deleted the board (`.clara/`), its skill, `.mcp.json`, `package.json` (it held only `clara-ipm`) and
 `docs/CLARA-FEEDBACK.md`, and took the Clara parts out of the brief (B1, Part E, the board steps at the
 gates). Progress lives in `docs/PROGRESS.md`; decisions here. Departs from brief: yes, by the owner's choice.
+
+## 2026-11-27: Type list v2 (24 types)
+The owner chose 24 types (23 named + `other`) over the brief's 15, so fewer prompts land in `other`.
+Order in `schema/types.json` is the model's label order. The 24 names take 104 of Laya's 192 option
+tokens; `laya_data.check_options` stops training if any option would be cut or merged.
+Departs from brief: yes.
+
+## 2026-11-27: Dataset v2: 30,000 real prompts, tracked in git
+- 23 types x 1,280 (256 per level L1-L5) + 560 short follow-ups = 30,000; splits 27,000/1,500/1,500;
+  gold 18 per type.
+- Human-written first, always filled to 30,000 (owner). Fill order per cell: human rows of that level,
+  machine-written public rows (at most 30% of a type, flagged `synthetic: true`), human rows of nearby
+  levels, then the cap is lifted. No prompts written by this project (templates and short-command
+  generators removed). Benchmark rows without an instruction get a one-line framing from `wrap.py`.
+- Sources whose text may not be republished (DebugBench, CNN/DailyMail, XSum, OPUS-100) and recipe-only
+  sources are excluded. Mind2Web is used under its licence as recorded in `data/SOURCES.md`.
+- The questions live in `dataset/` (questions, gold, labels, README) so a fresh clone can train.
+Departs from brief: yes (the brief kept data out of git and allowed templates).
+
+## 2026-11-27: Judge prompt v2 and the type rule
+- One-line reply `type,complexity`; types grouped with tie-break rules, `other` marked rare, ten anchors
+  from 5 to 95 and an instruction to use the whole scale and exact numbers.
+- The 115-prompt smoke test samples every type and level and warns if one band holds over 45% of a
+  judge's scores or fewer than four bands are used.
+- complexity = (A + B) / 200. The type is kept only when both judges agree. **Rows where they disagree
+  are skipped in training and evaluation** (owner: "skip them in training"); no manual review, no
+  tie-break by source. Their complexity stays in `dataset/labels.jsonl`. This replaces the 50/50 soft
+  type target recorded on 2026-11-25.
+Departs from brief: yes.
+
+## 2026-11-27: Labelling safety
+- The judge SDKs are declared (`training[label]`); they were missing, so a real run would have failed.
+- At most `labelling.max_in_flight` (4) batches per judge at once; the spend cap is checked over the
+  whole remaining run before anything is sent.
+- Out of credits (Anthropic 402 / billing_error / "credit balance"; OpenAI insufficient_quota and
+  billing codes) stops cleanly with exit 6; rerunning continues and nothing is paid twice.
+- A batch the provider rejects is shown with its reason and resubmitted; two in a row stop with exit 7.
+- Claude's system prompt is cached (5-minute TTL, priced in `costs.py`); `max_tokens` is 24.
+
+## 2026-11-28: Training on the M4 Max, the owner uploads
+- `./setup.sh` makes `.venv`; `./start_training.sh` reads `dataset/labels.jsonl`, refuses pending rows,
+  and picks batch settings from memory: 48 GB or more gives micro-batch 8 x 8 with gradient
+  checkpointing off, otherwise 4 x 16 with it on (64 prompts per update either way). The plan said
+  16 x 4; 8 x 8 was chosen because two questions per prompt double the sequences per step and 16 x 2
+  sequences of 512 tokens without checkpointing risks running out of unified memory.
+- It ends with `eval.model`: the test split next to the baselines (both on agreed rows only).
+- `./publish_model.sh` builds a model card, asks private or public, confirms, and uploads
+  `artifacts/model/<run>/final` to `<hf user>/intelligent-model-router-engine` with `HF_TOKEN` from
+  `.env`. `--dry-run` uploads nothing. The agent never runs training or the upload.
+Departs from brief: yes (the brief had the agent train and publish).

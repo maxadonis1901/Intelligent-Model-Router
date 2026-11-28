@@ -1,17 +1,18 @@
 # Progress
 
-**State (2026-11-25, evening):** Dataset code done; the final 30,000 + 420 build runs as soon as the
-last Stack Exchange sites finish downloading (a trial build on the sources so far already gives
-exactly 30,000 + 420). Labelling and training code are done and wrapped in two scripts the owner
-runs: `./start_labeling.sh` (needs both keys in `.env`) and then `./start_training.sh`. The agent
-does not run either. The router library (IMR-48) is paused, with a security fix noted on the ticket.
+**State (2026-11-28):** Dataset v2 code done (24 types, 30,000 real prompts, tracked in `dataset/`);
+the source fetch is finishing, then the build is run twice and `dataset/` is pushed. Labelling v2
+(agreed types only, credit and rejection handling, `./finish_labeling.sh`) and training
+(`./setup.sh`, `./start_training.sh` with memory-based defaults, test evaluation, `predict`) and the
+upload (`./publish_model.sh`) are done and tested. The owner runs all three: `docs/RUNBOOK.md`.
+The agent runs none of them. The router library is paused.
 
 ## Steps
 - [x] Step 0. Check in (Gate 0 answered in chat)
-- [ ] Step 1. Build the dataset (IMR-20 done, in review)
-- [ ] Step 2. Label with two judges
-- [ ] Step 3. Train and evaluate
-- [ ] Step 4. Export and publish to Hugging Face
+- [ ] Step 1. Build the dataset (v2 code done; final build after the fetch)
+- [ ] Step 2. Label with two judges (code done; owner runs `./start_labeling.sh`)
+- [ ] Step 3. Train and evaluate (code done; owner runs `./start_training.sh`)
+- [ ] Step 4. Publish to Hugging Face (code done; owner runs `./publish_model.sh`; ONNX later)
 - [ ] Step 5. The Python library (IMR-47 names checked: free)
 - [ ] Step 6. Claude Code integration
 - [ ] Step 7. The npm library

@@ -8,7 +8,8 @@ The code is `training/imr_training/labelling/`.
 
 1. Put `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` in `.env` (copy `.env.example`). Never paste keys in chat,
    tickets or commits. `LABEL_BUDGET_USD` (default 80) is the hard cap for all labelling spend.
-2. Build the dataset so `data/build/dataset.jsonl` and `data/build/gold.jsonl` exist.
+2. The prompts are in git: `dataset/questions.jsonl` and `dataset/gold.jsonl`.
+3. The easy way is `./start_labeling.sh` then `./finish_labeling.sh` (see `docs/RUNBOOK.md`).
 
 Run every command from the repo root with the project's virtual environment:
 
@@ -22,11 +23,13 @@ Run every command from the repo root with the project's virtual environment:
 |---|---|---|
 | `status` | no | Per judge: prompts labelled, in flight, waiting for a retry, failed, not yet sent. Batches by state. Spend so far, in-flight estimate, cap. Reads local files only. |
 | `estimate` | no | Counts real input tokens with each provider's counting endpoint (cached in `tokens/`) and prices what a `submit` would send at batch rates. Writes `artifacts/labels/estimate.json`. |
-| `smoke --yes` | yes, about 100 calls per judge | Gate 2. Labels 100 training prompts with the normal API and writes `smoke/report.json`: model ids, both distributions, Spearman, mean absolute gap, type agreement, ten examples, and the full-run estimate. |
-| `submit --yes` | yes | **Submit missing.** Creates batches of about 2,000 for every prompt that has no valid label and no batch in flight. Refuses if spend so far, in-flight estimates and the new estimate would pass the cap. |
+| `smoke --yes` | yes, about 115 calls per judge | Gate 2. Labels 115 training prompts (one per type and level) with the normal API and writes `smoke/report.json`: model ids, both distributions, Spearman, mean absolute gap, type agreement, share of `other`, spread warnings (one band over 45%, fewer than four bands), ten examples, and the full-run estimate. |
+| `submit --yes` | yes | **Submit missing.** Creates batches of about 2,000 for prompts that have no valid label and no batch in flight, at most 4 batches in flight per judge (`labelling.max_in_flight`). Refuses if the whole remaining run would pass the cap, or if spend so far, in-flight estimates and the new estimate would pass the cap. |
 | `collect` | no | **Collect finished.** Downloads every finished batch into its own file. Batches still running are left alone. |
 | `retry --yes` | yes, a few calls | One synchronous retry for each prompt whose batch reply did not parse. A second failure marks the prompt failed. |
 | `build` | no | Combines both judges into `artifacts/labels/labels.jsonl`. |
+| `run --yes` | yes | Submit, collect every few minutes and retry until done, with a progress line each round. What `./start_labeling.sh` runs. |
+| `finalize` | no | Writes `dataset/labels.jsonl` and `docs/LABEL-REPORT.md`. What `./finish_labeling.sh` runs. |
 
 Batches run on the providers' servers and finish within 24 hours, so you can turn the computer off.
 The usual loop is `submit --yes`, then `collect` now and then until `status` shows nothing in flight,
@@ -56,18 +59,21 @@ artifacts/labels/
   is never counted twice.
 - Network trouble, rate limits and server errors stop the command without recording anything for the
   prompt involved. Rerun the same command later.
+- Out of credits at either provider stops with exit code 6 and says so; top up and rerun.
+- A batch the provider rejects (for example a queue limit) is shown with the reason and its prompts go
+  out again; two rejections in a row for one judge stop with exit code 7.
 
 ## Label rules
 
 - The reply must be exactly one line, `type,complexity`, with a listed type and an integer from 0 to 100.
 - `complexity = (a + b) / 200`. Both raw values are kept.
-- Type: if the judges agree, that type. If they disagree and one matches `type_hint`, that one.
-  Otherwise `type` is empty, both are kept, and `type_agreed` is false.
+- Type: if the judges agree, that type. Otherwise `type` is empty, both are kept, `type_agreed` is
+  false, and the row is skipped in training and evaluation (owner decision, 2026-11-27).
 - Rows without two valid labels are kept in `labels.jsonl` with `status` `failed` or `pending`.
 
 ## Judge settings
 
-- Claude: `max_tokens` 16, thinking `between_tools` (no thinking on a single turn), no temperature
+- Claude: `max_tokens` 24, system prompt cached (5-minute TTL), thinking `between_tools` (no thinking on a single turn), no temperature
   (Sonnet 5.5 rejects non-default sampling).
 - OpenAI: Responses API, `reasoning.effort` `low` (the lowest `gpt-6.2-sol` accepts), no temperature
   (unsupported), `store` false, `max_output_tokens` 1024 because reasoning tokens count against it.
