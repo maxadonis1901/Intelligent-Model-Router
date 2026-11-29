@@ -45,7 +45,16 @@ SE_LICENCE = "CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row)"
 SOURCES: list[Source] = [
     # backend_logic
     S("mbpp", "MBPP", HUB + "google-research-datasets/mbpp", "CC-BY-4.0", True, hf.mbpp, "backend_logic"),
-    S("humaneval", "HumanEval", HUB + "openai/openai_humaneval", "MIT", True, hf.humaneval, "backend_logic"),
+    S(
+        "humaneval",
+        "HumanEval",
+        HUB + "openai/openai_humaneval",
+        "MIT",
+        True,
+        hf.humaneval,
+        "backend_logic",
+        version=2,
+    ),
     S(
         "bigcodebench",
         "BigCodeBench (hard subset marks L4)",
@@ -66,7 +75,7 @@ SOURCES: list[Source] = [
         llm_written=True,
         notes="Instructions written by text-davinci-003 (self-instruct).",
     ),
-    S("apps", "APPS", HUB + "codeparrot/apps", "MIT", True, hf.apps, "backend_logic"),
+    S("apps", "APPS", HUB + "codeparrot/apps", "MIT", True, hf.apps, "backend_logic", version=2),
     S(
         "codeforces",
         "Codeforces (open-r1)",
@@ -86,6 +95,7 @@ SOURCES: list[Source] = [
         True,
         hf.humanevalpack,
         "debugging",
+        version=2,
     ),
     S(
         "swebench-verified",
@@ -192,6 +202,7 @@ SOURCES: list[Source] = [
         True,
         hf.numinamath,
         "math_quant",
+        version=2,
     ),
     S("deepmath", "DeepMath-103K", HUB + "zwhe99/DeepMath-103K", "MIT", True, hf.deepmath, "math_quant"),
     # general_knowledge (and some math)
@@ -303,7 +314,7 @@ SOURCES: list[Source] = [
         True,
         hf.gov_report,
         "summarization",
-        version=2,
+        version=3,
     ),
     # creative
     S(
@@ -313,15 +324,6 @@ SOURCES: list[Source] = [
         "MIT (dataset card)",
         True,
         hf.writingprompts,
-        "creative",
-    ),
-    S(
-        "instruction-poems",
-        "instruction-poems",
-        HUB + "checkai/instruction-poems",
-        "CC-BY-4.0",
-        True,
-        hf.instruction_poems,
         "creative",
     ),
     # agent_tool_use
@@ -494,24 +496,6 @@ SOURCES: list[Source] = [
         notes="Instruction line from wrap.py; sentences from Wikipedia.",
     ),
     S(
-        "snips",
-        "SNIPS voice assistant commands",
-        HUB + "benayas/snips",
-        "Apache-2.0 (Hub card)",
-        True,
-        more.snips,
-        "agent_tool_use",
-    ),
-    S(
-        "massive",
-        "MASSIVE (English)",
-        HUB + "mteb/amazon_massive_intent",
-        "CC-BY-4.0",
-        True,
-        more.massive,
-        "agent_tool_use",
-    ),
-    S(
         "mind2web",
         "Mind2Web task descriptions",
         HUB + "osunlp/Multimodal-Mind2Web",
@@ -521,6 +505,7 @@ SOURCES: list[Source] = [
         "agent_tool_use",
         notes="Task text from Mind2Web (CC BY 4.0); read from the Multimodal-Mind2Web "
         "parquet, whose OpenRAIL terms cover its screenshots, which we do not use.",
+        version=2,
     ),
     S(
         "pubmedqa",
@@ -580,6 +565,8 @@ SOURCES += [_se_source(s) for s in se.SITES]
 
 RECIPE_ONLY = "Text may not be republished, and every prompt must ship in the repository (owner, 2026-11-27)."
 EXCLUDED: list[tuple[str, str]] = [
+    ("SNIPS, MASSIVE", "Voice-assistant commands, many not requests at all (2026-11-28)."),
+    ("instruction-poems", 'Template text ("Write me a poem about Living,Arts & Sciences") (2026-11-28).'),
     ("DebugBench", "Built from LeetCode problems. " + RECIPE_ONLY),
     ("CNN/DailyMail", "News articles under the publishers' copyright. " + RECIPE_ONLY),
     ("XSum", "BBC articles. " + RECIPE_ONLY),

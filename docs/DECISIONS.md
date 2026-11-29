@@ -143,3 +143,11 @@ Departs from brief: yes (the brief had the agent train and publish).
   runs at `low`, the prompt asks for an immediate answer, and the smoke test measures it.
 - Judge prompts are not truncated: prompts average 264 tokens (99th percentile 1,445), so cutting them
   would save under 1%.
+
+## 2026-11-28: Tool-calling prompts in agent_tool_use
+A router in an agent harness mostly sees prompts that come with tool definitions, and the v2 build
+had none (Mind2Web was 80% of the type, the rest voice commands). SNIPS, MASSIVE and the template
+poem set are dropped, and Mind2Web is held to 256 per level. The free cells are filled by the
+existing machine-written tool-calling sources, so `agent_tool_use` is 40% `synthetic` (the only type
+with any). This goes past the 30% share for that one type through the build's existing cap-lift rule;
+every such row is flagged, so it can be filtered out later.

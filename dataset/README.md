@@ -6,7 +6,7 @@ Written by `python -m imr_training.dataset.build` from the seed in `project.json
 - `gold.jsonl`: 414 held-out prompts for human labelling. No model trains on them.
 - `labels.jsonl` (after labelling): both judges' answers and the averaged labels.
 
-Every prompt was written by a person, except 0 (0.0%) marked `synthetic: true`, which public datasets
+Every prompt was written by a person, except 516 (1.7%) marked `synthetic: true`, which public datasets
 generated with a language model. No prompt was written for this project.
 `followup: true` marks the real short follow-up messages taken from later turns of chats.
 
@@ -22,20 +22,19 @@ that and share alike. Full source list with licences: `data/SOURCES.md`.
 
 | Licence | Prompts |
 |---|---:|
-| CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) | 13168 |
-| MIT | 4160 |
-| CC-BY-4.0 | 2927 |
-| CC-BY-SA-4.0 | 2415 |
-| ODC-BY-1.0 | 2272 |
-| Apache-2.0 | 1216 |
-| CC-BY-SA-3.0 | 884 |
+| CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) | 13172 |
+| MIT | 4156 |
+| CC-BY-4.0 | 2640 |
+| CC-BY-SA-4.0 | 2414 |
+| ODC-BY-1.0 | 2294 |
+| Apache-2.0 | 1571 |
+| CC-BY-SA-3.0 | 902 |
 | Per repository (permissive) | 827 |
 | ODC-BY | 731 |
-| MIT (dataset); each file keeps its repository's permissive licence | 721 |
+| MIT (dataset); each file keeps its repository's permissive licence | 720 |
 | CC0-1.0 | 564 |
-| MIT (dataset card) | 244 |
-| CC-BY-3.0 | 155 |
-| Apache-2.0 (Hub card) | 130 |
+| MIT (dataset card) | 267 |
+| CC-BY-3.0 | 156 |
 
 ## Prompts per type
 
@@ -62,7 +61,7 @@ that and share alike. Full source list with licences: `data/SOURCES.md`.
 | translation | 256 | 256 | 406 | 362 | 0 | 1280 |
 | extraction_classification | 256 | 256 | 256 | 313 | 199 | 1280 |
 | creative | 256 | 256 | 256 | 256 | 256 | 1280 |
-| agent_tool_use | 256 | 256 | 345 | 423 | 0 | 1280 |
+| agent_tool_use | 256 | 256 | 256 | 512 | 0 | 1280 |
 | conversation | 256 | 256 | 768 | 0 | 0 | 1280 |
 | follow-ups | | | | | | 560 |
 
@@ -70,18 +69,18 @@ that and share alike. Full source list with licences: `data/SOURCES.md`.
 
 | Source | Prompts | Licence |
 |---|---:|---|
-| se-stackoverflow | 2001 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
-| wildchat | 1974 | ODC-BY-1.0 |
+| se-stackoverflow | 2000 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
+| wildchat | 1997 | ODC-BY-1.0 |
 | se-softwareengineering | 1291 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | ntrex | 1027 | CC-BY-SA-4.0 |
 | swebench | 976 | MIT |
-| mind2web | 896 | CC-BY-4.0 |
-| dolly | 826 | CC-BY-SA-3.0 |
+| dolly | 845 | CC-BY-SA-3.0 |
 | codesearchnet | 816 | Per repository (permissive) |
+| mind2web | 764 | CC-BY-4.0 |
 | supergpqa | 726 | ODC-BY |
 | mmlu | 722 | MIT |
 | commitpackft | 709 | MIT (dataset); each file keeps its repository's permissive licence |
-| se-worldbuilding | 530 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
+| se-worldbuilding | 529 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | se-writers | 477 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | se-codereview | 464 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | mmlu-pro | 459 | MIT |
@@ -94,7 +93,7 @@ that and share alike. Full source list with licences: `data/SOURCES.md`.
 | se-unix | 357 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | billsum-extract | 344 | CC0-1.0 |
 | se-sqa | 341 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
-| few-nerd | 340 | CC-BY-SA-4.0 |
+| few-nerd | 339 | CC-BY-SA-4.0 |
 | se-ux | 332 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | se-crypto | 326 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | se-dba | 324 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
@@ -109,13 +108,12 @@ that and share alike. Full source list with licences: `data/SOURCES.md`.
 | oasst2-followups | 280 | Apache-2.0 |
 | wildchat-followups | 280 | ODC-BY-1.0 |
 | spider | 280 | CC-BY-SA-4.0 |
-| massive | 256 | CC-BY-4.0 |
-| swebench-verified | 256 | MIT |
+| writingprompts | 262 | MIT (dataset card) |
 | medquad | 256 | CC-BY-4.0 |
 | commonsense-qa | 256 | MIT |
+| swebench-verified | 255 | MIT |
 | spider2-lite | 249 | MIT |
 | se-bioinformatics | 244 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
-| writingprompts | 240 | MIT (dataset card) |
 | se-datascience | 224 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | se-math | 215 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | billsum | 214 | CC0-1.0 |
@@ -124,23 +122,23 @@ that and share alike. Full source list with licences: `data/SOURCES.md`.
 | se-puzzling | 195 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | musique | 194 | CC-BY-4.0 |
 | mbpp | 191 | CC-BY-4.0 |
-| se-cstheory | 179 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
+| se-cstheory | 180 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | sql-create-context | 179 | CC-BY-4.0 |
 | apps | 166 | MIT |
+| hermes-fc | 165 | Apache-2.0 |
 | bird | 155 | CC-BY-SA-4.0 |
-| clinc150 | 153 | CC-BY-3.0 |
+| clinc150 | 154 | CC-BY-3.0 |
 | oasst2 | 143 | Apache-2.0 |
 | se-economics | 143 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | se-law | 143 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | se-politics | 134 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
-| se-history | 134 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | se-skeptics | 134 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
+| se-history | 134 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | nl2sh-alfa | 133 | MIT |
 | omni-math | 131 | Apache-2.0 |
 | musr | 131 | CC-BY-4.0 |
 | numinamath | 130 | Apache-2.0 |
-| snips | 128 | Apache-2.0 (Hub card) |
-| humanevalpack | 125 | MIT |
+| humanevalpack | 126 | MIT |
 | gsm8k | 122 | MIT |
 | se-reverseengineering | 119 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | bigcodebench | 115 | Apache-2.0 |
@@ -151,6 +149,10 @@ that and share alike. Full source list with licences: `data/SOURCES.md`.
 | se-travel | 99 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | nl2bash | 95 | MIT |
 | deepmath | 94 | MIT |
+| toolbench | 92 | Apache-2.0 |
+| when2call | 86 | CC-BY-4.0 |
+| xlam | 86 | CC-BY-4.0 |
+| glaive | 85 | Apache-2.0 |
 | se-chemistry | 84 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | se-electronics | 83 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | se-engineering | 83 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
@@ -158,19 +160,19 @@ that and share alike. Full source list with licences: `data/SOURCES.md`.
 | se-earthscience | 83 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | se-astronomy | 83 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | se-physics | 83 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
-| banking77 | 78 | CC-BY-4.0 |
+| banking77 | 79 | CC-BY-4.0 |
 | se-mathoverflow | 68 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
-| instruction-poems | 64 | CC-BY-4.0 |
 | strategyqa | 64 | MIT |
 | humaneval | 51 | MIT |
 | aime | 51 | MIT |
 | medqa | 50 | CC-BY-4.0 |
 | natural-questions | 43 | CC-BY-SA-3.0 |
 | barexam-qa | 37 | CC-BY-SA-4.0 |
-| folio | 29 | CC-BY-SA-4.0 |
 | hotpotqa | 29 | CC-BY-SA-4.0 |
+| folio | 29 | CC-BY-SA-4.0 |
 | lsat-lr | 28 | MIT |
 | u-math | 26 | MIT |
 | theoremqa | 26 | MIT |
+| toolace | 2 | Apache-2.0 |
 
-sha256 of questions.jsonl: `b6b98fdc21d1b02905e9248b14ad56ac0eecbdf8c15792588b31552fc286aef2`
+sha256 of questions.jsonl: `1949e87a41f4db6d68c669c4547849e685c937a249fb84532bb03ffc881fe926`

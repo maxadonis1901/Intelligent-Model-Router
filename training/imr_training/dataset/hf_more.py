@@ -8,8 +8,6 @@ German:". Licences are in `sources.py`.
 
 from __future__ import annotations
 
-import gzip
-import json
 import random
 
 from . import hub
@@ -212,51 +210,6 @@ def billsum_extract(rng: random.Random):
 # ---------------------------------------------------------------- agent_tool_use
 
 
-def snips(rng: random.Random):
-    """SNIPS: commands people gave a voice assistant (play, book, add to playlist, weather)."""
-    out = []
-    for split in ("train", "test"):
-        for i, r in enumerate(
-            hub.table("benayas/snips", f"data/{split}-00000-of-00001.parquet", revision=MAIN)
-        ):
-            out.append(
-                rec(
-                    r["text"].strip(),
-                    "agent_tool_use",
-                    "L1",
-                    f"{split}-{i}",
-                    "https://github.com/sonos/nlu-benchmark",
-                    intent=r.get("category"),
-                )
-            )
-    return cap(out, rng, 900)
-
-
-def massive(rng: random.Random):
-    """MASSIVE (English): spoken commands to an assistant (alarms, calendar, smart home, email)."""
-    out = []
-    for split in ("train", "validation", "test"):
-        path = hub.download("mteb/amazon_massive_intent", f"{split}/en.json.gz", revision=MAIN)
-        if path is None:
-            continue
-        with gzip.open(path, "rt", encoding="utf-8") as f:
-            for line in f:
-                r = json.loads(line)
-                text = r["text"].strip()
-                level = "L2" if len(text.split()) >= 10 else "L1"
-                out.append(
-                    rec(
-                        text,
-                        "agent_tool_use",
-                        level,
-                        f"{split}-{r['id']}",
-                        "https://github.com/alexa/massive",
-                        intent=r.get("label"),
-                    )
-                )
-    return cap(out, rng, 900)
-
-
 MIND2WEB = "osunlp/Multimodal-Mind2Web"
 
 
@@ -286,7 +239,8 @@ def mind2web(rng: random.Random):
                 domain=r.get("domain"),
             )
         )
-    return out
+    # At most 256 per level (one level's share of a type), so tool-calling prompts get room too.
+    return cap(out, rng, 256)
 
 
 # ---------------------------------------------------------------- medical_health

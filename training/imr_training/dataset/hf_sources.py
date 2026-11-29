@@ -86,14 +86,18 @@ def mbpp(rng):
     return out
 
 
+HUMANEVAL_ASK = (
+    "Complete this function so it does what the docstring says:",
+    "Implement this function:",
+    "Fill in the body of this Python function:",
+    "Write the code for this function based on its docstring:",
+)
+
+
 def humaneval(rng):
     return [
         rec(
-            wrap(
-                "code_task",
-                "Complete this function so it does what the docstring says:\n\n" + r["prompt"],
-                rng,
-            ),
+            rng.choice(HUMANEVAL_ASK) + "\n\n" + r["prompt"],
             "backend_logic",
             "L2",
             r["task_id"],
@@ -130,6 +134,9 @@ def codealpaca(rng):
     return cap(out, rng)
 
 
+APPS_NAV = re.compile(r"^.*(PREVIOUS KATA|NEXT KATA|<\s*PREVIOUS|NEXT\s*>).*$", re.M)
+
+
 def apps(rng):
     level = {"introductory": "L2", "interview": "L3", "competition": "L4"}
     out = []
@@ -142,7 +149,9 @@ def apps(rng):
         for r in rows:
             if r["difficulty"] not in level:
                 continue
-            text = r["question"].strip()
+            text = APPS_NAV.sub("", r["question"]).strip()
+            if "[Image]" in text or not text:
+                continue
             if (r.get("starter_code") or "").strip():
                 text += "\n\nStart from:\n" + r["starter_code"]
             out.append(
@@ -190,8 +199,9 @@ def humanevalpack(rng):
         for r in hub.table("bigcode/humanevalpack", f"{lang}/test/0000.parquet"):
             code = (r.get("declaration") or "") + (r.get("buggy_solution") or "")
             text = wrap("fix_code", f"```\n{code.strip()}\n```", rng, lang=name)
-            if r.get("example_test") and rng.random() < 0.5:
-                text += f"\n\nIt should pass these tests:\n```\n{r['example_test'].strip()}\n```"
+            tests = (r.get("example_test") or "").strip()
+            if tests and tests != "None" and rng.random() < 0.5:
+                text += f"\n\nIt should pass these tests:\n```\n{tests}\n```"
             out.append(
                 rec(
                     text,
@@ -636,6 +646,9 @@ NUMINA_LEVEL = {
 }
 
 
+NUMBERING = re.compile(r"^\s*(Example|Problem|Task|Exercise)\s*\d+[\d.]*\s*[.,:)]?\s*")
+
+
 def numinamath(rng):
     paths = [hub.remote("project-numina/NuminaMath-1.5", f"default/train/{i:04d}.parquet") for i in range(3)]
     light = [
@@ -655,7 +668,7 @@ def numinamath(rng):
         path, g, i = r["_loc"]
         out.append(
             rec(
-                r["problem"],
+                NUMBERING.sub("", r["problem"], count=1).strip(),
                 "math_quant",
                 NUMINA_LEVEL[r["source"]],
                 f"{path.rsplit('/', 1)[-1]}:{g}:{i}",
@@ -1123,6 +1136,19 @@ def dolly(rng):
     return cap(out, rng)
 
 
+def paragraphs(doc: str, start: int, size: int) -> str:
+    """Whole paragraphs (or, if the text has none, whole sentences) from about `start`, at most `size`."""
+    sep = "\n" if doc.count("\n") >= 3 else ". "
+    if start:
+        cut = doc.find(sep, start)
+        start = cut + len(sep) if cut != -1 else 0
+    piece = doc[start : start + size]
+    if start + size < len(doc):
+        end = piece.rfind(sep)
+        piece = piece[: end + (1 if sep == ". " else 0)] if end > 0 else piece
+    return piece.strip()
+
+
 def gov_report(rng):
     out = []
     for split in ("validation", "test"):
@@ -1130,12 +1156,10 @@ def gov_report(rng):
             doc = r["document"].strip()
             if len(doc) < 2000:
                 continue
-            start = rng.randrange(0, max(1, len(doc) - 5500))
-            if rng.random() < 0.5:
-                piece, level = doc[start : start + rng.randint(1500, 2800)], "L3"
-            else:
-                piece, level = doc[start : start + 5500], "L4"
-            piece = piece[piece.find(" ") + 1 :] if start else piece
+            size, level = (rng.randint(1500, 2800), "L3") if rng.random() < 0.5 else (5500, "L4")
+            piece = paragraphs(doc, rng.randrange(0, max(1, len(doc) - size)), size)
+            if len(piece) < 1000:
+                continue
             out.append(
                 rec(
                     wrap("report", piece, rng),
@@ -1253,17 +1277,6 @@ def writingprompts(rng):
                 )
             )
     return cap(out, rng)
-
-
-def instruction_poems(rng):
-    rows = hub.table("checkai/instruction-poems", "default/train/0000.parquet", ["INSTRUCTION"])
-    rows = [r for r in rows if r.get("INSTRUCTION")]
-    return [
-        rec(
-            r["INSTRUCTION"], "creative", "L1", i, "https://huggingface.co/datasets/checkai/instruction-poems"
-        )
-        for i, r in enumerate(rng.sample(rows, min(400, len(rows))))
-    ]
 
 
 # ---------------------------------------------------------------- agent_tool_use

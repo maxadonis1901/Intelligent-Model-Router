@@ -203,3 +203,26 @@ def test_unfinished_fetch_is_not_done(tmp_path):
     src = _fake_source([])
     (tmp_path / "fake.jsonl").write_text("")
     assert not fetch.is_done(src, tmp_path)
+
+
+def test_paragraphs_start_and_end_on_paragraph_edges():
+    doc = "\n".join(f"Paragraph {i} has some words in it." for i in range(40))
+    piece = hf_sources.paragraphs(doc, 50, 300)
+    assert piece.startswith("Paragraph ") and piece.endswith("in it.")
+    assert len(piece) <= 300
+    flat = ". ".join(f"Sentence {i} is here" for i in range(60)) + "."
+    piece = hf_sources.paragraphs(flat, 40, 200)
+    assert piece.startswith("Sentence ") and piece.endswith(".")
+
+
+def test_numina_numbering_and_apps_navigation_are_removed():
+    for raw in ("Example 6. Let $a$ be", "Example 2, find $x$", "Problem 3.1: Let $a$ be", "Task 4) Let $a$"):
+        assert not hf_sources.NUMBERING.sub("", raw, count=1).startswith(("Example", "Problem", "Task"))
+    assert hf_sources.NUMBERING.sub("", "Examples of groups", count=1) == "Examples of groups"
+    text = "Do the thing.\n< PREVIOUS KATA NEXT KATA >\nMore."
+    assert "KATA" not in hf_sources.APPS_NAV.sub("", text)
+
+
+def test_weak_sources_stay_out():
+    keys = {s.key for s in sources.SOURCES}
+    assert not keys & {"snips", "massive", "instruction-poems"}

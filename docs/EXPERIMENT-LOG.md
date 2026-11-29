@@ -31,3 +31,20 @@ outputs, cost, and software versions. Newest last.
 - Repeatability: identical sha256 on both runs (questions.jsonl
   `b6b98fdc21d1b02905e9248b14ad56ac0eecbdf8c15792588b31552fc286aef2`).
 - Cost: none (no model calls).
+
+## 2026-11-28. Dataset v2.1 build (after a quality audit)
+- Why: a read of 3 random rows per source before labelling. Found: `agent_tool_use` had no prompt
+  with tool definitions (all Mind2Web plus SNIPS and MASSIVE voice commands, some not requests at
+  all); template poem requests; GovReport pieces cut mid-sentence; HumanEvalFix rows asking to pass
+  "None" tests; HumanEval rows with two instruction lines; APPS rows needing a picture or carrying
+  Codewars navigation text; NuminaMath rows starting "Example 6.".
+- Changes: SNIPS, MASSIVE and instruction-poems moved to the excluded list; Mind2Web at most 256 per
+  level; GovReport cut on paragraph (or sentence) edges; the other rows cleaned or dropped. Refetched
+  apps, humaneval, humanevalpack, gov-report, numinamath, mind2web (version bumps).
+- Output: 30,000 rows and 414 gold, as before. `agent_tool_use` is now Mind2Web 764 and tool-calling
+  prompts 516 (xLAM, Glaive, When2Call at L1; Hermes and ToolBench at L4), all marked `synthetic`; the
+  build lifted the 30% cap for that type, as its rules allow, and the report says so.
+- Repeatability: identical sha256 on both runs (questions.jsonl
+  `1949e87a41f4db6d68c669c4547849e685c937a249fb84532bb03ffc881fe926`, gold.jsonl
+  `9e5d14d556f273e682e546579ad6e93b54f00ef445c8f2a5519d1435d4b16ece`).
+- Cost: none (no model calls).
