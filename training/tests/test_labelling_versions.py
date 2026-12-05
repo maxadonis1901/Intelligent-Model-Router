@@ -359,3 +359,16 @@ def test_status_says_which_folders_the_budget_covers(tmp_path):
     assert status["in_flight_estimate_usd"] > 0 and status["spent_usd"] == {"claude": 0, "openai": 0}
     assert run_folders(tmp_path / "labels") == [tmp_path / "labels" / "v3"]
     assert run_folders(tmp_path / "nowhere") == []
+
+
+def test_a_fake_run_never_lands_in_the_real_run_folder(tmp_path, capsys):
+    """Fake labels in artifacts/labels/<version> would later be read as real ones."""
+    fake = tmp_path / "fake"
+    assert main(["root", "--fake", str(fake), "--prompt-version", "v4"]) == 0
+    assert capsys.readouterr().out.strip() == str(fake / "labels" / "v4")
+    assert main(["root", "--prompt-version", "v4"]) == 0
+    assert capsys.readouterr().out.strip() == str(LABELS_DIR / "v4")
+
+    args = ["--fake", str(fake), "--prompt-version", "v4", "--prompts", str(_prompt_file(tmp_path))]
+    assert main(["run", "--poll", "0", *args]) == 0
+    assert (fake / "labels" / "v4" / "labels.jsonl").exists()

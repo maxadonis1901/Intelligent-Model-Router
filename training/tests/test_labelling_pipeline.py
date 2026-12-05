@@ -235,7 +235,7 @@ def test_cli_estimate_writes_a_file(tmp_path):
 
 
 def test_run_all_waits_retries_and_builds(tmp_path):
-    from imr_training.labelling.__main__ import run_all
+    from imr_training.labelling.run import run_all
 
     new = make(
         tmp_path,

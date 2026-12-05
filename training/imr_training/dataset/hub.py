@@ -17,7 +17,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 
-from ..shared import REPO_ROOT
+from ..shared import REPO_ROOT, load_env
 
 os.environ.setdefault("HF_HOME", str(REPO_ROOT / "data" / "cache" / "hf"))
 
@@ -33,7 +33,7 @@ _fs: HfFileSystem | None = None
 def fs() -> HfFileSystem:
     global _fs
     if _fs is None:
-        _fs = HfFileSystem()
+        _fs = HfFileSystem(token=False)  # False, not None: None would use a token found in the environment
     return _fs
 
 
@@ -45,13 +45,6 @@ class GatedAccess(RuntimeError):
     """A gated dataset could not be read: no token in .env, or its terms are not accepted yet."""
 
 
-def _load_env() -> None:
-    """Read .env into the environment. Values already set win; nothing is printed."""
-    from dotenv import load_dotenv
-
-    load_dotenv(REPO_ROOT / ".env", override=False)
-
-
 @contextmanager
 def signed_in(repo: str) -> Iterator[None]:
     """Read a gated dataset as the owner, with HF_TOKEN from .env. Reads outside the block stay anonymous."""
@@ -60,7 +53,7 @@ def signed_in(repo: str) -> Iterator[None]:
         f"Open {repo_url(repo)} while logged in and accept its terms, then put a read token "
         "(https://huggingface.co/settings/tokens) in .env as HF_TOKEN=..."
     )
-    _load_env()
+    load_env()
     token = os.environ.get("HF_TOKEN", "").strip()
     if not token:
         raise GatedAccess(f"{repo} is gated and HF_TOKEN is not set. {how}")
@@ -148,7 +141,7 @@ def download(repo: str, filename: str, revision: str = REV) -> str | None:
     from huggingface_hub.errors import EntryNotFoundError, RemoteEntryNotFoundError
 
     try:
-        return hf_hub_download(repo, filename, repo_type="dataset", revision=revision)
+        return hf_hub_download(repo, filename, repo_type="dataset", revision=revision, token=fs().token)
     except (EntryNotFoundError, RemoteEntryNotFoundError):
         return None
 

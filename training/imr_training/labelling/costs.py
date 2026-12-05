@@ -80,32 +80,35 @@ def estimate(
     return usd * (p.batch_factor if batch else 1.0)
 
 
-def budget_usd() -> float:
-    cfg = project()["labelling"]
-    raw = os.environ.get(cfg["budget_env"], "").strip()
+def _cap(env: str, default: float | None) -> float | None:
+    """The dollars set in environment variable `env`, else `default`."""
+    raw = os.environ.get(env, "").strip()
     if not raw:
-        return float(cfg["budget_default_usd"])
+        return None if default is None else float(default)
     value = float(raw)
     if value < 0:
-        raise ValueError(f"{cfg['budget_env']} must not be negative")
+        raise ValueError(f"{env} must not be negative")
     return value
+
+
+def budget_usd() -> float:
+    """The cap on everything the labelling runs and the bake-off spend together."""
+    cfg = project()["labelling"]
+    return _cap(cfg["budget_env"], cfg["budget_default_usd"])
+
+
+def bakeoff_budget_usd() -> float:
+    """The most the bake-off may spend, inside the cap on everything."""
+    cfg = project()["labelling"]
+    return _cap(cfg["bakeoff_budget_env"], cfg["bakeoff_budget_default_usd"])
 
 
 def judge_budgets() -> dict[str, float]:
     """Per-judge caps, e.g. OPENAI_BUDGET_USD for what that account holds. Unset and no default: none."""
     cfg = project()["labelling"]
-    out = {}
-    for judge, env in cfg.get("judge_budget_env", {}).items():
-        raw = os.environ.get(env, "").strip()
-        default = cfg.get("judge_budget_default_usd", {}).get(judge)
-        if raw:
-            value = float(raw)
-            if value < 0:
-                raise ValueError(f"{env} must not be negative")
-            out[judge] = value
-        elif default is not None:
-            out[judge] = float(default)
-    return out
+    defaults = cfg.get("judge_budget_default_usd", {})
+    caps = {judge: _cap(env, defaults.get(judge)) for judge, env in cfg.get("judge_budget_env", {}).items()}
+    return {judge: cap for judge, cap in caps.items() if cap is not None}
 
 
 def check_budget(

@@ -26,6 +26,7 @@
     { "name": "hard", "upto": 0.80 },
     { "name": "expert", "upto": 1.00 }
   ],
+  "spread_pass_mark": { "min_band_share": 0.15, "max_band_share": 0.25 },
   "dataset": {
     "seed": 20261125,
     "total": 33000,
@@ -51,5 +52,6 @@
     "budget_env": "LABEL_BUDGET_USD", "budget_default_usd": 80, "batch_size": 2000, "max_in_flight": 4,
     "judge_budget_env": { "claude": "ANTHROPIC_BUDGET_USD", "openai": "OPENAI_BUDGET_USD" },
     "judge_budget_default_usd": { "openai": 50 },
+    "bakeoff_budget_env": "BAKEOFF_BUDGET_USD", "bakeoff_budget_default_usd": 25,
     "cache_hit_estimate": 0.75 }
 }

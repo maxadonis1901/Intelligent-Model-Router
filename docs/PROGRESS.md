@@ -20,7 +20,7 @@ gold) is pushed: the 30,000 of v2 unchanged, plus 1,000 short asks and 2,000 cod
 ## Rework parts (plan approved 2026-12-05)
 - [x] Part 1. Judge prompts v3, v4, v4r side by side; one run folder per version
 - [x] Part 4. Dataset v3 (33,000): coding-agent prompts and short asks, secrets filter first
-- [ ] Part 2. Bake-off of the three prompts (`./start_bakeoff.sh`, owner runs it)
+- [x] Part 2. Bake-off of the three prompts: code done; the owner runs `./start_bakeoff.sh`
 - [ ] Part 3. Labels flat by construction; type-disagreed rows teach complexity only
 - [ ] Part 5. Training: warm-up, validation each epoch, best copy, `./start_training.sh check`
 - [ ] Part 6. Output map so the model's scores are evenly spread
@@ -93,3 +93,45 @@ Each line: what was decided, why, and what it costs if wrong.
   `labelling/pipeline.py`). Why: with one folder per version, three versions could each have spent
   up to the cap. Cost if wrong: a labelling run counts the smoke test of another version against its
   cap and stops a few cents early; `status` names the folders it counted (`budget_covers`).
+- Part 2. Real difficulty of an exam question = the mean share of the 112 models that got it wrong.
+  A repeated row counts once and a contradicted one as half right; a question seen in a benchmark
+  format we leave out is dropped; GPQA questions that start with the same 200 characters are one
+  question; GSM8K is cut to its last question. The results file is pinned to one commit and a
+  missing file is an error. Cost if wrong: a slightly different sample, never a silent empty check.
+- Part 2. An issue's prompt is "Fix this issue in the repository X." plus the issue, cut like a
+  dataset prompt; unrated issues are left out. Only 3 of the 150 sampled issues are rated over 4
+  hours (the set holds few), so the top of that scale rests on little.
+- Part 2. The sample is 600 prompts: 150 of ours (115 grid over the types, 15 short asks, 20
+  coding-agent prompts), 300 exam questions (60 per benchmark), 150 issues; one in six is asked
+  twice. Drawn once with a fixed seed and saved; a short source stops the draw. Checked: two draws
+  are identical.
+- Part 2. Step-1 numbers are read on our own 150 prompts, and the worse judge decides unreadable
+  replies and the fullest band. An unreadable first reply is a prompt in the judge's retries file,
+  counted over both askings. A version dropped at step 1 is left out of the difficulty comparison,
+  so the others are compared on every prompt they all labelled.
+- Part 2. "Clearly better" is a paired bootstrap (2,000 resamples, fixed seed, inside each
+  benchmark, every scorer on the same resamples) and a smallest gap of 0.03 in rank correlation.
+  Why the smallest gap: on the real sample with fake judges, a steady gap of 0.003 dropped two
+  versions. Cost if wrong: a real gap under 0.03 is ignored, which changes nothing in use.
+- Part 2. The exam score is the middle value of the five per-benchmark correlations; a correlation
+  that cannot be computed counts as 0.
+- Part 2. The bake-off has its own ceiling (`BAKEOFF_BUDGET_USD`, default 25) inside the shared
+  caps, and the estimate of all six runs is checked before the first batch. Its run folders sit
+  beside the labelling ones, so one ledger covers them all. Cost: a submit-time stop during a run
+  names `LABEL_BUDGET_USD` even when the bake-off ceiling is the cap that binds.
+- Part 2. The report never copies benchmark text; its examples are our own prompts. A bake-off made
+  with fake judges can never lock the real prompt, and code never swaps a locked version: a
+  different winner later is refused until a person edits `project.json`.
+- Part 2. `start_bakeoff.sh` asks three times (start, lock, commit and push); `-y` answers yes. On
+  NO-GO it locks nothing and exits 0. It commits only the report and `project.json`.
+- Part 2. Exit codes of the bake-off CLI: 0 done (GO or NO-GO), 1 refused, 3 to 7 the clean stops
+  shared with labelling, 10 not finished yet.
+- Part 2. `.env` is loaded in one place (`shared.load_env`) and no test may load it
+  (`tests/conftest.py`). Every Hub read is anonymous (`token=False`) unless inside
+  `hub.signed_in`. Why: a token in the environment was sent with public reads although the code
+  said otherwise. Cost: none; no source needs a token today.
+- Part 2. The run loop moved to `labelling/run.py`, the clean stops to `labelling/failures.py`, the
+  judge factory to `judge.py`; runs waited for together print the shared spend once per pass.
+- Fact, not a ruling. The grid is balanced by type, not by level: its 26,499 training rows fill 104
+  of the 115 type-by-level cells (levels hold 2,748 to 7,262 rows). The flat guarantee does not
+  depend on equal cells, because the score is a position in the order.

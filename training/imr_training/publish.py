@@ -16,7 +16,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from imr_training.shared import REPO_ROOT, project, type_descriptions
+from imr_training.shared import REPO_ROOT, load_env, project, type_descriptions
 
 MODELS = REPO_ROOT / "artifacts" / "model"
 EVAL = REPO_ROOT / "artifacts" / "eval"
@@ -143,12 +143,7 @@ def _size(n: int) -> str:
 
 
 def token_from_env() -> str | None:
-    try:
-        from dotenv import load_dotenv
-
-        load_dotenv(REPO_ROOT / ".env")
-    except ImportError:
-        pass
+    load_env()
     return os.environ.get("HF_TOKEN") or None
 
 

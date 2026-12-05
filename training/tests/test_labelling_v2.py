@@ -6,12 +6,13 @@ from types import SimpleNamespace as NS
 import httpx2 as httpx  # the HTTP library the anthropic and openai SDKs use
 import pytest
 
-from imr_training.labelling.__main__ import main, progress_line, run_all
+from imr_training.labelling.__main__ import main
 from imr_training.labelling.anthropic_judge import AnthropicJudge
 from imr_training.labelling.finalize import finalize, trainable
 from imr_training.labelling.judge import FakeJudge, OutOfCredits, TransientError
 from imr_training.labelling.openai_judge import OpenAIJudge, batch_failure
 from imr_training.labelling.pipeline import BatchesRejected, Labeller, Prompt
+from imr_training.labelling.run import progress_line, run_all
 from imr_training.labelling.smoke import pick_smoke, spread_warnings
 from imr_training.shared import type_names
 

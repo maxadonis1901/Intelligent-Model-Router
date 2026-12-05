@@ -21,17 +21,18 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 import time
 from pathlib import Path
 
-from ..shared import REPO_ROOT, dataset_config
-from .costs import BudgetExceeded, budget_usd, judge_budgets
+from ..shared import REPO_ROOT, dataset_config, load_env
+from .costs import budget_usd, judge_budgets
+from .failures import STOPS, explain
 from .finalize import finalize
-from .judge import AmbiguousBatch, FakeJudge, OutOfCredits, TransientError
-from .pipeline import LABELS_DIR, BatchesRejected, Labeller, VersionMismatch, load_prompts
+from .judge import KEYS, make_judges
+from .pipeline import LABELS_DIR, Labeller, VersionMismatch, load_prompts
 from .prompt import VERSIONS, NoVersionChosen, default_version
+from .run import run_all
 from .smoke import run_smoke, smoke_report
 from .store import write_json_atomic
 
@@ -39,30 +40,7 @@ DEFAULT_PROMPTS = [
     REPO_ROOT / "dataset" / "questions.jsonl",
     REPO_ROOT / "dataset" / "gold.jsonl",
 ]
-KEYS = {"claude": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
 PAID = {"smoke", "submit", "retry", "run"}
-
-
-def make_judges(names: list[str], fake: Path | None, version: str) -> dict:
-    """The judges, all sending judge prompt `version`."""
-    if fake:
-        return {
-            name: FakeJudge(name, f"fake-{'ab'[i % 2]}", fake, version=version)
-            for i, name in enumerate(names)
-        }
-    judges = {}
-    for name in names:
-        if not os.environ.get(KEYS[name]):
-            raise SystemExit(f"{KEYS[name]} is not set. Put it in .env (never in chat, tickets or commits).")
-        if name == "claude":
-            from .anthropic_judge import AnthropicJudge
-
-            judges[name] = AnthropicJudge(version=version)
-        else:
-            from .openai_judge import OpenAIJudge
-
-            judges[name] = OpenAIJudge(version=version)
-    return judges
 
 
 def estimate_report(lab: Labeller, names: list[str]) -> dict:
@@ -102,56 +80,6 @@ def estimate_report(lab: Labeller, names: list[str]) -> dict:
     }
 
 
-def _open(st: dict) -> dict:
-    """Prompts per judge that still need work: in flight, waiting for a retry, or never sent."""
-    return {
-        j: {k: v[k] for k in ("in_flight", "needs_retry", "missing") if v[k]} for j, v in st["judges"].items()
-    }
-
-
-NAMES = {"claude": "Claude", "openai": "OpenAI"}
-
-
-def progress_line(lab: Labeller) -> str:
-    """'Claude 6/16 done, OpenAI 5/16 done, spent $X of $Y' (batches)."""
-    parts = [f"{NAMES.get(n, n)} {v['done']}/{v['total']} done" for n, v in lab.progress().items()]
-    line = ", ".join(parts) + f", spent ${lab.spent_total():.2f} of ${lab.cap:.0f}"
-    for name, cap in lab.judge_caps.items():
-        line += f" ({NAMES.get(name, name)} ${lab.spent(name):.2f} of ${cap:.0f})"
-    return line
-
-
-def run_all(lab: Labeller, names: list[str], poll: float, max_batches: int | None, sleep=time.sleep) -> dict:
-    """Submit what is unlabelled, collect finished batches every `poll` seconds, retry unusable
-    replies once, and build labels.jsonl. Safe to stop at any point and rerun."""
-    stalled = 0
-    while True:
-        lab.collect(names)
-        st = lab.status()
-        if any(v["missing"] for v in st["judges"].values()):
-            lab.submit(names, max_batches=max_batches)
-        st = lab.status()
-        if any(v["needs_retry"] for v in st["judges"].values()):
-            lab.retry(names)
-            st = lab.status()
-        left = _open(st)
-        spent = sum(st["spent_usd"].values())
-        stamp = time.strftime("%H:%M:%S")
-        if not any(left.values()):
-            print(
-                f"[{stamp}] every prompt has a final answer from both judges; spent ${spent:.2f}", flush=True
-            )
-            break
-        in_flight = sum(v.get("in_flight", 0) for v in left.values())
-        stalled = 0 if in_flight else stalled + 1
-        if stalled >= 3:
-            raise SystemExit(f"nothing in flight but prompts are still open: {left}. Check `status`.")
-        print(f"[{stamp}] {progress_line(lab)}", flush=True)
-        sleep(poll)
-    counts = lab.build(names[0], names[1])
-    return {"labels": counts, "status": lab.status()}
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m imr_training.labelling", description=__doc__.split("\n")[0])
     ap.add_argument(
@@ -184,12 +112,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--poll", type=float, default=300, help="seconds between checks in `run`")
     args = ap.parse_args(argv)
 
-    try:
-        from dotenv import load_dotenv
-
-        load_dotenv(REPO_ROOT / ".env", override=False)
-    except ImportError:
-        pass
+    load_env()
 
     # Which prompt, and so which folder, before anything is created or sent
     try:
@@ -197,7 +120,9 @@ def main(argv: list[str] | None = None) -> int:
     except NoVersionChosen as e:
         print(f"Not started: {e}", file=sys.stderr)
         return 8
-    root = args.root or LABELS_DIR / version
+    # a fake run keeps to its own folder: fake labels in the real one would later be read as real
+    labels_dir = args.fake / "labels" if args.fake else LABELS_DIR
+    root = args.root or labels_dir / version
     if args.command == "root":
         print(root)
         return 0
@@ -249,33 +174,10 @@ def main(argv: list[str] | None = None) -> int:
                 out = finalize(lab, names[0], names[1])
             else:
                 out = lab.build(names[0], names[1])
-    except BudgetExceeded as e:
-        print(f"Stopped by the spend cap: {e}", file=sys.stderr)
-        return 3
-    except TransientError as e:
-        print(
-            f"Provider unavailable ({e}). Everything so far is saved; rerun the same command later.",
-            file=sys.stderr,
-        )
-        return 4
-    except OutOfCredits as e:
-        print(
-            f"Out of credits at {e.provider}. Everything so far is saved. "
-            "Top up and run ./start_labeling.sh again.",
-            file=sys.stderr,
-        )
-        return 6
-    except BatchesRejected as e:
-        print(
-            f"{NAMES.get(e.judge, e.judge)} rejected two batches in a row: {e.reason}\n"
-            "Nothing was lost; those prompts go out again on the next run. Wait (for a queue limit, "
-            "until earlier batches finish) and run ./start_labeling.sh again.",
-            file=sys.stderr,
-        )
-        return 7
-    except AmbiguousBatch as e:
-        print(f"Needs a person: {e}", file=sys.stderr)
-        return 5
+    except STOPS as e:
+        code, message = explain(e)
+        print(message, file=sys.stderr)
+        return code
     print(json.dumps(out, indent=1, ensure_ascii=False))
     return 0
 

@@ -10,11 +10,20 @@ from functools import lru_cache
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_FILE = REPO_ROOT / "project.json"
 
 
 @lru_cache(maxsize=1)
 def project() -> dict:
-    return json.loads((REPO_ROOT / "project.json").read_text(encoding="utf-8"))
+    return json.loads(PROJECT_FILE.read_text(encoding="utf-8"))
+
+
+def load_env() -> None:
+    """Read .env (API keys, spend caps) into the environment. Values already set win, and nothing
+    is printed. A command calls this as it starts; nothing reads .env on import."""
+    from dotenv import load_dotenv
+
+    load_dotenv(REPO_ROOT / ".env", override=False)
 
 
 @lru_cache(maxsize=1)

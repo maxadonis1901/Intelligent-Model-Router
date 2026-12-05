@@ -239,7 +239,7 @@ class _FakeFS:
 def _hub(monkeypatch, token):
     monkeypatch.setattr(hub, "HfFileSystem", _FakeFS)
     monkeypatch.setattr(hub, "_fs", None)
-    monkeypatch.setattr(hub, "_load_env", lambda: None)  # never the real .env in a test
+    monkeypatch.setattr(hub, "load_env", lambda: None)  # never the real .env in a test
     monkeypatch.delenv("HF_TOKEN", raising=False)
     if token:
         monkeypatch.setenv("HF_TOKEN", token)
@@ -249,10 +249,23 @@ def _hub(monkeypatch, token):
 def test_gated_read_uses_the_token_and_other_reads_stay_anonymous(monkeypatch):
     hub = _hub(monkeypatch, " hf_made_up \n")
     anonymous = hub.fs()
-    assert anonymous.token is None
+    assert anonymous.token is False  # False, not None: None would pick up a token from the environment
     with hub.signed_in("org/gated"):
         assert hub.fs().token == "hf_made_up"
     assert hub.fs() is anonymous
+
+
+def test_a_file_download_is_anonymous_too_except_inside_a_gated_read(monkeypatch):
+    import huggingface_hub
+
+    hub = _hub(monkeypatch, "hf_made_up")
+    sent = []
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", lambda *a, **kw: sent.append(kw["token"]) or "f")
+    hub.download("org/public", "a.csv", "main")
+    with hub.signed_in("org/gated"):
+        hub.download("org/gated", "b.csv", "main")
+    hub.download("org/public", "c.csv", "main")
+    assert sent == [False, "hf_made_up", False]
 
 
 def test_gated_read_without_a_token_says_what_to_do(monkeypatch):
@@ -268,7 +281,7 @@ def test_gated_read_refused_says_what_to_do_and_never_shows_the_token(monkeypatc
     with pytest.raises(hub.GatedAccess) as e, hub.signed_in("org/gated"):
         raise PermissionError("403 Forbidden for token hf_made_up")
     assert "accept" in str(e.value) and "hf_made_up" not in str(e.value)
-    assert hub.fs().token is None  # the anonymous reader is back even after a failure
+    assert hub.fs().token is False  # the anonymous reader is back even after a failure
     with pytest.raises(ZeroDivisionError), hub.signed_in("org/gated"):
         raise ZeroDivisionError("any other error passes through untouched")
 

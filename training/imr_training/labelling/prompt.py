@@ -17,7 +17,11 @@ bake-off has picked one, so the paid run cannot start on a prompt nobody has tes
 
 from __future__ import annotations
 
-from ..shared import project, type_descriptions, type_names
+import re
+from pathlib import Path
+
+from ..shared import PROJECT_FILE, project, type_descriptions, type_names
+from .store import write_text_atomic
 
 VERSIONS = ("v3", "v4", "v4r")
 
@@ -172,6 +176,38 @@ def default_version() -> str:
             "Run ./start_bakeoff.sh first; it compares the versions and the winner is locked there."
         )
     return check_version(version)
+
+
+class AlreadyLocked(RuntimeError):
+    """project.json already names another judge prompt version."""
+
+
+# The setting as it is written in project.json: the name, then null or a quoted version.
+_SETTING = re.compile(r'("prompt_version"\s*:\s*)(null|"[^"]*")')
+
+
+def lock_version(version: str, path: Path = PROJECT_FILE) -> None:
+    """Write `version` into project.json as the judge prompt the dataset is labelled with.
+
+    Only that one value changes; the file keeps its layout. Locking the same version again does
+    nothing, and a version already locked is never swapped for another: labels made with two
+    prompts must not end up in one dataset, so that change is left to a person.
+    """
+    check_version(version)
+    text = path.read_text(encoding="utf-8")
+    found = _SETTING.findall(text)
+    if len(found) != 1:
+        raise ValueError(f"{path} should hold exactly one prompt_version setting, found {len(found)}")
+    current = found[0][1].strip('"')
+    if current == version:
+        return
+    if current != "null":
+        raise AlreadyLocked(
+            f"the judge prompt is already locked to {current}, so it was not changed to {version}. "
+            f"Edit {path.name} by hand if that is really meant."
+        )
+    write_text_atomic(path, _SETTING.sub(rf'\g<1>"{version}"', text))
+    project.cache_clear()
 
 
 def reply_limit(version: str) -> int:
