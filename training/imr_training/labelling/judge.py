@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Protocol
 
 from ..shared import type_names
+from .prompt import check_version, reply_limit
 
 # Reply.error values that mean the request never ran: the prompt goes back into a future batch
 NOT_RUN = ("expired", "canceled")
@@ -61,6 +62,7 @@ class AmbiguousBatch(RuntimeError):
 class Judge(Protocol):
     name: str
     model: str
+    version: str  # the judge prompt version it sends (prompt.VERSIONS)
     output_limit: int
     caches_prefix: bool  # the system prompt is sent as a cached prefix (priced by pipeline.estimate_usd)
 
@@ -81,11 +83,22 @@ class Judge(Protocol):
     def count_tokens(self, text: str) -> int: ...
 
 
-def fake_label(judge_name: str, prompt_id: str) -> str:
-    """A deterministic plausible reply, different for the two fake judges."""
+def fake_label(judge_name: str, prompt_id: str, version: str = "v3") -> str:
+    """A deterministic plausible reply in the format of prompt `version`, different for the two fake
+    judges. The type and the overall score of a prompt are the same in every version."""
+    check_version(version)
     h = hashlib.blake2b(f"{judge_name}:{prompt_id}".encode(), digest_size=4).digest()
     names = type_names()
-    return f"{names[h[0] % len(names)]},{int.from_bytes(h[1:3], 'big') % 101}"
+    name, overall = names[h[0] % len(names)], int.from_bytes(h[1:3], "big") % 101
+    if version == "v3":
+        return f"{name},{overall}"
+    c = hashlib.blake2b(f"{judge_name}:{prompt_id}:criteria".encode(), digest_size=5).digest()
+    line = ",".join([name, *(str(b % 5) for b in c), str(overall)])
+    return line if version == "v4" else f"Fake reason for {prompt_id} from {judge_name}.\n{line}"
+
+
+# Output tokens a fake reply reports, about what the real formats take
+_FAKE_OUTPUT_TOKENS = {"v3": 6, "v4": 16, "v4r": 44}
 
 
 class FakeJudge:
@@ -99,9 +112,9 @@ class FakeJudge:
     crash_in_results: raise while reading the results of the Nth batch, after half its rows.
     reject: batch numbers the provider rejects as a whole (no replies, a reason instead).
     credits: how many sync calls or batch creations succeed before OutOfCredits (None: unlimited).
+    version: the judge prompt version whose reply format it writes.
     """
 
-    output_limit = 24
     caches_prefix = False
 
     def __init__(
@@ -119,8 +132,11 @@ class FakeJudge:
         tokens: Callable[[str], int] | None = None,
         reject: Iterable[int] = (),
         credits: int | None = None,
+        version: str = "v3",
     ):
         self.name, self.model = name, model
+        self.version = check_version(version)
+        self.output_limit = reply_limit(version)
         self.dir = Path(server_dir) / name
         self.dir.mkdir(parents=True, exist_ok=True)
         self.bad_in_batch, self.bad_always = set(bad_in_batch), set(bad_always)
@@ -143,8 +159,9 @@ class FakeJudge:
 
     # Judge ------------------------------------------------------------------------------------
     def _reply(self, prompt_id: str, text: str, bad: bool) -> Reply:
-        out = "I think this is about debugging, maybe 60?" if bad else fake_label(self.name, prompt_id)
-        usage = {"input_tokens": self.tokens(text), "output_tokens": 6}
+        good = fake_label(self.name, prompt_id, self.version)
+        out = "I think this is about debugging, maybe 60?" if bad else good
+        usage = {"input_tokens": self.tokens(text), "output_tokens": _FAKE_OUTPUT_TOKENS[self.version]}
         return Reply(prompt_id, out, usage, None, {"fake": True, "text": out})
 
     def _spend(self) -> None:

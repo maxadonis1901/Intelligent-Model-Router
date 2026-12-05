@@ -151,3 +151,28 @@ poem set are dropped, and Mind2Web is held to 256 per level. The free cells are 
 existing machine-written tool-calling sources, so `agent_tool_use` is 40% `synthetic` (the only type
 with any). This goes past the 30% share for that one type through the build's existing cap-lift rule;
 every such row is flagged, so it can be filtered out later.
+
+## 2026-12-05: Complexity spread evenly, labels proven before the big spend
+Owner: complexity must be "properly distributed", not "a normal graph" around 0.5; verify
+everything before paying for labels and a long training run; train on the office M4 Max (64 GB).
+- **Labels flat by construction.** The judges' numbers only put prompts in order; the final score is
+  the prompt's place in that order, fixed on the balanced part of the training split. A score of 0.8
+  means "harder than 80% of a balanced mix of prompts".
+- **Model output flat by construction.** A rising map fitted on balanced validation prompts ships
+  with the model and is always applied. Pass mark on unseen test prompts: each band 15% to 25%.
+- **The order must be real.** Three judge prompts are compared first (`./start_bakeoff.sh`) on
+  prompts with known difficulty; the winner is locked in `project.json` (`labelling.prompt_version`).
+  Until then `./start_labeling.sh` refuses to start.
+- **Changes the 2026-11-27 rule:** a row where the judges give different types now teaches
+  complexity only (no type target). It is no longer left out.
+- Dataset v3 adds real coding-agent prompts and short assistant asks to the 30,000.
+Departs from brief: yes (rank-based complexity, bake-off gate, complexity-only rows).
+
+### Judge prompt versions (Part 1, 2026-12-05)
+`v3` is unchanged to the byte (sha256 `17b25d17...`). `v4` asks for five criteria (reasoning, scope,
+knowledge, ambiguity, precision; 0 to 4 each) and then an overall 0 to 100 picked band first; reply
+`type,R,S,K,A,M,overall`. `v4r` is v4 with one reason line first. Each run folder
+(`artifacts/labels/<version>/`) belongs to one version: the version is written into `manifest.json`
+before the first reply or batch is saved, and another version is refused (exit 9). Both judges'
+criteria and reasons are kept in every label row.
+

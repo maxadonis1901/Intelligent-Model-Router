@@ -61,7 +61,7 @@ def _response(status):
 def test_anthropic_billing_errors_become_out_of_credits():
     import anthropic
 
-    judge = AnthropicJudge(client=object())
+    judge = AnthropicJudge(client=object(), version="v3")
     body = {"type": "error", "error": {"type": "billing_error", "message": "Your credit balance is too low"}}
 
     def raise_(e):
@@ -90,7 +90,7 @@ def test_anthropic_billing_errors_become_out_of_credits():
 def test_openai_insufficient_quota_is_out_of_credits_not_a_rate_limit():
     import openai
 
-    judge = OpenAIJudge(client=object())
+    judge = OpenAIJudge(client=object(), version="v3")
 
     def raise_(e):
         def fn():
@@ -147,8 +147,8 @@ def test_cli_out_of_credits_exits_cleanly(tmp_path, capsys, monkeypatch):
 
     real = cli.make_judges
 
-    def poor(names, fake):
-        judges = real(names, fake)
+    def poor(names, fake, version):
+        judges = real(names, fake, version)
         judges["openai"].credits = 0
         return judges
 
@@ -163,6 +163,8 @@ def test_cli_out_of_credits_exits_cleanly(tmp_path, capsys, monkeypatch):
     code = main(
         [
             "submit",
+            "--prompt-version",
+            "v3",
             "--fake",
             str(tmp_path / "server"),
             "--root",

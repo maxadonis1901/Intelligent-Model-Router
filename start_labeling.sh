@@ -6,8 +6,10 @@
 #   ./start_labeling.sh -y        same as the first, without the questions (you approve up front)
 #
 # It asks before every step that spends money, and never spends past LABEL_BUDGET_USD (default 80).
-# Safe to stop with Ctrl-C and to rerun at any time: it picks up from artifacts/labels/ and never
-# submits a prompt twice. Batches can take hours; leave it running or rerun it later.
+# Safe to stop with Ctrl-C and to rerun at any time: it picks up from the run folder
+# (artifacts/labels/<judge prompt version>/) and never submits a prompt twice. Batches can take
+# hours; leave it running or rerun it later.
+# The judge prompt is the one locked in project.json after ./start_bakeoff.sh; until then it refuses.
 # Keys are read from .env (ANTHROPIC_API_KEY, OPENAI_API_KEY) and never printed.
 set -eu
 cd "$(dirname "$0")"
@@ -39,22 +41,26 @@ done
 if [ ! -s dataset/questions.jsonl ] || [ ! -s dataset/gold.jsonl ]; then
   die "dataset/questions.jsonl or dataset/gold.jsonl is missing; run git pull"
 fi
+# The run folder of the judge prompt locked in project.json. Nothing is locked before the bake-off.
+ROOT=$($LABEL root) || die "no judge prompt is locked yet. Run ./start_bakeoff.sh first; the winner is then locked in project.json."
+SMOKE="$ROOT/smoke/report.json"
+echo "==> Judge prompt $(basename "$ROOT"); run folder $ROOT"
 # Keep the Mac awake while batches run (macOS only; harmless elsewhere).
 AWAKE=""
 command -v caffeinate >/dev/null 2>&1 && AWAKE="caffeinate -i"
 
 # 2. Smoke test: 115 prompts (one per type and level) through the normal API, both judges.
-if [ ! -s artifacts/labels/smoke/report.json ]; then
+if [ ! -s "$SMOKE" ]; then
   echo "==> Smoke test: 115 prompts per judge with the normal API (about a dollar)"
   ask "Run the smoke test now?"
   $LABEL smoke --yes >/dev/null
-  echo "    Report saved: artifacts/labels/smoke/report.json"
+  echo "    Report saved: $SMOKE"
 else
-  echo "==> Smoke test already done (artifacts/labels/smoke/report.json)"
+  echo "==> Smoke test already done ($SMOKE)"
 fi
-$PY - <<'EOF2'
-import json
-r = json.load(open("artifacts/labels/smoke/report.json"))
+$PY - "$SMOKE" <<'EOF2'
+import json, sys
+r = json.load(open(sys.argv[1]))
 print(f"    type agreement {r['type_agreement_percent']}%, complexity rank correlation {r['spearman']}")
 for name, d in r["distribution"].items():
     bands = "  ".join(f"{b} {n}" for b, n in d["bands"].items())
@@ -66,17 +72,17 @@ for name, c in r.get("caching", {}).items():
 for w in r["spread_warnings"] + r.get("cache_warnings", []):
     print(f"    WARNING {w}")
 EOF2
-if $PY -c "import json,sys; sys.exit(1 if json.load(open('artifacts/labels/smoke/report.json'))['spread_warnings'] else 0)"; then :; else
-  echo "    The scores bunch up. You can stop here and tune training/imr_training/labelling/prompt.py,"
-  echo "    then delete artifacts/labels/smoke/ and run this again."
+if $PY -c "import json,sys; sys.exit(1 if json.load(open(sys.argv[1]))['spread_warnings'] else 0)" "$SMOKE"; then :; else
+  echo "    The raw scores bunch up more than in the bake-off (docs/BAKEOFF-REPORT.md). You can stop here"
+  echo "    and ask before spending more; nothing has been sent beyond the smoke test."
 fi
 
 # 3. Estimate from real token counts, then the full run.
 echo "==> Estimating the full run at batch prices"
 $LABEL estimate >/dev/null
-$PY - <<'EOF'
-import json
-e = json.load(open("artifacts/labels/estimate.json"))
+$PY - "$ROOT/estimate.json" <<'EOF'
+import json, sys
+e = json.load(open(sys.argv[1]))
 for name, j in e["per_judge"].items():
     cap = f"  (account cap ${j['cap_usd']:.0f})" if "cap_usd" in j else ""
     print(f"    {name:7} {j['model']:22} {j['prompts']:6} prompts in {j['batches']} batches  ${j['usd_batch']:.2f}{cap}")

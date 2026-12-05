@@ -6,7 +6,8 @@
 #   ./finish_labeling.sh -n     build and show the summary only; no commit, no push
 #
 # complexity = (Claude + OpenAI) / 200. Where the two judges name different types the row keeps
-# type null and training skips it. No API calls and no cost: it reads artifacts/labels/ only.
+# type null and training skips it. No API calls and no cost: it reads the run folder
+# (artifacts/labels/<judge prompt version>/) only.
 set -eu
 cd "$(dirname "$0")"
 
@@ -20,7 +21,8 @@ case "${1:-}" in
 esac
 
 [ -x "$PY" ] || die "missing .venv; run ./setup.sh"
-[ -s artifacts/labels/manifest.json ] || die "no labelling run found in artifacts/labels/; run ./start_labeling.sh first"
+ROOT=$($PY -m imr_training.labelling root) || die "no judge prompt is locked in project.json; run ./start_bakeoff.sh, then ./start_labeling.sh"
+[ -s "$ROOT/manifest.json" ] || die "no labelling run found in $ROOT; run ./start_labeling.sh first"
 
 echo "==> Combining both judges"
 $PY -m imr_training.labelling finalize >/dev/null

@@ -11,11 +11,13 @@ from imr_training.labelling.prompt import system_prompt, user_message
 
 
 def test_claude_request_has_no_sampling_and_no_thinking():
-    p = AnthropicJudge(client=object()).params("hello")
+    p = AnthropicJudge(client=object(), version="v3").params("hello")
     assert p["model"] == "claude-sonnet-5-5"
     assert p["max_tokens"] == 24
     assert p["thinking"] == {"type": "between_tools"}
-    assert p["system"] == [{"type": "text", "text": system_prompt(), "cache_control": {"type": "ephemeral"}}]
+    assert p["system"] == [
+        {"type": "text", "text": system_prompt("v3"), "cache_control": {"type": "ephemeral"}}
+    ]
     assert p["messages"] == [{"role": "user", "content": user_message("hello")}]
     assert not {"temperature", "top_p", "top_k"} & set(p)
 
@@ -43,14 +45,14 @@ def test_claude_batch_results():
         _claude_result("expired", "imr-3"),
     ]
     client = NS(messages=NS(batches=NS(results=lambda batch_id: iter(rows))))
-    out = list(AnthropicJudge(client=client).batch_results("msgbatch_1"))
+    out = list(AnthropicJudge(client=client, version="v3").batch_results("msgbatch_1"))
     assert (out[0].text, out[0].usage["input_tokens"], out[0].error) == ("debugging,64", 700, None)
     assert out[1].error == "errored:overloaded_error" and out[1].ran
     assert out[2].error == "expired" and not out[2].ran
 
 
 def test_openai_request_body():
-    j = OpenAIJudge(client=object())
+    j = OpenAIJudge(client=object(), version="v3")
     b = j.body("hello")
     assert b["model"] == "gpt-6.2-sol"
     assert b["reasoning"] == {"effort": "low"}
@@ -59,7 +61,7 @@ def test_openai_request_body():
     assert "instructions" not in b
     dev, user = b["input"]
     assert dev["role"] == "developer" and dev["content"] == [
-        {"type": "input_text", "text": system_prompt(), "prompt_cache_breakpoint": {"mode": "explicit"}}
+        {"type": "input_text", "text": system_prompt("v3"), "prompt_cache_breakpoint": {"mode": "explicit"}}
     ]
     assert user == {"role": "user", "content": [{"type": "input_text", "text": user_message("hello")}]}
     assert b["prompt_cache_options"] == {"mode": "explicit"}
@@ -116,7 +118,7 @@ def test_openai_find_batch_by_metadata():
         NS(id="batch_b", metadata={"imr_local_id": "y"}),
     ]
     client = NS(batches=NS(list=lambda limit: iter(batches)))
-    j = OpenAIJudge(client=client)
+    j = OpenAIJudge(client=client, version="v3")
     assert j.find_batch("y", 0, 10, set()) == "batch_b"
     assert j.find_batch("y", 0, 10, {"batch_b"}) is None
     assert j.find_batch("z", 0, 10, set()) is None
@@ -151,9 +153,9 @@ def test_openai_usage_splits_cache_reads_and_writes_out_of_input():
 
 def test_openai_reasoning_effort_from_env(monkeypatch):
     monkeypatch.delenv("OPENAI_REASONING_EFFORT", raising=False)
-    assert OpenAIJudge(client=object()).body("x")["reasoning"] == {"effort": "low"}
+    assert OpenAIJudge(client=object(), version="v3").body("x")["reasoning"] == {"effort": "low"}
     monkeypatch.setenv("OPENAI_REASONING_EFFORT", "minimal")
-    assert OpenAIJudge(client=object()).body("x")["reasoning"] == {"effort": "minimal"}
+    assert OpenAIJudge(client=object(), version="v3").body("x")["reasoning"] == {"effort": "minimal"}
 
 
 def test_openai_count_tokens_sends_the_same_input():
@@ -164,6 +166,6 @@ def test_openai_count_tokens_sends_the_same_input():
         return NS(input_tokens=1234)
 
     client = NS(responses=NS(input_tokens=NS(count=count)))
-    j = OpenAIJudge(client=client)
+    j = OpenAIJudge(client=client, version="v3")
     assert j.count_tokens("hi") == 1234
     assert seen["input"] == j.body("hi")["input"] and "instructions" not in seen

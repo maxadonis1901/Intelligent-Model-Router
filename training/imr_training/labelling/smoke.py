@@ -15,7 +15,7 @@ import numpy as np
 
 from ..shared import band_for
 from .costs import reply_cost
-from .parse import ParseError, parse_label
+from .parse import Label, ParseError, parse_label
 from .pipeline import Labeller, Prompt
 from .store import append_jsonl, read_jsonl
 
@@ -92,15 +92,17 @@ def run_smoke(lab: Labeller, judge_names: list[str], n: int, seed: int) -> dict:
         judge = lab.judges[name]
         for pid in ids:
             reply = judge.label_one(pid, lab.prompts[pid].text)
-            append_jsonl(lab.smoke_file(name), reply.to_row() | {"model": judge.model})
+            lab.claim()  # the folder is this prompt version's from the first saved reply on
+            row = reply.to_row() | {"model": judge.model, "prompt_version": lab.version}
+            append_jsonl(lab.smoke_file(name), row)
     return {name: len(ids) for name, ids in todo.items()}
 
 
-def _parsed(row: dict) -> tuple[str, int] | None:
+def _parsed(row: dict, version: str) -> Label | None:
     if row.get("error"):
         return None
     try:
-        return parse_label(row.get("text"))
+        return parse_label(row.get("text"), version)
     except ParseError:
         return None
 
@@ -148,18 +150,18 @@ def smoke_report(
     pairs, failures = [], Counter()
     for p in chosen:
         ra, rb = rows[judge_a].get(p.id), rows[judge_b].get(p.id)
-        la = _parsed(ra) if ra else None
-        lb = _parsed(rb) if rb else None
+        la = _parsed(ra, lab.version) if ra else None
+        lb = _parsed(rb, lab.version) if rb else None
         failures[judge_a] += ra is not None and la is None
         failures[judge_b] += rb is not None and lb is None
         if la and lb:
             pairs.append((p, la, lb))
-    ca, cb = [a[1] for _, a, _ in pairs], [b[1] for _, _, b in pairs]
+    ca, cb = [a.overall for _, a, _ in pairs], [b.overall for _, _, b in pairs]
     gaps = [a - b for a, b in zip(ca, cb, strict=True)]
 
-    ranked = sorted(pairs, key=lambda t: (-abs(t[1][1] - t[2][1]), t[0].id))
+    ranked = sorted(pairs, key=lambda t: (-abs(t[1].overall - t[2].overall), t[0].id))
     examples = ranked[:5]
-    examples += [t for t in ranked if t[1][0] != t[2][0] and t not in examples][:2]
+    examples += [t for t in ranked if t[1].type != t[2].type and t not in examples][:2]
     rest = [t for t in pairs if t not in examples]
     random.Random(seed).shuffle(rest)
     examples += rest[: 10 - len(examples)]
@@ -188,6 +190,7 @@ def smoke_report(
         and not c["replies_reading_cache"]
     ]
     report = {
+        "prompt_version": lab.version,
         "models": {judge_a: ja.model, judge_b: jb.model},
         "sample": len(chosen),
         "replies": {judge_a: len(rows[judge_a]), judge_b: len(rows[judge_b])},
@@ -197,22 +200,22 @@ def smoke_report(
         "spearman": round(spearman(ca, cb), 4) if pairs else None,
         "mean_abs_gap": round(mean(abs(g) for g in gaps), 2) if gaps else None,
         "mean_gap_a_minus_b": round(mean(gaps), 2) if gaps else None,
-        "type_agreement_percent": round(100 * sum(a[0] == b[0] for _, a, b in pairs) / len(pairs), 2)
+        "type_agreement_percent": round(100 * sum(a.type == b.type for _, a, b in pairs) / len(pairs), 2)
         if pairs
         else None,
         "type_hint_match_percent": {
-            judge_a: round(100 * sum(a[0] == p.type_hint for p, a, _ in pairs) / len(pairs), 2)
+            judge_a: round(100 * sum(a.type == p.type_hint for p, a, _ in pairs) / len(pairs), 2)
             if pairs
             else None,
-            judge_b: round(100 * sum(b[0] == p.type_hint for p, _, b in pairs) / len(pairs), 2)
+            judge_b: round(100 * sum(b.type == p.type_hint for p, _, b in pairs) / len(pairs), 2)
             if pairs
             else None,
         },
         "other_percent": {
-            judge_a: round(100 * sum(a[0] == "other" for _, a, _ in pairs) / len(pairs), 2)
+            judge_a: round(100 * sum(a.type == "other" for _, a, _ in pairs) / len(pairs), 2)
             if pairs
             else None,
-            judge_b: round(100 * sum(b[0] == "other" for _, _, b in pairs) / len(pairs), 2)
+            judge_b: round(100 * sum(b.type == "other" for _, _, b in pairs) / len(pairs), 2)
             if pairs
             else None,
         },
@@ -231,10 +234,11 @@ def smoke_report(
                 "id": p.id,
                 "type_hint": p.type_hint,
                 "text": p.text if len(p.text) <= 400 else p.text[:400] + " [...]",
-                judge_a: f"{a[0]},{a[1]}",
-                judge_b: f"{b[0]},{b[1]}",
-                "gap": a[1] - b[1],
+                judge_a: a.line(),
+                judge_b: b.line(),
+                "gap": a.overall - b.overall,
             }
+            | ({"reasons": {judge_a: a.reason, judge_b: b.reason}} if a.reason or b.reason else {})
             for p, a, b in examples
         ],
     }

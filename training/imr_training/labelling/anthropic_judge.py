@@ -6,7 +6,7 @@ import itertools
 from collections.abc import Iterator
 
 from .judge import AmbiguousBatch, OutOfCredits, Reply, TransientError
-from .prompt import system_prompt, user_message
+from .prompt import check_version, default_version, reply_limit, system_prompt, user_message
 
 MODEL = "claude-sonnet-5-5"
 
@@ -35,9 +35,12 @@ class AnthropicJudge:
     name = "claude"
     model = MODEL
     caches_prefix = True
-    output_limit = 24  # "extraction_classification,100" fits with room to spare
 
-    def __init__(self, client=None):
+    def __init__(self, client=None, version: str | None = None):
+        """version: the judge prompt to send (prompt.VERSIONS); the one locked in project.json if None."""
+        self.version = check_version(version) if version else default_version()
+        # Claude writes the reply only (no thinking), so the limit is the reply format's own
+        self.output_limit = reply_limit(self.version)
         if client is None:
             import anthropic
 
@@ -52,7 +55,9 @@ class AnthropicJudge:
             "max_tokens": self.output_limit,
             # The system prompt is the same for every request, so it is cached (best effort inside a
             # batch; reads cost a tenth of input). costs.py prices the 5-minute cache write.
-            "system": [{"type": "text", "text": system_prompt(), "cache_control": {"type": "ephemeral"}}],
+            "system": [
+                {"type": "text", "text": system_prompt(self.version), "cache_control": {"type": "ephemeral"}}
+            ],
             "messages": [{"role": "user", "content": user_message(text)}],
             "thinking": {"type": "between_tools"},
         }

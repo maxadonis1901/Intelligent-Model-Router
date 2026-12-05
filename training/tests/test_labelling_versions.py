@@ -1,0 +1,235 @@
+"""Judge prompt versions end to end: each judge sends its version's prompt, replies are parsed in that
+version's format, and a run folder belongs to one version for good."""
+
+import json
+
+import pytest
+
+from imr_training.labelling import prompt as prompt_module
+from imr_training.labelling.__main__ import main
+from imr_training.labelling.anthropic_judge import AnthropicJudge
+from imr_training.labelling.judge import FakeJudge, fake_label
+from imr_training.labelling.openai_judge import OpenAIJudge
+from imr_training.labelling.parse import parse_label
+from imr_training.labelling.pipeline import LABELS_DIR, Labeller, Prompt, VersionMismatch
+from imr_training.labelling.prompt import (
+    VERSIONS,
+    NoVersionChosen,
+    default_version,
+    reply_limit,
+    system_prompt,
+)
+from imr_training.labelling.smoke import run_smoke, smoke_report
+from imr_training.shared import type_names
+
+TYPES = type_names()
+BOTH = ["claude", "openai"]
+
+
+def prompts(n=12):
+    return [Prompt(f"imr-{i:04d}", f"prompt number {i} " * 3, TYPES[i % 23], "train") for i in range(n)]
+
+
+def make(tmp_path, version, n=12, root="labels", **fake):
+    judges = {
+        name: FakeJudge(name, model, tmp_path / "server" / version, version=version, **fake.get(name, {}))
+        for name, model in (("claude", "fake-a"), ("openai", "fake-b"))
+    }
+    return Labeller(tmp_path / root, judges, prompts(n), cap=80.0, batch_size=6, workers=2)
+
+
+def lock(monkeypatch, version):
+    """Pretend project.json names this version (None: nothing locked yet)."""
+    labelling = {"prompt_version": version} if version else {}
+    monkeypatch.setattr(prompt_module, "project", lambda: {"labelling": labelling})
+
+
+# ------------------------------------------------------------------ which version
+
+
+def test_no_version_until_one_is_locked(monkeypatch):
+    lock(monkeypatch, None)
+    with pytest.raises(NoVersionChosen) as e:
+        default_version()
+    assert "start_bakeoff.sh" in str(e.value)
+    lock(monkeypatch, "v4")
+    assert default_version() == "v4"
+    lock(monkeypatch, "v9")
+    with pytest.raises(ValueError):
+        default_version()
+
+
+def test_real_judges_take_the_locked_version_or_the_one_given(monkeypatch):
+    lock(monkeypatch, None)
+    for cls in (AnthropicJudge, OpenAIJudge):
+        with pytest.raises(NoVersionChosen):
+            cls(client=object())
+        assert cls(client=object(), version="v4r").version == "v4r"
+        with pytest.raises(ValueError):
+            cls(client=object(), version="v9")
+    lock(monkeypatch, "v4")
+    assert AnthropicJudge(client=object()).version == "v4"
+    assert OpenAIJudge(client=object()).version == "v4"
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_each_judge_sends_its_versions_prompt(version):
+    p = AnthropicJudge(client=object(), version=version).params("hello")
+    assert p["system"][0]["text"] == system_prompt(version)
+    # a cut-off reply is billed and lost, so Claude's limit grows with the reply format
+    assert p["max_tokens"] == reply_limit(version)
+    b = OpenAIJudge(client=object(), version=version).body("hello")
+    assert b["input"][0]["content"][0]["text"] == system_prompt(version)
+    assert b["max_output_tokens"] == 1024  # hidden reasoning counts against it, whatever the format
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_fake_judge_replies_in_the_versions_format(version, tmp_path):
+    seen = set()
+    for name in BOTH:
+        for i in range(40):
+            raw = fake_label(name, f"imr-{i}", version)
+            label = parse_label(raw, version)
+            seen.add(raw)
+            assert (label.criteria is None) == (version == "v3")
+            assert (label.reason is None) == (version != "v4r")
+            # the same judge gives a prompt the same type and overall score in every version
+            v3 = parse_label(fake_label(name, f"imr-{i}", "v3"), "v3")
+            assert (label.type, label.overall) == (v3.type, v3.overall)
+    assert len(seen) > 70
+    judge = FakeJudge("claude", "fake-a", tmp_path, version=version)
+    assert judge.version == version and judge.output_limit == reply_limit(version)
+    assert judge.label_one("imr-1", "x").text == fake_label("claude", "imr-1", version)
+
+
+# ------------------------------------------------------------------ a run folder has one version
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_full_run_keeps_criteria_and_reasons(version, tmp_path):
+    lab = make(tmp_path, version, claude={"bad_in_batch": {"imr-0003"}}, openai={"bad_always": {"imr-0007"}})
+    assert lab.version == version
+    lab.submit(BOTH)
+    lab.collect()
+    assert lab.retry(BOTH) == {"valid": 1, "failed": 1}
+    assert lab.build("claude", "openai") == {"ok": 11, "failed": 1}
+    rows = {json.loads(x)["id"]: json.loads(x) for x in (tmp_path / "labels" / "labels.jsonl").open()}
+    assert {r["prompt_version"] for r in rows.values()} == {version}
+    for pid, r in rows.items():
+        a = parse_label(fake_label("claude", pid, version), version)
+        assert (r["type_a"], r["complexity_a"]) == (a.type, a.overall)
+        assert r["criteria_a"] == (list(a.criteria) if a.criteria else None)
+        assert r["reason_a"] == a.reason
+        if r["status"] == "ok":
+            b = parse_label(fake_label("openai", pid, version), version)
+            assert r["criteria_b"] == (list(b.criteria) if b.criteria else None)
+            assert r["complexity"] == pytest.approx((a.overall + b.overall) / 200)
+    # the failed row keeps the answer of the judge that did reply
+    assert rows["imr-0007"]["status"] == "failed" and rows["imr-0007"]["complexity_b"] is None
+
+
+def test_run_record_names_the_version_and_another_is_refused(tmp_path):
+    lab = make(tmp_path, "v4")
+    assert not lab.manifest_path.exists()  # looking at a new folder writes nothing
+    lab.status()
+    assert not lab.manifest_path.exists()
+    lab.submit(BOTH)
+    m = json.loads(lab.manifest_path.read_text())
+    assert m["prompt_version"] == "v4" and m["batches"]
+    assert {b["prompt_version"] for b in m["batches"]} == {"v4"}
+    for other in ("v3", "v4r"):
+        with pytest.raises(VersionMismatch) as e:
+            make(tmp_path, other)
+        assert "v4" in str(e.value) and other in str(e.value)
+    assert make(tmp_path, "v4").status()["judges"]["claude"]["in_flight"] == 12  # the same version resumes
+
+
+def test_smoke_test_claims_the_folder_too(tmp_path):
+    """The smoke test runs before any batch, and its replies must not be read under another prompt."""
+    lab = make(tmp_path, "v4r")
+    assert run_smoke(lab, BOTH, 6, seed=1) == {"claude": 6, "openai": 6}
+    assert json.loads(lab.manifest_path.read_text())["prompt_version"] == "v4r"
+    row = json.loads(lab.smoke_file("claude").read_text().splitlines()[0])
+    assert row["prompt_version"] == "v4r"
+    report = smoke_report(lab, "claude", "openai", 6, seed=1, full_estimate=False)
+    assert report["prompt_version"] == "v4r" and report["both_valid"] == 6
+    example = report["examples"][0]
+    assert parse_label(example["claude"], "v4").criteria is not None  # the label line, criteria included
+    assert example["reasons"]["claude"].startswith("Fake reason")
+    with pytest.raises(VersionMismatch):
+        make(tmp_path, "v4")
+
+
+def test_token_counts_of_one_version_are_never_reused_for_another(tmp_path):
+    """An estimate alone leaves no run record (a refused run must leave nothing), so the cached counts
+    carry their own prompt: another version counts again."""
+    lab = make(tmp_path, "v3")
+    lab.token_counts("claude", ["imr-0001", "imr-0002"])
+    lab.prefix_tokens("openai")
+    assert not lab.manifest_path.exists()
+    other = make(tmp_path, "v4")
+    calls = []
+    for name in BOTH:
+        count = other.judges[name].count_tokens
+        other.judges[name].count_tokens = lambda text, count=count: calls.append(text) or count(text)
+    other.judges["openai"].caches_prefix = True
+    other.token_counts("claude", ["imr-0001", "imr-0002"])
+    other.prefix_tokens("openai")
+    assert len(calls) == 3
+    again = make(tmp_path, "v3")  # the first version's counts are still there
+    again.judges["claude"].count_tokens = lambda text: pytest.fail("counted twice")
+    again.token_counts("claude", ["imr-0001", "imr-0002"])
+
+
+def test_a_run_record_from_before_versions_is_v3(tmp_path):
+    root = tmp_path / "labels"
+    root.mkdir()
+    (root / "manifest.json").write_text(json.dumps({"version": 1, "batches": []}))
+    assert make(tmp_path, "v3").version == "v3"
+    with pytest.raises(VersionMismatch):
+        make(tmp_path, "v4")
+
+
+def test_two_judges_must_share_a_version(tmp_path):
+    judges = {
+        "claude": FakeJudge("claude", "fake-a", tmp_path / "s", version="v4"),
+        "openai": FakeJudge("openai", "fake-b", tmp_path / "s", version="v3"),
+    }
+    with pytest.raises(VersionMismatch):
+        Labeller(tmp_path / "labels", judges, prompts(), cap=80.0)
+
+
+# ------------------------------------------------------------------ command line
+
+
+def _prompt_file(tmp_path):
+    f = tmp_path / "q.jsonl"
+    rows = [{"id": p.id, "text": p.text, "type_hint": p.type_hint, "split": "train"} for p in prompts(6)]
+    f.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return f
+
+
+def test_cli_keeps_each_version_in_its_own_folder(tmp_path, monkeypatch, capsys):
+    lock(monkeypatch, None)
+    assert main(["root", "--prompt-version", "v4"]) == 0
+    assert capsys.readouterr().out.strip() == str(LABELS_DIR / "v4")
+    lock(monkeypatch, "v4r")
+    assert main(["root"]) == 0
+    assert capsys.readouterr().out.strip() == str(LABELS_DIR / "v4r")
+    assert main(["root", "--root", str(tmp_path / "elsewhere")]) == 0
+    assert capsys.readouterr().out.strip() == str(tmp_path / "elsewhere")
+
+
+def test_cli_refuses_to_label_before_a_version_is_locked(tmp_path, monkeypatch, capsys):
+    lock(monkeypatch, None)
+    args = ["--fake", str(tmp_path / "server"), "--root", str(tmp_path / "l"), "--prompts"]
+    args.append(str(_prompt_file(tmp_path)))
+    assert main(["submit", *args]) == 8
+    err = capsys.readouterr().err
+    assert "start_bakeoff.sh" in err and not (tmp_path / "l").exists()
+    assert main(["submit", "--prompt-version", "v4", *args]) == 0
+    assert json.loads((tmp_path / "l" / "manifest.json").read_text())["prompt_version"] == "v4"
+    capsys.readouterr()
+    # the same folder under another version: refused, nothing sent
+    assert main(["submit", "--prompt-version", "v3", *args]) == 9
+    assert "v4" in capsys.readouterr().err

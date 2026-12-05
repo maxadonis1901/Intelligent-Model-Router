@@ -8,7 +8,7 @@ import os
 from collections.abc import Iterator
 
 from .judge import OutOfCredits, Reply, TransientError
-from .prompt import system_prompt, user_message
+from .prompt import check_version, default_version, system_prompt, user_message
 
 MODEL = "gpt-6.2-sol"
 ENDED = {"completed", "expired", "cancelled", "failed"}
@@ -90,7 +90,9 @@ class OpenAIJudge:
     output_limit = 1024
     caches_prefix = True
 
-    def __init__(self, client=None, effort: str | None = None):
+    def __init__(self, client=None, effort: str | None = None, version: str | None = None):
+        """version: the judge prompt to send (prompt.VERSIONS); the one locked in project.json if None."""
+        self.version = check_version(version) if version else default_version()
         # The least reasoning gpt-6.2-sol is documented to take: it rejects "none", and OpenAI says to
         # use "low" in place of "none" or "minimal". Reasoning cannot be switched off on this model.
         # OPENAI_REASONING_EFFORT=minimal can be tried; the smoke test shows at once if it is refused.
@@ -114,7 +116,7 @@ class OpenAIJudge:
                     "content": [
                         {
                             "type": "input_text",
-                            "text": system_prompt(),
+                            "text": system_prompt(self.version),
                             "prompt_cache_breakpoint": {"mode": "explicit"},
                         }
                     ],

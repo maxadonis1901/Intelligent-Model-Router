@@ -48,9 +48,10 @@ def test_full_run_labels_everything(tmp_path):
     rows = {json.loads(x)["id"]: json.loads(x) for x in (tmp_path / "labels" / "labels.jsonl").open()}
     assert rows["imr-0007"]["status"] == "failed"
     r = rows["imr-0003"]
-    a, b = parse_label(fake_label("claude", "imr-0003")), parse_label(fake_label("openai", "imr-0003"))
-    assert (r["complexity_a"], r["complexity_b"]) == (a[1], b[1])
-    assert r["complexity"] == pytest.approx((a[1] + b[1]) / 200)
+    a = parse_label(fake_label("claude", "imr-0003", "v3"), "v3")
+    b = parse_label(fake_label("openai", "imr-0003", "v3"), "v3")
+    assert (r["complexity_a"], r["complexity_b"]) == (a.overall, b.overall)
+    assert r["complexity"] == pytest.approx((a.overall + b.overall) / 200)
     # every raw provider reply is kept
     batch_rows = [json.loads(x) for p in (tmp_path / "labels" / "batches").rglob("*.jsonl") for x in p.open()]
     assert len(batch_rows) == 50 and all(row["raw"] for row in batch_rows)
@@ -196,6 +197,8 @@ def test_cli_refuses_paid_commands_without_yes(tmp_path):
         str(rows),
         "--root",
         str(tmp_path / "l"),
+        "--prompt-version",
+        "v3",
     ]
     env = {"PATH": "", "LABEL_BUDGET_USD": "80"}
     r = subprocess.run([*cmd, "submit"], capture_output=True, text=True, cwd=REPO_ROOT / "training", env=env)
@@ -216,6 +219,7 @@ def test_cli_estimate_writes_a_file(tmp_path):
     rows.write_text("".join(json.dumps(p.__dict__) + "\n" for p in prompts(5)))
     root = tmp_path / "l"
     cmd = [sys.executable, "-m", "imr_training.labelling", "--prompts", str(rows), "--root", str(root)]
+    cmd += ["--prompt-version", "v3"]
     env = {"PATH": "", "LABEL_BUDGET_USD": "80"}
     r = subprocess.run(
         [*cmd, "--fake", str(tmp_path / "srv"), "estimate"],

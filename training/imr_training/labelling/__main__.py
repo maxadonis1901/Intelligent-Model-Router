@@ -6,11 +6,14 @@
     python -m imr_training.labelling submit --yes      submit batches for prompts with no label and no batch
     python -m imr_training.labelling collect           download every finished batch
     python -m imr_training.labelling retry --yes       one synchronous retry for unusable batch replies
-    python -m imr_training.labelling build             combine both judges into artifacts/labels/labels.jsonl
+    python -m imr_training.labelling build             combine both judges into labels.jsonl in the run folder
     python -m imr_training.labelling run --yes         all of it: submit, wait and collect, retry, build
     python -m imr_training.labelling finalize          dataset/labels.jsonl and docs/LABEL-REPORT.md
+    python -m imr_training.labelling root              print the run folder and nothing else
 
-Every command can be rerun at any time; state comes from the files under artifacts/labels/.
+Every command can be rerun at any time; state comes from the files in the run folder, which is
+artifacts/labels/<judge prompt version>/. The version is the one locked in project.json
+(labelling.prompt_version) unless --prompt-version names another; each version keeps its own folder.
 Commands that spend money need --yes. Keys come from .env and are never printed.
 """
 
@@ -27,7 +30,8 @@ from ..shared import REPO_ROOT, dataset_config
 from .costs import BudgetExceeded, budget_usd, judge_budgets
 from .finalize import finalize
 from .judge import AmbiguousBatch, FakeJudge, OutOfCredits, TransientError
-from .pipeline import LABELS_DIR, BatchesRejected, Labeller, load_prompts
+from .pipeline import LABELS_DIR, BatchesRejected, Labeller, VersionMismatch, load_prompts
+from .prompt import VERSIONS, NoVersionChosen, default_version
 from .smoke import run_smoke, smoke_report
 from .store import write_json_atomic
 
@@ -39,9 +43,13 @@ KEYS = {"claude": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
 PAID = {"smoke", "submit", "retry", "run"}
 
 
-def make_judges(names: list[str], fake: Path | None) -> dict:
+def make_judges(names: list[str], fake: Path | None, version: str) -> dict:
+    """The judges, all sending judge prompt `version`."""
     if fake:
-        return {name: FakeJudge(name, f"fake-{'ab'[i % 2]}", fake) for i, name in enumerate(names)}
+        return {
+            name: FakeJudge(name, f"fake-{'ab'[i % 2]}", fake, version=version)
+            for i, name in enumerate(names)
+        }
     judges = {}
     for name in names:
         if not os.environ.get(KEYS[name]):
@@ -49,11 +57,11 @@ def make_judges(names: list[str], fake: Path | None) -> dict:
         if name == "claude":
             from .anthropic_judge import AnthropicJudge
 
-            judges[name] = AnthropicJudge()
+            judges[name] = AnthropicJudge(version=version)
         else:
             from .openai_judge import OpenAIJudge
 
-            judges[name] = OpenAIJudge()
+            judges[name] = OpenAIJudge(version=version)
     return judges
 
 
@@ -148,10 +156,26 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m imr_training.labelling", description=__doc__.split("\n")[0])
     ap.add_argument(
         "command",
-        choices=["status", "estimate", "smoke", "submit", "collect", "retry", "build", "run", "finalize"],
+        choices=[
+            "status",
+            "estimate",
+            "smoke",
+            "submit",
+            "collect",
+            "retry",
+            "build",
+            "run",
+            "finalize",
+            "root",
+        ],
     )
     ap.add_argument("--prompts", type=Path, nargs="+", default=DEFAULT_PROMPTS)
-    ap.add_argument("--root", type=Path, default=LABELS_DIR)
+    ap.add_argument(
+        "--prompt-version",
+        choices=VERSIONS,
+        help="judge prompt version (default: labelling.prompt_version in project.json)",
+    )
+    ap.add_argument("--root", type=Path, help="run folder (default: artifacts/labels/<prompt version>)")
     ap.add_argument("--judges", default="claude,openai", help="comma separated; the first is judge A")
     ap.add_argument("--fake", type=Path, help="use fake judges whose server state lives in this folder")
     ap.add_argument("--yes", action="store_true", help="allow commands that spend money")
@@ -167,6 +191,17 @@ def main(argv: list[str] | None = None) -> int:
     except ImportError:
         pass
 
+    # Which prompt, and so which folder, before anything is created or sent
+    try:
+        version = args.prompt_version or default_version()
+    except NoVersionChosen as e:
+        print(f"Not started: {e}", file=sys.stderr)
+        return 8
+    root = args.root or LABELS_DIR / version
+    if args.command == "root":
+        print(root)
+        return 0
+
     names = [n.strip() for n in args.judges.split(",") if n.strip()]
     unknown = [n for n in names if n not in KEYS]
     if unknown:
@@ -177,23 +212,25 @@ def main(argv: list[str] | None = None) -> int:
     if missing:
         ap.error(f"prompt files not found: {missing}. Build the dataset first.")
 
-    judges = make_judges(names, args.fake)
-    lab = Labeller(
-        args.root, judges, load_prompts(args.prompts), cap=budget_usd(), judge_caps=judge_budgets()
-    )
+    judges = make_judges(names, args.fake, version)
+    try:
+        lab = Labeller(root, judges, load_prompts(args.prompts), cap=budget_usd(), judge_caps=judge_budgets())
+    except VersionMismatch as e:
+        print(f"Not started: {e}", file=sys.stderr)
+        return 9
     seed = dataset_config()["seed"]
     try:
         if args.command == "status":
             out = lab.status()
         elif args.command == "estimate":
             out = estimate_report(lab, names)
-            write_json_atomic(args.root / "estimate.json", out)
+            write_json_atomic(root / "estimate.json", out)
         elif args.command == "smoke":
             if len(names) != 2:
                 ap.error("the smoke test compares two judges")
             ran = run_smoke(lab, names, args.n, seed)
             out = smoke_report(lab, names[0], names[1], args.n, seed) | {"new_calls": ran}
-            write_json_atomic(args.root / "smoke" / "report.json", out)
+            write_json_atomic(root / "smoke" / "report.json", out)
         elif args.command == "submit":
             created = lab.submit(names, max_batches=args.max_batches)
             out = {"created": created, "status": lab.status()}

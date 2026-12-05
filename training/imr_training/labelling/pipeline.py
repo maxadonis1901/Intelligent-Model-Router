@@ -1,8 +1,9 @@
 """Resumable batch labelling (docs/SPEC.md B5 and Step 2).
 
-Everything lives under artifacts/labels/:
+A run lives in one folder per judge prompt version, artifacts/labels/<version>/:
 
-    manifest.json              every batch: local id, provider id, judge, model, prompt ids, status
+    manifest.json              the prompt version, and every batch: local id, provider id, judge, model,
+                               prompt ids, status
     batches/<judge>/<id>.jsonl one file per finished batch, every raw provider response kept
     retries/<judge>.jsonl      the one synchronous retry of a prompt whose batch reply was unusable
     tokens/<judge>.jsonl       real input-token counts from the provider's counting endpoint
@@ -13,6 +14,11 @@ A batch entry is written as `creating` before the provider is called and gets it
 after. If the process dies in between, the next run looks the batch up at the provider instead of
 creating a second one. Nothing is ever resubmitted while it is in flight or after it ran; a prompt's
 state is always derived from the files, so any command can be rerun at any point.
+
+A folder belongs to one prompt version for good. The version is written into manifest.json before
+the first reply or batch is saved, and a Labeller whose judges use another version is refused
+(VersionMismatch): replies to one prompt are never parsed, priced or combined as replies to another.
+Token counts need no such claim: each is stored under a hash of the model and the system prompt.
 """
 
 from __future__ import annotations
@@ -29,11 +35,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..shared import REPO_ROOT, project
-from .combine import combine
+from .combine import combine, one_judge
 from .costs import check_budget, estimate, price_for, reply_cost
 from .judge import NOT_RUN, Judge
-from .parse import ParseError, parse_label
-from .prompt import system_prompt
+from .parse import Label, ParseError, parse_label
+from .prompt import check_version, system_prompt
 from .store import append_jsonl, read_jsonl, write_json_atomic, write_jsonl_atomic
 
 LABELS_DIR = REPO_ROOT / "artifacts" / "labels"
@@ -77,13 +83,18 @@ def _ran(row: dict) -> bool:
     return not (err and err.split(":", 1)[0] in NOT_RUN)
 
 
-def _label(row: dict) -> tuple[str, int] | None:
+def _label(row: dict, version: str) -> Label | None:
+    """The label in a saved reply to prompt `version`, or None if it has none that can be used."""
     if row.get("error"):
         return None
     try:
-        return parse_label(row.get("text"))
+        return parse_label(row.get("text"), version)
     except ParseError:
         return None
+
+
+class VersionMismatch(RuntimeError):
+    """The judges, or the judges and the run folder, are on different judge prompt versions."""
 
 
 class Labeller:
@@ -101,6 +112,16 @@ class Labeller:
     ):
         self.root = Path(root)
         self.judges = judges
+        versions = {name: j.version for name, j in judges.items()}
+        if len(set(versions.values())) != 1:
+            raise VersionMismatch(f"the judges must use one judge prompt version, got {versions}")
+        self.version = check_version(next(iter(versions.values())))
+        recorded = self.recorded_version()
+        if recorded not in (None, self.version):
+            raise VersionMismatch(
+                f"{self.root} holds a run with judge prompt {recorded}, and this one uses {self.version}. "
+                "Each version keeps its own folder; nothing was read or written."
+            )
         self.prompts = {p.id: p for p in prompts}
         self.order = [p.id for p in prompts]
         self.cap = cap
@@ -118,11 +139,24 @@ class Labeller:
 
     def manifest(self) -> dict:
         if not self.manifest_path.exists():
-            return {"version": 1, "batches": []}
+            return {"version": 1, "prompt_version": self.version, "batches": []}
         return json.loads(self.manifest_path.read_text(encoding="utf-8"))
 
     def _save(self, m: dict) -> None:
+        m.setdefault("prompt_version", self.version)
         write_json_atomic(self.manifest_path, m)
+
+    def recorded_version(self) -> str | None:
+        """The judge prompt version this folder's run uses; None for a folder with no run yet.
+        A run from before versions were recorded used v3."""
+        if not self.manifest_path.exists():
+            return None
+        return json.loads(self.manifest_path.read_text(encoding="utf-8")).get("prompt_version", "v3")
+
+    def claim(self) -> None:
+        """Write this run's prompt version into the folder. Called before anything else is saved."""
+        if not self.manifest_path.exists():
+            self._save(self.manifest())
 
     def batch_file(self, judge: str, batch_id: str) -> Path:
         return self.root / "batches" / judge / f"{batch_id}.jsonl"
@@ -137,11 +171,11 @@ class Labeller:
         return self.root / "tokens" / f"{judge}.jsonl"
 
     # state ------------------------------------------------------------------------------------
-    def outcomes(self, judge: str) -> dict[str, tuple[str, tuple[str, int] | None]]:
+    def outcomes(self, judge: str) -> dict[str, tuple[str, Label | None]]:
         """Each prompt's state for one judge, derived from the files only."""
         m = self.manifest()
         in_flight, attempted, retried = set(), set(), set()
-        valid: dict[str, tuple[str, int]] = {}
+        valid: dict[str, Label] = {}
         for b in m["batches"]:
             if b["judge"] != judge or b["status"] in DEAD:
                 continue
@@ -149,14 +183,14 @@ class Labeller:
                 in_flight.update(b["prompt_ids"])
                 continue
             for row in read_jsonl(self.batch_file(judge, b["id"])):
-                label = _label(row)
+                label = _label(row, self.version)
                 if label:
                     valid.setdefault(row["prompt_id"], label)
                 elif _ran(row):
                     attempted.add(row["prompt_id"])
         for row in read_jsonl(self.retry_file(judge)):
             retried.add(row["prompt_id"])
-            label = _label(row)
+            label = _label(row, self.version)
             if label:
                 valid.setdefault(row["prompt_id"], label)
         out = {}
@@ -214,7 +248,7 @@ class Labeller:
 
     # token counts and estimates ----------------------------------------------------------------
     def _prompt_key(self, judge: Judge) -> str:
-        return hashlib.sha256(f"{judge.model}\n{system_prompt()}".encode()).hexdigest()[:16]
+        return hashlib.sha256(f"{judge.model}\n{system_prompt(self.version)}".encode()).hexdigest()[:16]
 
     def token_counts(self, judge_name: str, ids: list[str]) -> dict[str, int]:
         """Real input-token counts (system prompt included), cached so each prompt is counted once."""
@@ -373,6 +407,7 @@ class Labeller:
                     "id": None,
                     "judge": name,
                     "model": judge.model,
+                    "prompt_version": self.version,
                     "prompt_ids": chunk,
                     "status": "creating",
                     "created_at": time.time(),
@@ -471,8 +506,10 @@ class Labeller:
             judge = self.judges[name]
             for pid in ids:
                 reply = judge.label_one(pid, self.prompts[pid].text)
-                append_jsonl(self.retry_file(name), reply.to_row() | {"model": judge.model, "attempt": 1})
-                counts["valid" if _label(reply.to_row()) else "failed"] += 1
+                self.claim()
+                row = reply.to_row() | {"model": judge.model, "prompt_version": self.version, "attempt": 1}
+                append_jsonl(self.retry_file(name), row)
+                counts["valid" if _label(row, self.version) else "failed"] += 1
         return dict(counts)
 
     def status(self) -> dict:
@@ -483,6 +520,7 @@ class Labeller:
             judges[name] = {s: states.get(s, 0) for s in STATES}
         batches = Counter(f"{b['judge']}:{b['status']}" for b in m["batches"])
         return {
+            "prompt_version": self.version,
             "prompts": len(self.order),
             "judges": judges,
             "batches": dict(sorted(batches.items())),
@@ -493,13 +531,14 @@ class Labeller:
         }
 
     def build(self, judge_a: str, judge_b: str, path: Path | None = None) -> dict:
-        """Combine both judges into labels.jsonl. Rows without two valid labels are kept, marked."""
+        """Combine both judges into labels.jsonl. Rows without two valid labels are kept, marked,
+        with whatever the judge that did answer said."""
         oa, ob = self.outcomes(judge_a), self.outcomes(judge_b)
         rows, counts = [], Counter()
         for pid in self.order:
             p = self.prompts[pid]
             (sa, la), (sb, lb) = oa[pid], ob[pid]
-            row = {"id": pid, "split": p.split, "type_hint": p.type_hint}
+            row = {"id": pid, "split": p.split, "type_hint": p.type_hint, "prompt_version": self.version}
             if la and lb:
                 row |= {"status": "ok"} | combine(la, lb)
             else:
@@ -507,10 +546,8 @@ class Labeller:
                 row |= {
                     "status": "pending" if pending else "failed",
                     "judge_states": {judge_a: sa, judge_b: sb},
-                    "complexity_a": la[1] if la else None,
-                    "complexity_b": lb[1] if lb else None,
-                    "type_a": la[0] if la else None,
-                    "type_b": lb[0] if lb else None,
+                    **one_judge(la, "a"),
+                    **one_judge(lb, "b"),
                 }
             counts[row["status"]] += 1
             rows.append(row)
