@@ -8,10 +8,19 @@ import pytest
 from imr_training.labelling import prompt as prompt_module
 from imr_training.labelling.__main__ import main
 from imr_training.labelling.anthropic_judge import AnthropicJudge
+from imr_training.labelling.costs import BudgetExceeded
 from imr_training.labelling.judge import FakeJudge, fake_label
 from imr_training.labelling.openai_judge import OpenAIJudge
 from imr_training.labelling.parse import parse_label
-from imr_training.labelling.pipeline import LABELS_DIR, Labeller, Prompt, VersionMismatch, load_prompts
+from imr_training.labelling.pipeline import (
+    LABELS_DIR,
+    Labeller,
+    Ledger,
+    Prompt,
+    VersionMismatch,
+    load_prompts,
+    run_folders,
+)
 from imr_training.labelling.prompt import (
     VERSIONS,
     NoVersionChosen,
@@ -274,3 +283,79 @@ def test_smoke_sample_keeps_to_the_grid(tmp_path):
     chosen = pick_smoke(grid + asks, 115, seed=1)
     assert len(chosen) == 115 and {p.pool for p in chosen} == {"grid"}
     assert len(pick_smoke(asks, 10, seed=1)) == 10  # nothing but a pool: still a sample
+
+
+# ------------------------------------------------------------------ one budget for every version's folder
+
+
+def beside(tmp_path, version, cap, parent="labels", judge_caps=None):
+    """A run of `version` in <parent>/<version>, as the CLI lays run folders out."""
+    judges = {
+        name: FakeJudge(name, model, tmp_path / "server" / parent / version, version=version)
+        for name, model in (("claude", "fake-a"), ("openai", "fake-b"))
+    }
+    root = tmp_path / parent / version
+    return Labeller(root, judges, prompts(), cap=cap, judge_caps=judge_caps, batch_size=6, workers=2)
+
+
+def full_run_usd(lab):
+    return sum(lab.estimate_usd(name, lab.order, batch=True) for name in BOTH)
+
+
+def test_run_folders_side_by_side_spend_from_one_cap(tmp_path):
+    """Each prompt version has its own folder; three versions must not each spend up to the cap."""
+    first = beside(tmp_path, "v3", cap=80.0)
+    first.submit(BOTH)
+    first.collect(BOTH)
+    paid = Ledger.read(first.root).used()
+    assert paid > 0
+
+    second = beside(tmp_path, "v4", cap=80.0)
+    second.cap = full_run_usd(second) * 1.2  # room for this run alone, not for it and the first
+    assert second.spent_total() == pytest.approx(paid)  # the cap's figures cover both folders
+    with pytest.raises(BudgetExceeded):
+        second.submit(BOTH)
+    assert not second.manifest_path.exists()  # refused before anything was sent or recorded
+
+    alone = beside(tmp_path, "v4", cap=second.cap, parent="another-budget")
+    assert len(alone.submit(BOTH)) == 4
+
+
+def test_batches_still_running_in_another_folder_count_too(tmp_path):
+    first = beside(tmp_path, "v3", cap=80.0)
+    first.submit(BOTH)  # nothing collected: only estimates so far
+    assert Ledger.read(first.root).spent == {} and Ledger.read(first.root).used() > 0
+    second = beside(tmp_path, "v4", cap=80.0)
+    second.cap = full_run_usd(second) * 1.2
+    with pytest.raises(BudgetExceeded):
+        second.submit(BOTH)
+
+
+def test_a_judges_own_cap_covers_every_folder_as_well(tmp_path):
+    first = beside(tmp_path, "v3", cap=80.0)
+    first.submit(BOTH)
+    first.collect(BOTH)
+    second = beside(tmp_path, "v4", cap=80.0)
+    second.judge_caps = {"openai": second.estimate_usd("openai", second.order, batch=True) * 1.2}
+    with pytest.raises(BudgetExceeded) as e:
+        second.submit(BOTH)
+    assert "OPENAI_BUDGET_USD" in str(e.value)
+
+
+def test_smoke_and_retry_replies_in_another_folder_are_counted(tmp_path):
+    first = beside(tmp_path, "v3", cap=80.0)
+    run_smoke(first, BOTH, 4, seed=1)
+    ledger = Ledger.read(first.root)
+    assert set(ledger.spent) == {"claude", "openai"} and ledger.in_flight == {}
+    assert beside(tmp_path, "v4", cap=80.0).spent_total() == pytest.approx(ledger.used())
+
+
+def test_status_says_which_folders_the_budget_covers(tmp_path):
+    first = beside(tmp_path, "v3", cap=80.0)
+    first.submit(BOTH)
+    (tmp_path / "labels" / "notes").mkdir()  # not a run folder
+    status = beside(tmp_path, "v4", cap=80.0).status()
+    assert status["budget_covers"] == ["v3", "v4"]
+    assert status["in_flight_estimate_usd"] > 0 and status["spent_usd"] == {"claude": 0, "openai": 0}
+    assert run_folders(tmp_path / "labels") == [tmp_path / "labels" / "v3"]
+    assert run_folders(tmp_path / "nowhere") == []

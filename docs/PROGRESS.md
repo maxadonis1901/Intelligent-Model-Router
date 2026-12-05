@@ -88,3 +88,8 @@ Each line: what was decided, why, and what it costs if wrong.
   repository. Cost if wrong: a source would have to be pulled and the build repeated.
 - Part 4. `docs/DATASET-REPORT.md` prints three sample prompts per pool, so real coding-agent prompts
   appear there. They are MIT-licensed, self-published and passed the secrets filter.
+- Part 1 (after the security review). One budget covers every run folder under the same parent, so
+  the folders of v3, v4 and v4r spend from a single total cap and a single cap per judge (`Ledger` in
+  `labelling/pipeline.py`). Why: with one folder per version, three versions could each have spent
+  up to the cap. Cost if wrong: a labelling run counts the smoke test of another version against its
+  cap and stops a few cents early; `status` names the folders it counted (`budget_covers`).

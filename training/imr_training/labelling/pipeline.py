@@ -19,6 +19,9 @@ A folder belongs to one prompt version for good. The version is written into man
 the first reply or batch is saved, and a Labeller whose judges use another version is refused
 (VersionMismatch): replies to one prompt are never parsed, priced or combined as replies to another.
 Token counts need no such claim: each is stored under a hash of the model and the system prompt.
+
+One budget covers every run folder under the same parent, so the folders of three prompt versions
+spend from a single cap (Ledger).
 """
 
 from __future__ import annotations
@@ -100,6 +103,49 @@ def _label(row: dict, version: str) -> Label | None:
 
 class VersionMismatch(RuntimeError):
     """The judges, or the judges and the run folder, are on different judge prompt versions."""
+
+
+def run_folders(parent: Path) -> list[Path]:
+    """The run folders directly under `parent`: those with a run record or saved replies."""
+    if not parent.is_dir():
+        return []
+    marks = ("manifest.json", "smoke", "retries")
+    return sorted(p for p in parent.iterdir() if p.is_dir() and any((p / m).exists() for m in marks))
+
+
+@dataclass(frozen=True)
+class Ledger:
+    """Dollars per judge: paid for replies, and promised to batches still running at the provider."""
+
+    spent: dict[str, float]
+    in_flight: dict[str, float]
+
+    @classmethod
+    def read(cls, *roots: Path) -> Ledger:
+        """What the run folders `roots` have cost so far, from their files alone.
+
+        Batch replies cost the batch price; smoke and retry replies cost the list price."""
+        spent, in_flight = Counter(), Counter()
+        for root in roots:
+            record = root / "manifest.json"
+            batches = json.loads(record.read_text(encoding="utf-8"))["batches"] if record.exists() else []
+            for b in batches:
+                if b["status"] == "collected":
+                    rows = read_jsonl(root / "batches" / b["judge"] / f"{b['id']}.jsonl")
+                    spent[b["judge"]] += sum(reply_cost(r.get("usage"), b["model"], batch=True) for r in rows)
+                elif b["status"] in LIVE:
+                    in_flight[b["judge"]] += b.get("estimate_usd", 0.0)
+            for kind in ("retries", "smoke"):
+                for path in sorted((root / kind).glob("*.jsonl")):
+                    rows = read_jsonl(path)
+                    spent[path.stem] += sum(reply_cost(r.get("usage"), r["model"], batch=False) for r in rows)
+        return cls(dict(spent), dict(in_flight))
+
+    def used(self, judge: str | None = None) -> float:
+        """Spent plus in flight, for one judge or for all of them."""
+        if judge is None:
+            return sum(self.spent.values()) + sum(self.in_flight.values())
+        return self.spent.get(judge, 0.0) + self.in_flight.get(judge, 0.0)
 
 
 class Labeller:
@@ -212,44 +258,35 @@ class Labeller:
                 out[pid] = ("missing", None)
         return out
 
-    def spent(self, judge: str) -> float:
-        """Actual dollars from reported usage.
+    # money: every figure below covers this run and each run folder beside it ----------------------
+    def budget_folders(self) -> list[Path]:
+        return sorted({self.root, *run_folders(self.root.parent)})
 
-        Batch replies cost the batch price; smoke and retry replies cost the list price."""
-        usd = 0.0
-        for b in self.manifest()["batches"]:
-            if b["judge"] == judge and b["status"] == "collected":
-                rows = read_jsonl(self.batch_file(judge, b["id"]))
-                usd += sum(reply_cost(r.get("usage"), b["model"], batch=True) for r in rows)
-        for path in (self.retry_file(judge), self.smoke_file(judge)):
-            usd += sum(reply_cost(r.get("usage"), r["model"], batch=False) for r in read_jsonl(path))
-        return usd
+    def ledger(self) -> Ledger:
+        return Ledger.read(*self.budget_folders())
+
+    def spent(self, judge: str) -> float:
+        """Actual dollars from reported usage."""
+        return self.ledger().spent.get(judge, 0.0)
 
     def spent_total(self) -> float:
-        return sum(self.spent(j) for j in self._all_judge_names())
+        return sum(self.ledger().spent.values())
 
     def committed(self, judge: str | None = None) -> float:
         """Estimated dollars of batches still in flight (of one judge, or all)."""
-        return sum(
-            b.get("estimate_usd", 0.0)
-            for b in self.manifest()["batches"]
-            if b["status"] in LIVE and judge in (None, b["judge"])
-        )
+        in_flight = self.ledger().in_flight
+        return sum(in_flight.values()) if judge is None else in_flight.get(judge, 0.0)
 
     def check(self, new: dict[str, float]) -> None:
         """BudgetExceeded if new estimated dollars per judge would pass the total cap or a judge's cap."""
-        check_budget(self.spent_total(), self.committed(), sum(new.values()), self.cap)
+        ledger = self.ledger()
+        spent, in_flight = sum(ledger.spent.values()), sum(ledger.in_flight.values())
+        check_budget(spent, in_flight, sum(new.values()), self.cap)
         for name, usd in new.items():
             if name in self.judge_caps:
                 env = project()["labelling"]["judge_budget_env"].get(name, name)
-                check_budget(self.spent(name), self.committed(name), usd, self.judge_caps[name], env)
-
-    def _all_judge_names(self) -> list[str]:
-        names = set(self.judges)
-        names.update(b["judge"] for b in self.manifest()["batches"])
-        names.update(p.stem for p in (self.root / "smoke").glob("*.jsonl"))
-        names.update(p.stem for p in (self.root / "retries").glob("*.jsonl"))
-        return sorted(names)
+                mine = ledger.spent.get(name, 0.0), ledger.in_flight.get(name, 0.0)
+                check_budget(*mine, usd, self.judge_caps[name], env)
 
     # token counts and estimates ----------------------------------------------------------------
     def _prompt_key(self, judge: Judge) -> str:
@@ -518,7 +555,7 @@ class Labeller:
         return dict(counts)
 
     def status(self) -> dict:
-        m = self.manifest()
+        m, ledger = self.manifest(), self.ledger()
         judges = {}
         for name in self.judges:
             states = Counter(state for state, _ in self.outcomes(name).values())
@@ -529,10 +566,13 @@ class Labeller:
             "prompts": len(self.order),
             "judges": judges,
             "batches": dict(sorted(batches.items())),
-            "spent_usd": {j: round(self.spent(j), 4) for j in self._all_judge_names()},
-            "in_flight_estimate_usd": round(self.committed(), 4),
+            "spent_usd": {
+                j: round(ledger.spent.get(j, 0.0), 4) for j in sorted({*self.judges, *ledger.spent})
+            },
+            "in_flight_estimate_usd": round(sum(ledger.in_flight.values()), 4),
             "cap_usd": self.cap,
             "judge_caps_usd": self.judge_caps,
+            "budget_covers": [p.name for p in self.budget_folders()],
         }
 
     def build(self, judge_a: str, judge_b: str, path: Path | None = None) -> dict:
