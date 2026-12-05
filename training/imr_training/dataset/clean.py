@@ -1,8 +1,9 @@
 """Cleaning rules for dataset prompts (docs/SPEC.md, Step 1, "Clean").
 
 English only (translation prompts excepted), at most 6,000 characters keeping the start and the end,
-no empty prompts, and for real-user sources no rows with obvious personal data. Everything here is
-pure and deterministic.
+no empty prompts, and for real-user sources no rows with obvious personal data. Prompts from real
+sessions with coding agents are also dropped when they hold a secret: a key, a token, a password or
+a home folder that names its owner. Everything here is pure and deterministic.
 """
 
 from __future__ import annotations
@@ -36,6 +37,67 @@ _DOC_EMAIL_DOMAINS = re.compile(r"@(?:[\w-]+\.)*(?:example\.(?:com|org|net)|test
 _PHONE = re.compile(r"(?<![\w.])(?:\+\d{1,3}[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s.-])\d{3}[\s.-]\d{4}(?![\w.])")
 _SSN = re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)")
 _CARD = re.compile(r"(?<!\d)(?:\d{4}[ -]){3}\d{4}(?!\d)")
+
+# Secrets. A matching prompt is dropped, never edited, so these lean towards catching too much.
+_PRIVATE_KEY = re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY")
+_TOKEN = re.compile(
+    r"""(?x)(?<![A-Za-z0-9])(?:
+      sk-(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{20,}                        # OpenAI, Anthropic, OpenRouter
+    | [spr]k_(?:live|test)_[A-Za-z0-9]{16,}                            # Stripe
+    | gh[pousr]_[A-Za-z0-9]{30,}                                       # GitHub
+    | github_pat_[A-Za-z0-9_]{30,}
+    | glpat-[A-Za-z0-9_-]{20,}                                         # GitLab
+    | hf_[A-Za-z0-9]{30,}                                              # Hugging Face
+    | (?:gsk|r8|npm)_[A-Za-z0-9]{30,}                                  # Groq, Replicate, npm
+    | xai-[A-Za-z0-9]{30,}
+    | pypi-[A-Za-z0-9_-]{40,}
+    | A[KS]IA[0-9A-Z]{16}                                              # AWS access key id
+    | xox[abeoprs]-[A-Za-z0-9-]{20,}                                   # Slack
+    | AIza[0-9A-Za-z_-]{35}                                            # Google
+    | shp(?:at|ca|pa|ss)_[A-Za-z0-9]{30,}                              # Shopify
+    | dop_v1_[a-f0-9]{40,}                                             # DigitalOcean
+    | SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}                       # SendGrid
+    | \d{8,10}:AA[A-Za-z0-9_-]{32,}                                    # Telegram bot
+    | eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}    # JSON web token
+    )"""
+)
+_BEARER = re.compile(r"(?i)\bbearer\s+([A-Za-z0-9._~+/=-]{20,})")
+_URL_PASSWORD = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s/:@]+:([^\s/@]+)@[^\s/]")
+_ASSIGNED = re.compile(
+    r"""(?ix)(?:api[_-]?key|secret(?:[_-]?key)?|access[_-]?key|private[_-]?key|token|passwd|password|pwd)
+    \s*[:=]\s*["']?([^\s"']{8,})"""
+)
+# 32 or more letters and digits in one run: what a key with no known prefix looks like
+_RANDOM = re.compile(r"(?<![A-Za-z0-9])[A-Za-z0-9]{32,}(?![A-Za-z0-9])")
+_HOME = re.compile(r"(?:(?<![\w.-])/(?:Users|home)/|\b[A-Za-z]:\\Users\\)([A-Za-z0-9._-]+)")
+# Account names that say nothing about a person: documentation placeholders and service accounts
+_ANYONE = frozenset(
+    """
+    user users username yourname your_username your-username name me you shared public default guest
+    admin administrator root ubuntu debian centos ec2-user opc pi runner runneradmin vagrant docker
+    app node vscode codespace gitpod coder dev developer jovyan circleci travis jenkins deploy git
+    www www-data project projects workspace work sandbox agent claude
+    """.split()  # noqa: SIM905
+)
+_PLACEHOLDER = re.compile(
+    r"(?i)your|example|placeholder|changeme|redacted|xxx|environ|getenv|process\.env"
+    r"|\*\*\*|\.\.\.|[<>${}()\[\]%]"
+)
+
+
+def _mixed(value: str) -> bool:
+    """Letters and digits together, as in a generated credential."""
+    return any(c.isdigit() for c in value) and any(c.isalpha() for c in value)
+
+
+def _looks_real(value: str) -> bool:
+    """A value that could be a real credential and not a placeholder or a lookup in code."""
+    return _mixed(value) and not _PLACEHOLDER.search(value)
+
+
+def _looks_random(value: str) -> bool:
+    """Upper case, lower case and digits together. A lower-case hex digest (a commit, a sha256) is not."""
+    return _mixed(value) and value != value.lower() and value != value.upper()
 
 
 def normalise_whitespace(text: str) -> str:
@@ -87,6 +149,30 @@ def has_personal_data(text: str) -> bool:
     return bool(_PHONE.search(text) or _SSN.search(text) or _CARD.search(text))
 
 
+def find_secret(text: str) -> str | None:
+    """The kind of secret in the text, or None.
+
+    Kinds: private_key, token (a provider's key format), bearer, url_password, assignment
+    (`API_KEY=...`, `password: ...`), random (a long random-looking string) and home_path (a home
+    folder that names its owner).
+    """
+    if _PRIVATE_KEY.search(text):
+        return "private_key"
+    if _TOKEN.search(text):
+        return "token"
+    if any(_looks_real(m.group(1)) for m in _BEARER.finditer(text)):
+        return "bearer"
+    if any(not _PLACEHOLDER.search(m.group(1)) for m in _URL_PASSWORD.finditer(text)):
+        return "url_password"
+    if any(_looks_real(m.group(1)) for m in _ASSIGNED.finditer(text)):
+        return "assignment"
+    if any(_looks_random(m.group(0)) for m in _RANDOM.finditer(text)):
+        return "random"
+    if any(m.group(1).lower() not in _ANYONE for m in _HOME.finditer(text)):
+        return "home_path"
+    return None
+
+
 class _HTMLToText(HTMLParser):
     """Stack Exchange bodies are HTML: keep code blocks fenced, list items and paragraphs."""
 
@@ -127,17 +213,21 @@ def html_to_text(markup: str) -> str:
 
 
 def clean(
-    text: str | None, *, real_user: bool = False, any_language: bool = False
+    text: str | None, *, real_user: bool = False, any_language: bool = False, secrets: bool = False
 ) -> tuple[str | None, str | None]:
     """Return (cleaned text, None) or (None, reason it was dropped).
 
     `any_language` skips the English check, for translation prompts that carry foreign text.
+    `secrets` drops a prompt that holds a secret, with the reason `secret_<kind>`; the whole text is
+    checked, before the length cap.
     """
     if text is None:
         return None, "empty"
     text = normalise_whitespace(text)
     if not text:
         return None, "empty"
+    if secrets and (kind := find_secret(text)):
+        return None, f"secret_{kind}"
     if not any_language and not is_english(text):
         return None, "not_english"
     if real_user and has_personal_data(text):

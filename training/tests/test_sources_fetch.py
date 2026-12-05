@@ -7,7 +7,7 @@ import random
 
 import pytest
 
-from imr_training.dataset import fetch, hf_sources, se_sources, sources
+from imr_training.dataset import fetch, hf_more, hf_sources, hub, se_sources, sources
 from imr_training.dataset.record import LEVELS, Record
 from imr_training.shared import grid_types
 
@@ -226,3 +226,132 @@ def test_numina_numbering_and_apps_navigation_are_removed():
 def test_weak_sources_stay_out():
     keys = {s.key for s in sources.SOURCES}
     assert not keys & {"snips", "massive", "instruction-poems"}
+
+
+# --- gated datasets ------------------------------------------------------------------------------
+
+
+class _FakeFS:
+    def __init__(self, token=None):
+        self.token = token
+
+
+def _hub(monkeypatch, token):
+    monkeypatch.setattr(hub, "HfFileSystem", _FakeFS)
+    monkeypatch.setattr(hub, "_fs", None)
+    monkeypatch.setattr(hub, "_load_env", lambda: None)  # never the real .env in a test
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    if token:
+        monkeypatch.setenv("HF_TOKEN", token)
+    return hub
+
+
+def test_gated_read_uses_the_token_and_other_reads_stay_anonymous(monkeypatch):
+    hub = _hub(monkeypatch, " hf_made_up \n")
+    anonymous = hub.fs()
+    assert anonymous.token is None
+    with hub.signed_in("org/gated"):
+        assert hub.fs().token == "hf_made_up"
+    assert hub.fs() is anonymous
+
+
+def test_gated_read_without_a_token_says_what_to_do(monkeypatch):
+    hub = _hub(monkeypatch, None)
+    with pytest.raises(hub.GatedAccess) as e, hub.signed_in("org/gated"):
+        pass
+    message = str(e.value)
+    assert "HF_TOKEN" in message and "https://huggingface.co/datasets/org/gated" in message
+
+
+def test_gated_read_refused_says_what_to_do_and_never_shows_the_token(monkeypatch):
+    hub = _hub(monkeypatch, "hf_made_up")
+    with pytest.raises(hub.GatedAccess) as e, hub.signed_in("org/gated"):
+        raise PermissionError("403 Forbidden for token hf_made_up")
+    assert "accept" in str(e.value) and "hf_made_up" not in str(e.value)
+    assert hub.fs().token is None  # the anonymous reader is back even after a failure
+    with pytest.raises(ZeroDivisionError), hub.signed_in("org/gated"):
+        raise ZeroDivisionError("any other error passes through untouched")
+
+
+# ------------------------------------------------------------------ added pools
+
+
+def test_short_asks_are_the_utterances_as_typed_spread_over_intents(monkeypatch):
+    names = ["calendar", "oos", "todo_list"]
+    files = {
+        "train": [("what is on my calendar tomorrow", 0), ("asdf qwer", 1), ("add milk to my list", 2)]
+        + [(f"am i free on day {i}", 0) for i in range(60)],
+        "validation": [("what are my upcoming tasks", 2)],
+        "test": [],
+    }
+
+    def table(repo, filename, columns=None, revision=None):
+        assert (repo, revision) == ("clinc/clinc_oos", "main")
+        return [{"text": t, "intent": i} for t, i in files[filename.split("/")[1].split("-")[0]]]
+
+    monkeypatch.setattr(hf_more.hub, "table", table)
+    monkeypatch.setattr(hf_more.hub, "label_names", lambda repo, filename, column, revision=None: names)
+    out = hf_more.short_asks(random.Random(1))
+    by_id = {r.source_id: r for r in out}
+    # the same id and URL the classification source gives this utterance, so the build can tell
+    assert by_id["train-0"].text == "what is on my calendar tomorrow"
+    assert by_id["train-0"].source_url == "https://github.com/clinc/oos-eval"
+    assert by_id["validation-0"].extra["stratum"] == "todo_list"
+    assert "train-1" not in by_id  # out of scope: not an ask the assistant understands
+    per_intent = {}
+    for r in out:
+        per_intent[r.extra["stratum"]] = per_intent.get(r.extra["stratum"], 0) + 1
+    assert per_intent == {"calendar": hf_more.ASKS_PER_INTENT, "todo_list": 2}
+    assert {(r.type_hint, r.level_hint) for r in out} == {("conversation", "L1")}
+    again = hf_more.short_asks(random.Random(1))
+    assert [r.source_id for r in again] == [r.source_id for r in out]
+
+
+def test_label_names_come_from_the_file_itself(tmp_path, monkeypatch):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    features = {"info": {"features": {"intent": {"names": ["a", "b"]}, "text": {"dtype": "string"}}}}
+    schema = pa.schema(
+        [("text", pa.string()), ("intent", pa.int64())], metadata={"huggingface": json.dumps(features)}
+    )
+    path = tmp_path / "f.parquet"
+    pq.write_table(pa.table({"text": ["x"], "intent": [1]}, schema=schema), path)
+    monkeypatch.setattr(hub, "download", lambda repo, filename, revision=None: str(path))
+    assert hub.label_names("org/set", "f.parquet", "intent") == ["a", "b"]
+    with pytest.raises(KeyError):
+        hub.label_names("org/set", "f.parquet", "text")
+
+
+def test_pool_sources_are_marked_in_the_registry():
+    by_key = sources.by_key()
+    asks = by_key["clinc150-asks"]
+    assert (asks.pool, asks.real_user, asks.scan_secrets) == ("short_ask", True, False)
+    assert asks.licence == by_key["clinc150"].licence and asks.republish is True
+    pools = {s.pool for s in sources.SOURCES}
+    assert pools <= set(sources.POOLS) and "grid" in pools
+    # a prompt from somebody's coding session is scanned for secrets before it can enter the dataset
+    assert all(s.scan_secrets for s in sources.SOURCES if s.pool == "coding_agent")
+
+
+def test_load_pool_carries_the_pool_and_the_secrets_flag(tmp_path, monkeypatch):
+    from imr_training.dataset import build
+
+    def one(key):
+        return lambda rng: [Record(f"a prompt from {key}", "conversation", "L1", "", "1", "", "")]
+
+    made = [
+        sources.S("plain", "Plain", "https://example.org/p", "MIT", True, one("plain"), "conversation"),
+        sources.S(
+            "agents", "Agents", "https://example.org/a", "MIT", True, one("agents"), "conversation",
+            pool="coding_agent", scan_secrets=True,
+        ),
+    ]  # fmt: skip
+    monkeypatch.setattr(build, "SOURCES", made)
+    for src in made:
+        fetch.fetch_one(src, tmp_path)
+    pool, missing = build.load_pool(tmp_path)
+    extras = {r.source: r.extra for r in pool}
+    assert not missing
+    assert "pool" not in extras["plain"] and "scan_secrets" not in extras["plain"]
+    assert extras["agents"]["pool"] == "coding_agent" and extras["agents"]["scan_secrets"] is True

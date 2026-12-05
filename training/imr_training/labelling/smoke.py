@@ -39,8 +39,10 @@ def _interleave_levels(items: list[Prompt], rng: random.Random) -> list[Prompt]:
 
 
 def pick_smoke(prompts: list[Prompt], n: int, seed: int) -> list[Prompt]:
-    """n training prompts spread evenly over types, and within each type over levels."""
+    """n training prompts spread evenly over types, and within each type over levels. Grid prompts only
+    when there are any: outside the grid the type and level hints are placeholders."""
     pool = [p for p in prompts if p.split == "train"] or list(prompts)
+    pool = [p for p in pool if p.pool == "grid"] or pool
     by_type: dict[str, list[Prompt]] = defaultdict(list)
     for p in pool:
         by_type[p.type_hint].append(p)

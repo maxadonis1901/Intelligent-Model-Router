@@ -9,9 +9,11 @@ German:". Licences are in `sources.py`.
 from __future__ import annotations
 
 import random
+from collections import defaultdict
 
 from . import hub
 from .hf_sources import _list, cap, rec
+from .record import Record
 from .wrap import wrap
 
 MAIN = "main"
@@ -132,13 +134,17 @@ def banking77(rng: random.Random):
     return cap(out, rng, 700)
 
 
+CLINC = "clinc/clinc_oos"
+CLINC_URL = "https://github.com/clinc/oos-eval"
+CLINC_FILES = {split: f"plus/{split}-00000-of-00001.parquet" for split in ("train", "validation", "test")}
+ASKS_PER_INTENT = 30  # 150 intents x 30 candidates; the build takes 1,000, evenly over the intents
+
+
 def clinc(rng: random.Random):
     """CLINC150: assistant queries over 150 intents plus out-of-scope ones; classify the intent (L1, L2)."""
     out = []
-    for split in ("train", "validation", "test"):
-        for i, r in enumerate(
-            hub.table("clinc/clinc_oos", f"plus/{split}-00000-of-00001.parquet", revision=MAIN)
-        ):
+    for split, file in CLINC_FILES.items():
+        for i, r in enumerate(hub.table(CLINC, file, revision=MAIN)):
             level = "L2" if rng.random() < 0.3 else "L1"
             out.append(
                 rec(
@@ -146,10 +152,33 @@ def clinc(rng: random.Random):
                     "extraction_classification",
                     level,
                     f"{split}-{i}",
-                    "https://github.com/clinc/oos-eval",
+                    CLINC_URL,
                 )
             )
     return cap(out, rng, 700)
+
+
+def short_asks(rng: random.Random):
+    """CLINC150 as people typed it: one short ask to an assistant per row, nothing added ("what is on my
+    calendar tomorrow"). Out-of-scope rows are left out. Each row keeps the id `clinc` gives it, so the
+    build can drop an utterance the classification source already uses.
+
+    The type and level are placeholders (the judges decide both); the intent is what the pool is spread over.
+    """
+    by_intent: dict[str, list[Record]] = defaultdict(list)
+    for split, file in CLINC_FILES.items():
+        names = hub.label_names(CLINC, file, "intent", revision=MAIN)
+        for i, r in enumerate(hub.table(CLINC, file, revision=MAIN)):
+            intent = names[r["intent"]]
+            if intent != "oos":
+                by_intent[intent].append(
+                    rec(r["text"], "conversation", "L1", f"{split}-{i}", CLINC_URL, stratum=intent)
+                )
+    out = []
+    for intent in sorted(by_intent):
+        asks = by_intent[intent]
+        out += asks if len(asks) <= ASKS_PER_INTENT else rng.sample(asks, ASKS_PER_INTENT)
+    return out
 
 
 def few_nerd(rng: random.Random):

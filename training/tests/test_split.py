@@ -87,6 +87,33 @@ def test_full_size_split():
     assert counts == {"train": 27000, "validation": 1500, "test": 1500}
 
 
+def test_a_pool_of_sessions_splits_to_its_exact_sizes_and_keeps_each_session_whole():
+    """The coding-agent pool at full size: 2,000 prompts from sessions of one to three prompts."""
+    recs, session = [], 0
+    while len(recs) < 2000:
+        size = min(1 + session % 3, 2000 - len(recs))
+        band = ("one-liner", "short", "medium", "long")[session % 4]
+        recs += [
+            Record(
+                f"s{session}-{i}",
+                "agent_tool_use",
+                "L3",
+                "agent-sessions",
+                f"{session}:{i}",
+                "",
+                "MIT",
+                extra={"group": f"s{session}", "stratum": band},
+            )
+            for i in range(size)
+        ]
+        session += 1
+    counts = split(recs, {"validation": 100, "test": 100}, random.Random("20261125:coding_agent:split"))
+    assert counts == {"train": 1800, "validation": 100, "test": 100}
+    where = {}
+    for r in recs:
+        assert where.setdefault(r.extra["group"], r.split) == r.split
+
+
 def test_bad_sizes_rejected():
     with pytest.raises(ValueError):
         split(make(), {"validation": 1000, "test": 1000}, random.Random(0))

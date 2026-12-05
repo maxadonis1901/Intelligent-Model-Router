@@ -28,13 +28,14 @@
   ],
   "dataset": {
     "seed": 20261125,
-    "total": 30000,
+    "total": 33000,
     "per_type": 1280,
     "per_cell": 256,
     "short_followups": 560,
+    "pools": { "short_ask": 1000, "coding_agent": 2000 },
     "synthetic_max_share_per_type": 0.30,
     "max_chars": 6000,
-    "splits": { "train": 27000, "validation": 1500, "test": 1500 },
+    "splits": { "train": 29700, "validation": 1650, "test": 1650 },
     "gold_per_type": 18
   },
   "model": {

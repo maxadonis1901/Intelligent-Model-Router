@@ -2,15 +2,18 @@
 
 Written by `python -m imr_training.dataset.build` from the seed in `project.json`; do not edit by hand.
 
-- `questions.jsonl`: 30000 prompts (train 27000, validation 1500, test 1500), one JSON object per line.
+- `questions.jsonl`: 33000 prompts (train 29700, validation 1650, test 1650), one JSON object per line.
 - `gold.jsonl`: 414 held-out prompts for human labelling. No model trains on them.
 - `labels.jsonl` (after labelling): both judges' answers and the averaged labels.
 
-Every prompt was written by a person, except 516 (1.7%) marked `synthetic: true`, which public datasets
+Every prompt was written by a person, except 516 (1.6%) marked `synthetic: true`, which public datasets
 generated with a language model. No prompt was written for this project.
 `followup: true` marks the real short follow-up messages taken from later turns of chats.
+`pool` says which part of the dataset a row belongs to: `grid` (the types below, every level),
+`followup`, `short_ask` (one-line asks to an assistant) or `coding_agent` (prompts typed in
+coding-agent sessions). Outside the grid, `type_hint` and `level_hint` are placeholders.
 
-Fields: `id`, `text`, `type_hint`, `level_hint`, `source`, `source_id`, `source_url`, `licence`, `attribution`, `synthetic`, `followup`, `split`.
+Fields: `id`, `text`, `type_hint`, `level_hint`, `source`, `source_id`, `source_url`, `licence`, `attribution`, `synthetic`, `followup`, `pool`, `split`.
 `type_hint` and `level_hint` come from the source and only steer sampling; the labels
 come from two LLM judges.
 
@@ -23,18 +26,18 @@ that and share alike. Full source list with licences: `data/SOURCES.md`.
 | Licence | Prompts |
 |---|---:|
 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) | 13172 |
-| MIT | 4156 |
+| MIT | 6156 |
 | CC-BY-4.0 | 2640 |
 | CC-BY-SA-4.0 | 2414 |
 | ODC-BY-1.0 | 2294 |
 | Apache-2.0 | 1571 |
+| CC-BY-3.0 | 1156 |
 | CC-BY-SA-3.0 | 902 |
 | Per repository (permissive) | 827 |
 | ODC-BY | 731 |
 | MIT (dataset); each file keeps its repository's permissive licence | 720 |
 | CC0-1.0 | 564 |
 | MIT (dataset card) | 267 |
-| CC-BY-3.0 | 156 |
 
 ## Prompts per type
 
@@ -64,15 +67,19 @@ that and share alike. Full source list with licences: `data/SOURCES.md`.
 | agent_tool_use | 256 | 256 | 256 | 512 | 0 | 1280 |
 | conversation | 256 | 256 | 768 | 0 | 0 | 1280 |
 | follow-ups | | | | | | 560 |
+| short asks | | | | | | 1000 |
+| coding-agent prompts | | | | | | 2000 |
 
 ## Prompts per source
 
 | Source | Prompts | Licence |
 |---|---:|---|
+| agent-sessions | 2000 | MIT |
 | se-stackoverflow | 2000 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | wildchat | 1997 | ODC-BY-1.0 |
 | se-softwareengineering | 1291 | CC BY-SA (2.5, 3.0 or 4.0 per post, kept on every row) |
 | ntrex | 1027 | CC-BY-SA-4.0 |
+| clinc150-asks | 1000 | CC-BY-3.0 |
 | swebench | 976 | MIT |
 | dolly | 845 | CC-BY-SA-3.0 |
 | codesearchnet | 816 | Per repository (permissive) |
@@ -175,4 +182,4 @@ that and share alike. Full source list with licences: `data/SOURCES.md`.
 | theoremqa | 26 | MIT |
 | toolace | 2 | Apache-2.0 |
 
-sha256 of questions.jsonl: `1949e87a41f4db6d68c669c4547849e685c937a249fb84532bb03ffc881fe926`
+sha256 of questions.jsonl: `c31fd33fabce799578beed3b4817790eacc7022ffb855591159595421ac3b363`

@@ -11,7 +11,7 @@ from imr_training.labelling.anthropic_judge import AnthropicJudge
 from imr_training.labelling.judge import FakeJudge, fake_label
 from imr_training.labelling.openai_judge import OpenAIJudge
 from imr_training.labelling.parse import parse_label
-from imr_training.labelling.pipeline import LABELS_DIR, Labeller, Prompt, VersionMismatch
+from imr_training.labelling.pipeline import LABELS_DIR, Labeller, Prompt, VersionMismatch, load_prompts
 from imr_training.labelling.prompt import (
     VERSIONS,
     NoVersionChosen,
@@ -19,7 +19,7 @@ from imr_training.labelling.prompt import (
     reply_limit,
     system_prompt,
 )
-from imr_training.labelling.smoke import run_smoke, smoke_report
+from imr_training.labelling.smoke import pick_smoke, run_smoke, smoke_report
 from imr_training.shared import type_names
 
 TYPES = type_names()
@@ -233,3 +233,44 @@ def test_cli_refuses_to_label_before_a_version_is_locked(tmp_path, monkeypatch, 
     # the same folder under another version: refused, nothing sent
     assert main(["submit", "--prompt-version", "v3", *args]) == 9
     assert "v4" in capsys.readouterr().err
+
+
+# ------------------------------------------------------------------ pools
+
+
+def test_prompts_carry_their_pool_into_the_labels(tmp_path):
+    rows = [
+        {"id": "a", "text": "x", "type_hint": TYPES[0], "split": "train", "level_hint": "L2", "pool": "grid"},
+        {"id": "b", "text": "y", "type_hint": "conversation", "split": "test", "pool": "short_ask"},
+        # files written before pools existed
+        {"id": "c", "text": "z", "type_hint": "conversation", "split": "train", "followup": True},
+        {"id": "d", "text": "w", "type_hint": TYPES[1], "split": "train"},
+    ]
+    f = tmp_path / "q.jsonl"
+    f.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    loaded = load_prompts([f])
+    assert [p.pool for p in loaded] == ["grid", "short_ask", "followup", "grid"]
+    judges = {
+        name: FakeJudge(name, model, tmp_path / "s", version="v4")
+        for name, model in (("claude", "fake-a"), ("openai", "fake-b"))
+    }
+    lab = Labeller(tmp_path / "labels", judges, loaded, cap=80.0)
+    lab.submit(BOTH)
+    lab.collect()
+    lab.build("claude", "openai")
+    labels = {json.loads(x)["id"]: json.loads(x) for x in (tmp_path / "labels" / "labels.jsonl").open()}
+    assert {i: r["pool"] for i, r in labels.items()} == {
+        "a": "grid",
+        "b": "short_ask",
+        "c": "followup",
+        "d": "grid",
+    }
+
+
+def test_smoke_sample_keeps_to_the_grid(tmp_path):
+    """One prompt per type and level; a pool's hints are placeholders and would crowd one cell."""
+    grid = [Prompt(f"g{i}", "x", TYPES[i % 23], "train", f"L{1 + i % 5}") for i in range(230)]
+    asks = [Prompt(f"s{i}", "x", "conversation", "train", "L1", "short_ask") for i in range(50)]
+    chosen = pick_smoke(grid + asks, 115, seed=1)
+    assert len(chosen) == 115 and {p.pool for p in chosen} == {"grid"}
+    assert len(pick_smoke(asks, 10, seed=1)) == 10  # nothing but a pool: still a sample

@@ -57,6 +57,13 @@ class Prompt:
     type_hint: str
     split: str
     level_hint: str = ""
+    pool: str = "grid"  # grid, followup, short_ask or coding_agent (dataset/build.py)
+
+
+def _prompt(row: dict) -> Prompt:
+    """A dataset row as a prompt. Files written before pools existed mark only their follow-ups."""
+    pool = row.get("pool") or ("followup" if row.get("followup") else "grid")
+    return Prompt(row["id"], row["text"], row["type_hint"], row["split"], row.get("level_hint") or "", pool)
 
 
 def load_prompts(paths: list[Path]) -> list[Prompt]:
@@ -66,12 +73,10 @@ def load_prompts(paths: list[Path]) -> list[Prompt]:
         if path.suffix == ".parquet":
             import pyarrow.parquet as pq
 
-            rows = pq.read_table(path, columns=["id", "text", "type_hint", "split"]).to_pylist()
+            rows = pq.read_table(path).to_pylist()
         else:
             rows = read_jsonl(path)
-        out += [
-            Prompt(r["id"], r["text"], r["type_hint"], r["split"], r.get("level_hint") or "") for r in rows
-        ]
+        out += [_prompt(r) for r in rows]
     dup = [k for k, n in Counter(p.id for p in out).items() if n > 1]
     if dup:
         raise ValueError(f"duplicate prompt ids, e.g. {dup[:3]}")
@@ -538,7 +543,8 @@ class Labeller:
         for pid in self.order:
             p = self.prompts[pid]
             (sa, la), (sb, lb) = oa[pid], ob[pid]
-            row = {"id": pid, "split": p.split, "type_hint": p.type_hint, "prompt_version": self.version}
+            row = {"id": pid, "split": p.split, "type_hint": p.type_hint, "pool": p.pool}
+            row["prompt_version"] = self.version
             if la and lb:
                 row |= {"status": "ok"} | combine(la, lb)
             else:

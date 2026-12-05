@@ -189,3 +189,86 @@ def test_translation_prompts_skip_the_english_check():
     )
     assert clean.clean(text)[1] == "not_english"
     assert clean.clean(text, any_language=True)[0] == text
+
+
+# --- secrets (real sessions with coding agents) --------------------------------------------------
+
+# Made-up values in the real formats. None of these is a live credential.
+SECRETS = {
+    "private_key": "use this\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END",
+    "token": [
+        "my key is sk-proj-Ab12Cd34Ef56Gh78Ij90Kl12Mn34Op56 please use it",
+        "export ANTHROPIC_API_KEY=sk-ant-api03-Zx9Yw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0Fe",
+        "push with ghp_0123456789abcdefghijABCDEFGHIJ012345",
+        "github_pat_11ABCDEFG0aBcDeFgHiJkL_mNoPqRsTuVwXyZ0123456789",
+        "login with hf_AbCdEfGhIjKlMnOpQrStUvWxYz01234567",
+        "aws key AKIAIOSFODNN7EXAMPLE and the secret",
+        "slack bot xoxb-123456789012-1234567890123-AbCdEfGhIjKlMnOpQrStUvWx",
+        "maps key AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q",
+        "stripe sk_live_51H8abcDEFghiJKLmnoPQRstu",
+        "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+    ],
+    "bearer": 'curl -H "Authorization: Bearer 8f3a9c2e1b7d4f6a0c5e9b2d7f1a3c8e" https://api.x.io',
+    "assignment": [
+        "API_KEY=9f8e7d6c5b4a39281706f5e4d3c2b1a0",
+        'password: "Tr0ub4dor&3xyzzy-horse"',
+        "client_secret = 'q8Zr2LmN5pXv7TbY1cKd'",
+        "DB_PASSWORD=hunter2hunter2!",
+    ],
+    "url_password": "connect to postgres://admin:s3cretPass@db.internal:5432/app and run the migration",
+    "random": "the deploy key is 7hK9mPq2RxT5vWz8LbN4cJd6FgY1sAe3 for staging",
+    "home_path": [
+        "the file is at /Users/priya/projects/api/main.py",
+        "see /home/tomasz/work/build.log",
+        r"open C:\Users\Dana\Documents\report.docx",
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    ("kind", "text"),
+    [(k, t) for k, v in SECRETS.items() for t in ([v] if isinstance(v, str) else v)],
+)
+def test_secret_found(kind, text):
+    assert clean.find_secret(text) == kind
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "fix the failing test in auth.py",
+        "set OPENAI_API_KEY in your .env file and read it with os.environ['OPENAI_API_KEY']",
+        "api_key = os.environ.get('API_KEY')",
+        "password = getpass.getpass()",
+        "token = request.headers.get('Authorization')",
+        "API_KEY=<your key here>",
+        "API_KEY=your_api_key_here",
+        'password: "********"',
+        "the key looks like sk-... and starts with sk-",
+        "use `Authorization: Bearer <token>` in the header",
+        "Authorization: Bearer $TOKEN",
+        "clone https://github.com/psf/requests.git and open http://localhost:8080/admin",
+        "ssh git@github.com:org/repo.git",
+        "the script lives in /home/user/app and logs to /Users/username/Library/Logs",
+        "/home/ubuntu/deploy.sh fails on the runner at /home/runner/work/repo",
+        r"C:\Users\Public\Documents is shared",
+        "The commit 9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c broke the build",
+        "sha256 d5a07dd3f6f303b907155c3a48378f2e22c3d5a07dd3f6f303b907155c3a4837 does not match",
+        "why is token_count = max_tokens * batch_size_for_each_step wrong?",
+        "rename handleUserAuthenticationCallbackFromProviderRedirect to onAuthCallback",
+        "open https://example.com/home/dashboard and check src/home/index.tsx",
+        "secret = os.getenv('APP_SECRET_2') or process.env.SECRET_V2",
+        "skip the tests",
+    ],
+)
+def test_no_false_secret(text):
+    assert clean.find_secret(text) is None
+
+
+def test_clean_drops_secrets_only_when_asked():
+    text = SECRETS["home_path"][0]
+    assert clean.clean(text) == (text, None)
+    assert clean.clean(text, real_user=True) == (text, None)  # the personal-data rule is another rule
+    assert clean.clean(text, secrets=True) == (None, "secret_home_path")
+    assert clean.clean(SECRETS["token"][0], secrets=True) == (None, "secret_token")
+    assert clean.clean("skip the tests", secrets=True) == ("skip the tests", None)

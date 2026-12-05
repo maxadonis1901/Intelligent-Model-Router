@@ -1,8 +1,9 @@
 """The source registry: every dataset the build reads, with its licence (docs/SPEC.md, Step 1).
 
 data/SOURCES.md is generated from this list and EXCLUDED, so the two cannot drift. Licences were
-checked on 2026-11-25 against each dataset card or repository. `republish=False` means "recipe only":
-the rows may be used to train but the published dataset carries only their ids and a script.
+checked on 2026-11-25 against each dataset card or repository, and every Hub dataset card was read
+again on 2026-12-05 (none had changed). `republish=False` means "recipe only": the rows may be used
+to train but the published dataset carries only their ids and a script.
 """
 
 from __future__ import annotations
@@ -11,12 +12,17 @@ import random
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from . import agent_sources as agents
 from . import hf_more as more
 from . import hf_sources as hf
 from . import se_sources as se
 from .record import Record
 
-CHECKED = "2026-11-25"
+CHECKED = "2026-11-25"  # when a source's licence was checked, unless the source names a later day
+CARDS_READ_AGAIN = "2026-12-05"  # every Hub dataset card read once more; no licence had changed
+ADDED_POOLS_CHECKED = "2026-12-05"
+# Where a source's rows go: the type grid, or a pool added beside it (see build.py)
+POOLS = ("grid", "followup", "short_ask", "coding_agent")
 
 
 @dataclass
@@ -30,9 +36,12 @@ class Source:
     types: tuple[str, ...] = ()
     llm_written: bool = False  # prompts written by a language model, not people (owner decision at Gate 1)
     real_user: bool = False  # prompts typed by members of the public: stricter cleaning
+    pool: str = "grid"  # one of POOLS; follow-up sources mark their own rows
+    scan_secrets: bool = False  # drop a prompt that holds a key, token, password or home-folder path
     notes: str = ""
     use: bool = True
     version: int = 1
+    checked: str = CHECKED  # the day its licence was checked
 
 
 def S(key, name, url, licence, republish, fetch, types, **kw) -> Source:
@@ -563,6 +572,40 @@ def _se_source(site: se.Site) -> Source:
 
 SOURCES += [_se_source(s) for s in se.SITES]
 
+# Added pools come after every other source, so they never change a row that was there before
+SOURCES += [
+    S(
+        "clinc150-asks",
+        "CLINC150 (plus), utterances as typed",
+        HUB + "clinc/clinc_oos",
+        "CC-BY-3.0",
+        True,
+        more.short_asks,
+        "conversation",
+        real_user=True,
+        pool="short_ask",
+        notes="Short asks to an assistant, outside the type grid. Never an utterance `clinc150` uses.",
+        checked=ADDED_POOLS_CHECKED,
+    ),
+    S(
+        "agent-sessions",
+        "DataClaw session exports (Claude Code, Codex, Gemini CLI, OpenCode)",
+        HUB.rstrip("/") + "?other=dataclaw",
+        "MIT",
+        True,
+        agents.agent_sessions,
+        "agent_tool_use",
+        real_user=True,
+        pool="coding_agent",
+        scan_secrets=True,
+        notes=(
+            "Prompts people typed to a coding agent, from sessions their owners published themselves; "
+            f"outside the type grid. {len(agents.EXPORTS)} exports, each pinned to a commit (listed below)."
+        ),
+        checked=ADDED_POOLS_CHECKED,
+    ),
+]
+
 RECIPE_ONLY = "Text may not be republished, and every prompt must ship in the repository (owner, 2026-11-27)."
 EXCLUDED: list[tuple[str, str]] = [
     ("SNIPS, MASSIVE", "Voice-assistant commands, many not requests at all (2026-11-28)."),
@@ -606,6 +649,9 @@ def check_registry() -> None:
     dupes = {k for k in keys if keys.count(k) > 1}
     if dupes:
         raise ValueError(f"duplicate source keys: {sorted(dupes)}")
+    unknown = {s.key: s.pool for s in SOURCES if s.pool not in POOLS}
+    if unknown:
+        raise ValueError(f"unknown pools: {unknown}")
 
 
 check_registry()

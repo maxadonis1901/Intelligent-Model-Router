@@ -18,20 +18,24 @@ from __future__ import annotations
 import math
 import random
 from collections import defaultdict
+from collections.abc import Callable
 
 from .record import LEVELS, Record
 
 Pools = dict[str, list[Record]]  # level -> candidate records for one type
 
 
-def pick_balanced(pool: list[Record], k: int, rng: random.Random) -> list[Record]:
-    """k records, round-robin across sources (each source shuffled), deterministic for a seed."""
-    by_source: dict[str, list[Record]] = defaultdict(list)
+def pick_balanced(
+    pool: list[Record], k: int, rng: random.Random, key: Callable[[Record], str] = lambda r: r.source
+) -> list[Record]:
+    """k records, round-robin across the values of `key` (the source unless told otherwise), each value's
+    records shuffled. Deterministic for a seed."""
+    by_key: dict[str, list[Record]] = defaultdict(list)
     for r in pool:
-        by_source[r.source].append(r)
+        by_key[key(r)].append(r)
     queues = []
-    for source in sorted(by_source):
-        items = list(by_source[source])
+    for value in sorted(by_key):
+        items = list(by_key[value])
         rng.shuffle(items)
         queues.append(items)
     rng.shuffle(queues)
