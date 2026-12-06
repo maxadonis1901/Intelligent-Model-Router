@@ -60,7 +60,7 @@ def test_no_version_until_one_is_locked(monkeypatch):
     lock(monkeypatch, None)
     with pytest.raises(NoVersionChosen) as e:
         default_version()
-    assert "start_bakeoff.sh" in str(e.value)
+    assert "start_labeling.sh" in str(e.value)
     lock(monkeypatch, "v4")
     assert default_version() == "v4"
     lock(monkeypatch, "v9")
@@ -235,7 +235,7 @@ def test_cli_refuses_to_label_before_a_version_is_locked(tmp_path, monkeypatch, 
     args.append(str(_prompt_file(tmp_path)))
     assert main(["submit", *args]) == 8
     err = capsys.readouterr().err
-    assert "start_bakeoff.sh" in err and not (tmp_path / "l").exists()
+    assert "start_labeling.sh" in err and not (tmp_path / "l").exists()
     assert main(["submit", "--prompt-version", "v4", *args]) == 0
     assert json.loads((tmp_path / "l" / "manifest.json").read_text())["prompt_version"] == "v4"
     capsys.readouterr()

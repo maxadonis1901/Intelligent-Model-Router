@@ -7,12 +7,16 @@ The code is `training/imr_training/labelling/`.
 ## Before you start
 
 1. Put `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` in `.env` (copy `.env.example`). Never paste keys in chat,
-   tickets or commits. `LABEL_BUDGET_USD` (default 80) is the hard cap for all labelling spend;
-   `OPENAI_BUDGET_USD` (default 50) and `ANTHROPIC_BUDGET_USD` (unset: none) cap each account.
+   tickets or commits. `LABEL_BUDGET_USD` (default 300) is a guard on all labelling spend against a
+   runaway bug; the whole job is expected at $70 to $125. `OPENAI_BUDGET_USD` and
+   `ANTHROPIC_BUDGET_USD` (unset: none) cap one account if you want that; an empty account stops the
+   run cleanly with exit 6 either way.
 2. The prompts are in git: `dataset/questions.jsonl` and `dataset/gold.jsonl`.
-3. The judge prompt must be chosen first: `./start_bakeoff.sh` tries v3, v4 and v4r on 600 prompts and
-   locks the winner in `project.json` (`labelling.prompt_version`). Until then labelling refuses.
-4. The easy way is `./start_labeling.sh` then `./finish_labeling.sh` (see `docs/RUNBOOK.md`).
+3. The judge prompt must be chosen first: the bake-off tries v3, v4 and v4r on 600 prompts and locks
+   the winner in `project.json` (`labelling.prompt_version`). Until then labelling refuses.
+4. The easy way is two commands (see `docs/RUNBOOK.md`): `./test_labeling.sh` checks each API with
+   one short prompt (`ping`), then `./start_labeling.sh` runs everything, the bake-off first if no
+   prompt is locked yet, and stops with the reason when something fails.
 
 Run every command from the repo root with the project's virtual environment:
 
@@ -32,8 +36,9 @@ Run every command from the repo root with the project's virtual environment:
 | `retry --yes` | yes, a few calls | One synchronous retry for each prompt whose batch reply did not parse. A second failure marks the prompt failed. |
 | `build` | no | Combines both judges into `labels.jsonl` in the run folder. |
 | `root` | no | Prints the run folder of the locked judge prompt, `artifacts/labels/<version>/`. |
+| `ping --yes` | under a cent | Per judge: one short prompt through the normal API, read with the prompt version's parser, and one batch listed. OK or the reason, one line each; exit 0 or the first failure's code. Works before a lock (v4 then). Writes nothing and is not counted against the caps. What `./test_labeling.sh` runs. |
 | `run --yes` | yes | Submit, collect every few minutes and retry until done, with a progress line each round. What `./start_labeling.sh` runs. |
-| `finalize` | no | Flattens both judges into `dataset/labels.jsonl` and writes `docs/LABEL-REPORT.md`, spread PASS or FAIL first. What `./finish_labeling.sh` runs. |
+| `finalize` | no | Flattens both judges into `dataset/labels.jsonl` and writes `docs/LABEL-REPORT.md`, spread PASS or FAIL first. The last step of `./start_labeling.sh`. |
 
 Batches run on the providers' servers and finish within 24 hours, so you can turn the computer off.
 The usual loop is `submit --yes`, then `collect` now and then until `status` shows nothing in flight,
@@ -72,14 +77,15 @@ artifacts/labels/<version>/
 | Exit | Why | Do this |
 |---|---|---|
 | 3 | A spend cap would be passed | Raise that cap in `.env` only if you mean to |
-| 4 | Provider unavailable, rate limit | Rerun later |
+| 4 | A provider did not answer: network down, rate limit, overload. `run` retries every 5 minutes for about an hour first | Check the connection, rerun |
 | 5 | A batch's fate is unclear after a crash | Read the message; a person decides |
 | 6 | Out of credits at a provider | Top up, rerun |
 | 7 | Two batches in a row rejected (often a queue limit) | Wait, rerun; the prompts go out again |
-| 8 | No judge prompt locked in `project.json`, or a paid command named another version with `--prompt-version` | Run `./start_bakeoff.sh` first; paid runs use the locked version only |
+| 8 | No judge prompt locked in `project.json`, or a paid command named another version with `--prompt-version` | Run `./start_labeling.sh`; its first step locks one. Paid runs use the locked version only |
 | 9 | The run folder belongs to another prompt version | Use that version's folder, or the locked one |
-| 10 | Bake-off only: no report yet (`winner`, `lock`) | Let `./start_bakeoff.sh` finish |
+| 10 | Bake-off only: no report yet (`winner`, `lock`) | Let `./start_labeling.sh` finish its first step |
 | 11 | Bake-off only: NO-GO, no version won (or the judges were fake) | Nothing is locked; bring `docs/BAKEOFF-REPORT.md` to the agent |
+| 12 | The provider refused the key (401), the account's access (403) or the model (404) | Fix the key in `.env` or the account, `./test_labeling.sh`, rerun |
 
 ## Label rules
 

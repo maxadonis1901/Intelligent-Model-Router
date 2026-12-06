@@ -249,7 +249,7 @@ def test_writing_the_report_saves_both_files_and_they_can_be_read_back(finished)
 
 
 def test_no_report_yet(tmp_path):
-    with pytest.raises(NoReport, match="start_bakeoff"):
+    with pytest.raises(NoReport, match="start_labeling"):
         read_summary(Arena.under(tmp_path))
 
 
@@ -363,7 +363,7 @@ def test_a_bakeoff_over_its_ceiling_stops_cleanly(tmp_path, capsys, monkeypatch)
     assert not cost["fits"] and "BAKEOFF_BUDGET_USD" in cost["refusal"]
     assert cli.main(["run", "--poll", "0", *fake]) == 3
     err = capsys.readouterr().err
-    assert "BAKEOFF_BUDGET_USD" in err and "start_bakeoff" in err
+    assert "BAKEOFF_BUDGET_USD" in err and "start_labeling" in err
     assert run_folders(arena.labels) == [] and not arena.report_file.exists()
 
 
@@ -373,9 +373,9 @@ def test_an_unfinished_bakeoff_has_no_report(tmp_path, capsys):
     assert "not finished" in capsys.readouterr().err
 
 
-def test_start_bakeoff_reads_only_the_no_go_code_as_no_go():
+def test_start_labeling_reads_only_the_no_go_code_as_no_go():
     """A crash or a missing report must stop the script with its message, not read as NO-GO."""
-    script = (REPO_ROOT / "start_bakeoff.sh").read_text()
+    script = (REPO_ROOT / "start_labeling.sh").read_text()
     assert "winner 2>/dev/null" not in script
     assert f"{cli.NO_GO})" in script
     assert cli.NO_GO not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, cli.NOT_READY)

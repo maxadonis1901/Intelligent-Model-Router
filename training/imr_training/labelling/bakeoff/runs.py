@@ -27,7 +27,7 @@ from ..run import wait
 from ..store import read_jsonl
 from .sample import EXAMS, ISSUES, saved_sample
 
-RERUN = "./start_bakeoff.sh"
+RERUN = "./start_labeling.sh"  # its first step is the bake-off
 ASKINGS = (False, True)  # every version is run on the whole sample, then again on the repeats
 
 

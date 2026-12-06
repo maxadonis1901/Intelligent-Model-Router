@@ -7,5 +7,5 @@
     findings.py   the finished runs read into the numbers the rule needs, and its verdict
     report.py     docs/BAKEOFF-REPORT.md: GO or NO-GO first, then the evidence; the lock on the winner
 
-`python -m imr_training.labelling.bakeoff` runs it; start_bakeoff.sh is the way in.
+`python -m imr_training.labelling.bakeoff` runs it; ./start_labeling.sh runs it first.
 """

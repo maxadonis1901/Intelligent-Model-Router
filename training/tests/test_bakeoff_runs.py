@@ -251,7 +251,7 @@ def test_a_version_whose_replies_often_cannot_be_read_shows_it(arena, monkeypatc
 
 
 def test_an_unfinished_version_cannot_be_read(arena):
-    with pytest.raises(Unfinished, match=r"v4 is not finished.*start_bakeoff"):
+    with pytest.raises(Unfinished, match=r"v4 is not finished.*start_labeling"):
         read_run(arena, "v4", BOTH)
     opened = open_runs(arena, BOTH)
     for lab in opened.values():

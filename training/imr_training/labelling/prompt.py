@@ -173,7 +173,7 @@ def default_version() -> str:
     if not version:
         raise NoVersionChosen(
             "no judge prompt is locked yet (labelling.prompt_version in project.json is empty). "
-            "Run ./start_bakeoff.sh first; it compares the versions and the winner is locked there."
+            "Run ./start_labeling.sh: its first step compares the versions and locks the winner."
         )
     return check_version(version)
 

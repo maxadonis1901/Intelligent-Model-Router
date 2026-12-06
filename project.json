@@ -49,9 +49,9 @@
     "truncation_margin": 8
   },
   "labelling": { "prompt_version": null,
-    "budget_env": "LABEL_BUDGET_USD", "budget_default_usd": 80, "batch_size": 2000, "max_in_flight": 4,
+    "budget_env": "LABEL_BUDGET_USD", "budget_default_usd": 300, "batch_size": 2000, "max_in_flight": 4,
     "judge_budget_env": { "claude": "ANTHROPIC_BUDGET_USD", "openai": "OPENAI_BUDGET_USD" },
-    "judge_budget_default_usd": { "openai": 50 },
+    "judge_budget_default_usd": {},
     "bakeoff_budget_env": "BAKEOFF_BUDGET_USD", "bakeoff_budget_default_usd": 25,
     "cache_hit_estimate": 0.75 }
 }

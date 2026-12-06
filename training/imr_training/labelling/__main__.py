@@ -12,6 +12,8 @@
                                                        docs/LABEL-REPORT.md (exit 10: nothing to fit
                                                        the scale on yet)
     python -m imr_training.labelling root              print the run folder and nothing else
+    python -m imr_training.labelling ping --yes        is each judge ready: one short prompt and a look at
+                                                       its batch API (under a cent; works before a lock)
 
 Every command can be rerun at any time; state comes from the files in the run folder, which is
 artifacts/labels/<judge prompt version>/. The version is the one locked in project.json
@@ -33,6 +35,7 @@ from .costs import budget_usd, judge_budgets
 from .failures import STOPS, explain
 from .finalize import LABELS, REPORT, NoScale, finalize
 from .judge import KEYS, make_judges
+from .ping import lines, ping
 from .pipeline import LABELS_DIR, Labeller, VersionMismatch, load_prompts
 from .prompt import VERSIONS, NoVersionChosen, default_version
 from .run import run_all
@@ -44,6 +47,7 @@ DEFAULT_PROMPTS = [
     REPO_ROOT / "dataset" / "gold.jsonl",
 ]
 PAID = {"smoke", "submit", "retry", "run"}
+PING_VERSION = "v4"  # what the readiness test sends before the bake-off has locked a version
 
 
 def estimate_report(lab: Labeller, names: list[str]) -> dict:
@@ -98,6 +102,7 @@ def main(argv: list[str] | None = None) -> int:
             "run",
             "finalize",
             "root",
+            "ping",
         ],
     )
     ap.add_argument("--prompts", type=Path, nargs="+", default=DEFAULT_PROMPTS)
@@ -116,6 +121,18 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     load_env()
+
+    if args.command == "ping":
+        if not args.yes and not args.fake:
+            ap.error("`ping` sends one paid request per judge (under a cent); add --yes.")
+        try:
+            version = args.prompt_version or default_version()
+        except NoVersionChosen:
+            version = PING_VERSION
+        names = [n.strip() for n in args.judges.split(",") if n.strip()]
+        results = ping(make_judges(names, args.fake, version))
+        print("\n".join(lines(results)))
+        return next((r["code"] for r in results if not r["ok"]), 0)
 
     # Which prompt, and so which folder, before anything is created or sent
     try:

@@ -7,7 +7,7 @@ import json
 import os
 from collections.abc import Iterator
 
-from .judge import OutOfCredits, Reply, TransientError
+from .judge import REFUSED, AccessRefused, OutOfCredits, Reply, TransientError
 from .prompt import check_version, default_version, system_prompt, user_message
 
 MODEL = "gpt-6.2-sol"
@@ -131,17 +131,23 @@ class OpenAIJudge:
         }
 
     def _call(self, fn, *args, **kwargs):
+        """Every request goes through here, so every provider failure becomes one of the stops."""
+        import httpx2  # what the SDK sends with; a drop while a page or file streams in raises it bare
         import openai
 
         try:
             return fn(*args, **kwargs)
-        except openai.APIConnectionError as e:
+        except (openai.APIConnectionError, httpx2.TransportError) as e:
             raise TransientError(f"{type(e).__name__}: try again later") from e
         except openai.APIStatusError as e:
             if is_out_of_credits(e):
                 raise OutOfCredits("OpenAI", getattr(e, "code", None) or "quota or billing problem") from e
             if isinstance(e, openai.RateLimitError) or e.status_code >= 500:
                 raise TransientError(f"HTTP {e.status_code}: try again later") from e
+            if e.status_code in REFUSED:
+                raise AccessRefused(
+                    "OpenAI", "OPENAI_API_KEY", f"HTTP {e.status_code}: {REFUSED[e.status_code]}", self.model
+                ) from e
             raise
 
     def label_one(self, prompt_id: str, text: str) -> Reply:
@@ -191,10 +197,16 @@ class OpenAIJudge:
                     yield reply_from_batch_line(json.loads(line))
 
     def find_batch(self, local_id: str, created_after: float, n_requests: int, known: set[str]) -> str | None:
-        for b in itertools.islice(self._call(self.client.batches.list, limit=100), 500):
+        # Later pages are fetched while iterating, so the iterating happens inside _call too
+        listed = self._call(lambda: list(itertools.islice(self.client.batches.list(limit=100), 500)))
+        for b in listed:
             if (b.metadata or {}).get("imr_local_id") == local_id and b.id not in known:
                 return b.id
         return None
+
+    def can_batch(self) -> None:
+        """One page of one batch: the batch API answers for this key. Creates nothing."""
+        self._call(self.client.batches.list, limit=1)
 
     def count_tokens(self, text: str) -> int:
         body = self.body(text)

@@ -47,6 +47,14 @@ class Reply:
         return not (self.error and self.error.split(":", 1)[0] in NOT_RUN)
 
 
+# What a provider means by each refusal that a person has to fix
+REFUSED = {
+    401: "the API key (wrong, revoked or cut off when pasted)",
+    403: "this account's access (the key's project or organisation may not use this)",
+    404: "the model or a batch (this account cannot see it, or the model's name changed)",
+}
+
+
 class TransientError(RuntimeError):
     """Try again later: connection, rate limit or server error. Never recorded as an attempt."""
 
@@ -57,6 +65,15 @@ class OutOfCredits(RuntimeError):
     def __init__(self, provider: str, detail: str = ""):
         self.provider, self.detail = provider, detail
         super().__init__(f"{provider}: {detail}" if detail else provider)
+
+
+class AccessRefused(RuntimeError):
+    """The provider refused the key (401), this account's access (403) or the model (404). Nothing
+    was sent; a person fixes the key or the account, then reruns."""
+
+    def __init__(self, provider: str, key: str, detail: str, model: str):
+        self.provider, self.key, self.detail, self.model = provider, key, detail, model
+        super().__init__(f"{provider} refused {detail} (key {key}, model {model})")
 
 
 class AmbiguousBatch(RuntimeError):
@@ -82,6 +99,10 @@ class Judge(Protocol):
 
     def find_batch(self, local_id: str, created_after: float, n_requests: int, known: set[str]) -> str | None:
         """The provider's id of a batch created for local_id, if one exists. AmbiguousBatch if unsure."""
+        ...
+
+    def can_batch(self) -> None:
+        """Ask the batch API for one batch, so a key without batch access is found before the run."""
         ...
 
     def count_tokens(self, text: str) -> int: ...
@@ -255,6 +276,9 @@ class FakeJudge:
         if len(hits) > 1:
             raise AmbiguousBatch(f"{len(hits)} batches carry {local_id}")
         return hits[0] if hits else None
+
+    def can_batch(self) -> None:
+        self._batches()
 
     def count_tokens(self, text: str) -> int:
         return self.tokens(text)

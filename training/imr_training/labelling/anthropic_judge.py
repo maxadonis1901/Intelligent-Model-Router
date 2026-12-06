@@ -5,7 +5,7 @@ from __future__ import annotations
 import itertools
 from collections.abc import Iterator
 
-from .judge import AmbiguousBatch, OutOfCredits, Reply, TransientError
+from .judge import REFUSED, AccessRefused, AmbiguousBatch, OutOfCredits, Reply, TransientError
 from .prompt import check_version, default_version, reply_limit, system_prompt, user_message
 
 MODEL = "claude-sonnet-5-5"
@@ -63,17 +63,26 @@ class AnthropicJudge:
         }
 
     def _call(self, fn, *args, **kwargs):
+        """Every request goes through here, so every provider failure becomes one of the stops."""
         import anthropic
+        import httpx2  # what the SDK sends with; a drop while a page or file streams in raises it bare
 
         try:
             return fn(*args, **kwargs)
-        except anthropic.APIConnectionError as e:
+        except (anthropic.APIConnectionError, httpx2.TransportError) as e:
             raise TransientError(f"{type(e).__name__}: try again later") from e
         except anthropic.APIStatusError as e:
             if is_out_of_credits(e):
                 raise OutOfCredits("Anthropic", "credit balance or billing problem") from e
             if isinstance(e, anthropic.RateLimitError) or e.status_code >= 500:
                 raise TransientError(f"HTTP {e.status_code}: try again later") from e
+            if e.status_code in REFUSED:
+                raise AccessRefused(
+                    "Anthropic",
+                    "ANTHROPIC_API_KEY",
+                    f"HTTP {e.status_code}: {REFUSED[e.status_code]}",
+                    self.model,
+                ) from e
             raise
 
     def label_one(self, prompt_id: str, text: str) -> Reply:
@@ -100,7 +109,9 @@ class AnthropicJudge:
         return "ended" if b.processing_status == "ended" else "running"
 
     def batch_results(self, batch_id: str) -> Iterator[Reply]:
-        for r in self._call(self.client.messages.batches.results, batch_id):
+        # Read the whole stream inside _call: a drop half way is then a retry, not a crash
+        rows = self._call(lambda: list(self.client.messages.batches.results(batch_id)))
+        for r in rows:
             raw = r.model_dump(mode="json")
             kind = r.result.type
             if kind == "succeeded":
@@ -115,7 +126,9 @@ class AnthropicJudge:
     def find_batch(self, local_id: str, created_after: float, n_requests: int, known: set[str]) -> str | None:
         """Message batches carry no metadata, so match on creation time and request count."""
         hits = []
-        for b in itertools.islice(self._call(self.client.messages.batches.list, limit=100), 200):
+        # Later pages are fetched while iterating, so the iterating happens inside _call too
+        listed = self._call(lambda: list(itertools.islice(self.client.messages.batches.list(limit=100), 200)))
+        for b in listed:
             c = b.request_counts
             total = c.processing + c.succeeded + c.errored + c.canceled + c.expired
             recent = b.created_at.timestamp() >= created_after - 120
@@ -127,6 +140,10 @@ class AnthropicJudge:
                 f"{hits}. Check them in the Anthropic console, then record the right one."
             )
         return hits[0] if hits else None
+
+    def can_batch(self) -> None:
+        """One page of one batch: the batch API answers for this key. Creates nothing."""
+        self._call(self.client.messages.batches.list, limit=1)
 
     def count_tokens(self, text: str) -> int:
         p = self.params(text)

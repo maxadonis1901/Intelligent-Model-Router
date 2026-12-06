@@ -250,7 +250,7 @@ def test_batch_is_half_price_and_cache_rates():
 
 def test_budget_from_env(monkeypatch):
     monkeypatch.delenv("LABEL_BUDGET_USD", raising=False)
-    assert budget_usd() == 80
+    assert budget_usd() == 300  # a guard against a runaway bug, well above the expected $70 to $125
     monkeypatch.setenv("LABEL_BUDGET_USD", "12.5")
     assert budget_usd() == 12.5
     monkeypatch.setenv("LABEL_BUDGET_USD", "-1")
@@ -282,12 +282,12 @@ def test_atomic_json_and_partial_jsonl_line(tmp_path):
         read_jsonl(log)
 
 
-def test_judge_budgets_default_openai_50_and_env(monkeypatch):
+def test_judge_budgets_none_by_default_and_from_env(monkeypatch):
     from imr_training.labelling.costs import judge_budgets
 
     monkeypatch.delenv("OPENAI_BUDGET_USD", raising=False)
     monkeypatch.delenv("ANTHROPIC_BUDGET_USD", raising=False)
-    assert judge_budgets() == {"openai": 50.0}
+    assert judge_budgets() == {}  # an empty account stops the run with exit 6; no cap needed for that
     monkeypatch.setenv("OPENAI_BUDGET_USD", "42.5")
     monkeypatch.setenv("ANTHROPIC_BUDGET_USD", "30")
     assert judge_budgets() == {"openai": 42.5, "claude": 30.0}

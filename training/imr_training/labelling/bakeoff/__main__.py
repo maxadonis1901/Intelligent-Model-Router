@@ -92,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
     if unknown or len(names) != 2:
         ap.error("the bake-off compares two judges: claude and openai")
     if args.command == "run" and not (args.yes or args.fake):
-        ap.error("`run` spends money ($5 to $20). Start it through ./start_bakeoff.sh, or add --yes.")
+        ap.error("`run` spends money ($5 to $20). Start it through ./start_labeling.sh, or add --yes.")
 
     load_env()
     arena = Arena.under(args.fake) if args.fake else Arena.real()

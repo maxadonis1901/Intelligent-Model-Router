@@ -132,7 +132,7 @@ Departs from brief: yes (the brief had the agent train and publish).
 ## 2026-11-28: OpenAI at $50, cached prompt, no extra output
 - Owner: "I will put 50 in gpt side, so if it is out of tokens, stop", only type and complexity out,
   caching on the OpenAI side, efficient prompts.
-- Per-account caps: `OPENAI_BUDGET_USD` (default 50) and `ANTHROPIC_BUDGET_USD`, checked with the total
+- Per-account caps (the OpenAI default removed on 2026-12-05, see below): `OPENAI_BUDGET_USD` (default 50) and `ANTHROPIC_BUDGET_USD`, checked with the total
   cap over the whole remaining run before any batch, then before each one. Out of credits still stops
   with exit 6.
 - The OpenAI system prompt moved from `instructions` (billed uncached on every GPT-6.2 request) to a
@@ -160,7 +160,7 @@ everything before paying for labels and a long training run; train on the office
   means "harder than 80% of a balanced mix of prompts".
 - **Model output flat by construction.** A rising map fitted on balanced validation prompts ships
   with the model and is always applied. Pass mark on unseen test prompts: each band 15% to 25%.
-- **The order must be real.** Three judge prompts are compared first (`./start_bakeoff.sh`) on
+- **The order must be real.** Three judge prompts are compared first (the bake-off, step 1 of `./start_labeling.sh`) on
   prompts with known difficulty; the winner is locked in `project.json` (`labelling.prompt_version`).
   Until then `./start_labeling.sh` refuses to start.
 - **Changes the 2026-11-27 rule:** a row where the judges give different types now teaches
@@ -191,3 +191,19 @@ criteria and reasons are kept in every label row.
   pool and cut prompts, real difficulty on EmbedLLM's test questions not in our dataset (against
   prompt length and random, with a cost-against-quality routing curve), and twenty prompts to read.
 Departs from brief: no (the brief asks for evaluation against baselines; this adds to it).
+
+### Two labelling commands (2026-12-05, the owner's request)
+- **`./test_labeling.sh`, then `./start_labeling.sh`.** The first sends one short prompt to each judge
+  and lists one batch (under a cent). The second asks nothing: the bake-off (only while no prompt is
+  locked), the smoke test, every batch, finalize, commit and push. `start_bakeoff.sh` and
+  `finish_labeling.sh` are gone.
+- **Every stop names its reason and how to continue**; rerunning continues and never pays twice. A
+  NO-GO and a spread FAIL still stop: rerunning cannot change them.
+- **A provider that does not answer is retried for about an hour** (every 5 minutes, 12 passes) before
+  the run stops with exit 4. A drop in the middle of a download or a batch listing counts too.
+- **A refused key, account or model is exit 12** with the key's name and the model, not a traceback.
+- **Money is a guard, not a budget**, per the owner ("forget about the money"): `LABEL_BUDGET_USD`
+  defaults to 300 against a runaway bug, the OpenAI default of 50 is removed (an empty account stops
+  the run cleanly with exit 6), the bake-off keeps its 25.
+Departs from brief: yes, the brief's labelling cap default of 80 USD (SPEC step list) is now 300,
+on the owner's instruction.

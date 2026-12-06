@@ -117,7 +117,7 @@ def test_labels_that_were_never_finalized_are_refused(tmp_path):
     rows = [json.loads(line) for line in lab.read_text().splitlines()]
     unflat = [{k: v for k, v in r.items() if k not in ("flat_a", "flat_b", "complexity")} for r in rows]
     lab.write_text("\n".join(json.dumps(r) for r in unflat) + "\n")
-    with pytest.raises(ValueError, match="finish_labeling"):
+    with pytest.raises(ValueError, match="start_labeling"):
         data.load("train", build, lab)
 
 

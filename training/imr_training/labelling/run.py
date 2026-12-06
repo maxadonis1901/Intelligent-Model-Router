@@ -10,11 +10,13 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Mapping
 
+from .judge import TransientError
 from .pipeline import Labeller
 
 NAMES = {"claude": "Claude", "openai": "OpenAI"}
 OPEN_STATES = ("in_flight", "needs_retry", "missing")
 MAX_IDLE_PASSES = 3  # passes with open prompts and nothing running before the loop gives up
+PATIENCE = 12  # passes in a row a provider may not answer before the run stops: an hour at 5 minutes
 
 
 def open_work(status: dict) -> dict[str, dict[str, int]]:
@@ -72,10 +74,27 @@ def wait(
     """Step every run until none has open prompts, napping `poll` seconds between passes.
 
     `runs` maps a label to its run; the label starts that run's progress line (blank for a lone run).
-    The runs have to share one parent folder. Safe to stop at any point and to call again."""
-    idle = 0
+    The runs have to share one parent folder. Safe to stop at any point and to call again.
+
+    A provider that does not answer (network down, overloaded) is tried again every `poll` seconds,
+    PATIENCE passes in a row, before the TransientError stops the run. A pass that fails half way is
+    safe to repeat: a batch whose creation was cut off is looked up at the provider first."""
+    idle = down = 0
     while True:
-        left = {label: step(lab, names, max_batches) for label, lab in runs.items()}
+        try:
+            left = {label: step(lab, names, max_batches) for label, lab in runs.items()}
+        except TransientError as e:
+            down += 1
+            if down >= PATIENCE:
+                raise
+            print(
+                f"[{time.strftime('%H:%M:%S')}] a provider did not answer ({e}); trying again in "
+                f"{poll / 60:.0f} min ({down} of {PATIENCE - 1})",
+                flush=True,
+            )
+            sleep(poll)
+            continue
+        down = 0
         left = {label: judges for label, judges in left.items() if any(judges.values())}
         if not left:
             return

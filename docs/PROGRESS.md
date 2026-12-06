@@ -22,16 +22,18 @@ idea and the competition are in `docs/LIBRARY-IDEA.md`.
 ## Rework parts (plan approved 2026-12-05)
 - [x] Part 1. Judge prompts v3, v4, v4r side by side; one run folder per version
 - [x] Part 4. Dataset v3 (33,000): coding-agent prompts and short asks, secrets filter first
-- [x] Part 2. Bake-off of the three prompts: code done; the owner runs `./start_bakeoff.sh`
+- [x] Part 2. Bake-off of the three prompts: code done; step 1 of `./start_labeling.sh`
 - [x] Part 3. Labels flat by construction; type-disagreed rows teach complexity only
 - [x] Part 5. Training: warm-up, validation each epoch, best copy, `./start_training.sh check`
 - [x] Part 6. Output map so the model's scores are evenly spread
 - [x] Part 7. Evaluation and `docs/MODEL-REPORT.md`
-- [x] Part 8. Docs in line; caps left as they are until the smoke test prints the real estimate
+- [x] Part 8. Docs in line
+- [x] Two labelling commands: `./test_labeling.sh`, then `./start_labeling.sh` (owner's request)
 
 ## In flight
-Nothing paid. Next: the owner runs `./start_bakeoff.sh`. `./start_labeling.sh` refuses to start
-until the bake-off winner is locked in `project.json`. No batches, no training runs.
+Nothing paid. Next: the owner runs `./test_labeling.sh`, then `./start_labeling.sh`, which runs the
+bake-off first (nothing is locked yet), then labels everything and pushes the labels. No batches, no
+training runs.
 
 ## Rulings (decisions made while carrying out the plan)
 Each line: what was decided, why, and what it costs if wrong.
@@ -124,8 +126,8 @@ Each line: what was decided, why, and what it costs if wrong.
 - Part 2. The report never copies benchmark text; its examples are our own prompts. A bake-off made
   with fake judges can never lock the real prompt, and code never swaps a locked version: a
   different winner later is refused until a person edits `project.json`.
-- Part 2. `start_bakeoff.sh` asks three times (start, lock, commit and push); `-y` answers yes. On
-  NO-GO it locks nothing and exits 0. It commits only the report and `project.json`.
+- Part 2. `start_bakeoff.sh` asked three times (start, lock, commit and push). Superseded by the
+  two labelling commands below: no questions, NO-GO is exit 11.
 - Part 2. Exit codes of the bake-off CLI: 0 done (GO or NO-GO), 1 refused, 3 to 7 the clean stops
   shared with labelling, 10 not finished yet.
 - Part 2. `.env` is loaded in one place (`shared.load_env`) and no test may load it
@@ -147,7 +149,7 @@ Each line: what was decided, why, and what it costs if wrong.
 - Part 3. `combine` writes `raw_complexity` (the plain mean) instead of `complexity`; finalize adds
   `flat_a`, `flat_b` and `complexity`. The judges' own fields are never changed. A labels file
   without the flat fields is refused by training and evaluation with a pointer to
-  `./finish_labeling.sh`.
+  `./start_labeling.sh`.
 - Part 3. Rows whose judges gave different types teach complexity only (no type target). This
   replaces the 2026-11-27 rule that skipped them; the owner approved it with the plan. Cost if wrong:
   complexity is learnt from prompts whose type is unclear, which the type head never sees.
@@ -156,7 +158,7 @@ Each line: what was decided, why, and what it costs if wrong.
   always c. Cost if wrong: a wider target than needed for prompts the judges split on.
 - Part 3. The spread verdict is PASS only when both the training grid (which fixes the scale) and,
   apart, the grid of validation and test (only placed on it) hold 15% to 25% in every band. A FAIL is
-  never pushed by `./finish_labeling.sh`. Finalize stops with exit 10 when no training grid prompt
+  never pushed by `./start_labeling.sh`. Finalize stops with exit 10 when no training grid prompt
   has two answers.
 - Part 3. A fake finalize writes its labels and report beside the fake run, never into `dataset/` or
   `docs/`. Found while testing: before this a fake finalize overwrote the real files.
@@ -215,15 +217,33 @@ Each line: what was decided, why, and what it costs if wrong.
 - Final review. Paid commands use the locked prompt version only; `--prompt-version` names another
   for fake runs and free commands (exit 8 otherwise). Why: a typo must not buy 33,000 labels with an
   untested prompt. Cost if wrong: one more edit of `project.json` to try another version for real.
-- Final review. The bake-off's NO-GO is exit 11, and `start_bakeoff.sh` reads only 11 as NO-GO; any
+- Final review. The bake-off's NO-GO is exit 11, and `start_labeling.sh` reads only 11 as NO-GO; any
   other failure prints its message and stops. Why: a crash read as "NO-GO" would hide the real error.
 - Final review. An old smoke test is moved aside, never deleted: the caps count what it cost.
+- Two commands. `ping` is not counted against the caps (well under a cent) and works before a lock,
+  sending v4 then. Why: the readiness test must run before the bake-off. Cost if wrong: a few cents
+  missing from the ledger after many reruns.
+- Two commands. A provider that does not answer is retried 12 passes in a row (about an hour at 5
+  minutes), then exit 4; the count resets after a pass that works. Why: an internet drop at night
+  should not end a day-long run. Safe because each pass looks up a batch whose creation was cut off
+  before sending again. Cost if wrong: a stop comes an hour later than it could.
+- Two commands. Results and batch listings are read in full inside the error mapping, so a drop half
+  way is a retry, not a traceback. Cost: a results file is held in memory (2,000 replies).
+- Two commands. 401, 403 and 404 from a provider are exit 12 (AccessRefused), naming the key and the
+  model. Why: before, they were a traceback. Cost if wrong: a 404 for a batch id that vanished reads
+  as "fix the key"; the message says to check with `./test_labeling.sh`, which would pass.
+- Two commands. `start_labeling.sh` commits the labels, both reports and `project.json` with
+  `git commit -- <files>`, so nothing else staged is swept in; a failed push leaves the commit and
+  says to push later. The smoke test's spread warnings no longer stop anything: finalize checks the
+  spread itself. A spread FAIL and a NO-GO still stop, and rerunning gives the same answer.
+- Two commands. The caps per the owner ("forget about the money"): `LABEL_BUDGET_USD` 300 as a guard,
+  no OpenAI default (exit 6 stops an empty account), the bake-off keeps 25. Cost if wrong: a bug
+  could spend up to $300 before the guard stops it.
 
 ## Deferred minors (found in the final review, not fixed)
 - A crash between a paid smoke or retry reply and its save pays for that one reply again.
-- `finish_labeling.sh` writes `dataset/labels.jsonl` on a spread FAIL too (it never pushes it), and
+- `start_labeling.sh` writes `dataset/labels.jsonl` on a spread FAIL too (it never pushes it), and
   `start_training.sh` does not check the label report says PASS.
-- `start_labeling.sh` and `finish_labeling.sh` ask questions without checking for a terminal.
 - `start_training.sh` stops at the commit step if the model report did not change.
 - The best epoch's weights are saved before the epoch's training state.
 - The check's stop after 14 updates lands on an epoch boundary on 200 prompts, so a mid-epoch resume

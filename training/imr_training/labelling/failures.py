@@ -7,11 +7,12 @@ up again.
 from __future__ import annotations
 
 from .costs import BudgetExceeded
-from .judge import AmbiguousBatch, OutOfCredits, TransientError
+from .judge import AccessRefused, AmbiguousBatch, OutOfCredits, TransientError
 from .pipeline import BatchesRejected
 from .run import NAMES
 
-STOPS = (BudgetExceeded, TransientError, OutOfCredits, BatchesRejected, AmbiguousBatch)
+STOPS = (BudgetExceeded, TransientError, OutOfCredits, BatchesRejected, AmbiguousBatch, AccessRefused)
+ACCESS_REFUSED = 12  # after the bake-off's 10 and 11, so one code means one thing everywhere
 
 
 def explain(error: Exception, rerun: str = "./start_labeling.sh") -> tuple[int, str]:
@@ -22,7 +23,10 @@ def explain(error: Exception, rerun: str = "./start_labeling.sh") -> tuple[int, 
             f"Nothing was lost. Raise that cap in .env only if you mean to, then run {rerun} again."
         )
     if isinstance(error, TransientError):
-        return 4, f"Provider unavailable ({error}). Everything so far is saved; rerun the same command later."
+        return 4, (
+            f"A provider could not be reached ({error}). Everything so far is saved. Check the internet "
+            f"connection, then run {rerun} again."
+        )
     if isinstance(error, OutOfCredits):
         return 6, (
             f"Out of credits at {error.provider}. Everything so far is saved. Top up and run {rerun} again."
@@ -32,6 +36,12 @@ def explain(error: Exception, rerun: str = "./start_labeling.sh") -> tuple[int, 
             f"{NAMES.get(error.judge, error.judge)} rejected two batches in a row: {error.reason}\n"
             "Nothing was lost; those prompts go out again on the next run. Wait (for a queue limit, "
             f"until earlier batches finish) and run {rerun} again."
+        )
+    if isinstance(error, AccessRefused):
+        return ACCESS_REFUSED, (
+            f"{error.provider} refused {error.detail}; model {error.model}.\n"
+            f"Nothing was sent. Check {error.key} in .env and the account's access on the provider's "
+            f"site, then run ./test_labeling.sh and {rerun} again."
         )
     if isinstance(error, AmbiguousBatch):
         return 5, f"Needs a person: {error}"
