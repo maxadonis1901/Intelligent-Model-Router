@@ -27,7 +27,6 @@ from ...eval import outcomes
 from ...eval.outcomes import Outcome
 from ...shared import REPO_ROOT, dataset_config
 from ..pipeline import Prompt, load_prompts
-from ..smoke import pick_smoke
 from ..store import read_jsonl, write_jsonl_atomic
 
 DATASET = REPO_ROOT / "dataset" / "questions.jsonl"
@@ -53,6 +52,43 @@ class Recipe:
     @property
     def extra_pools(self) -> dict[str, int]:
         return {"short_ask": self.short_ask, "coding_agent": self.coding_agent}
+
+
+def _interleave_levels(items: list[Prompt], rng: random.Random) -> list[Prompt]:
+    """Shuffle within each level, then take one per level in turn, so a type's first picks span L1-L5."""
+    by_level: dict[str, list[Prompt]] = defaultdict(list)
+    for p in sorted(items, key=lambda p: p.id):
+        by_level[p.level_hint].append(p)
+    lanes = []
+    for lv in sorted(by_level):
+        lane = by_level[lv]
+        rng.shuffle(lane)
+        lanes.append(lane)
+    out = []
+    while any(lanes):
+        for lane in lanes:
+            if lane:
+                out.append(lane.pop())
+    return out
+
+
+def pick_spread(prompts: list[Prompt], n: int, seed: int) -> list[Prompt]:
+    """n training prompts spread evenly over types, and within each type over levels. Grid prompts only
+    when there are any: outside the grid the type and level hints are placeholders."""
+    pool = [p for p in prompts if p.split == "train"] or list(prompts)
+    pool = [p for p in pool if p.pool == "grid"] or pool
+    by_type: dict[str, list[Prompt]] = defaultdict(list)
+    for p in pool:
+        by_type[p.type_hint].append(p)
+    rng = random.Random(seed)
+    # queues are popped from the end, so reverse each interleaved list
+    queues = [_interleave_levels(by_type[t], rng)[::-1] for t in sorted(by_type)]
+    out: list[Prompt] = []
+    while len(out) < n and any(queues):
+        for q in queues:
+            if q and len(out) < n:
+                out.append(q.pop())
+    return out
 
 
 def even_take(sizes: Mapping[Group, int], n: int) -> dict[Group, int]:
@@ -83,7 +119,7 @@ def _draw(items: Sequence[Item], n: int, seed: int, what: str, key: Callable[[It
 
 def _ours(prompts: Iterable[Prompt], seed: int, recipe: Recipe) -> list[Prompt]:
     train = [p for p in prompts if p.split == "train"]
-    picked = pick_smoke([p for p in train if p.pool == "grid"], recipe.grid, seed)
+    picked = pick_spread([p for p in train if p.pool == "grid"], recipe.grid, seed)
     _enough("grid", len(picked), recipe.grid)
     for pool, n in recipe.extra_pools.items():
         picked += _draw([p for p in train if p.pool == pool], n, seed, pool, key=lambda p: p.id)

@@ -1,168 +1,34 @@
 #!/bin/sh
-# Label the whole dataset with both judges (Claude and OpenAI), start to finish. It asks nothing.
+# Step 2 of 3: label every question with both judges. It asks nothing.
 #
-#   ./test_labeling.sh            first: is each API ready? (one short prompt per judge, under a cent)
-#   ./start_labeling.sh           everything, in four steps:
-#                                   1. choose the judge prompt: the bake-off (first time only)
-#                                   2. a smoke test, 115 prompts through the normal API
-#                                   3. every prompt through the batch APIs, batch by batch
-#                                   4. the final labels and their report, then commit and push
+#   ./start_labeling.sh           one question at a time, sent to Claude and OpenAI at once
 #   ./start_labeling.sh status    where it stands and what it has spent (free)
 #
-# If anything stops it (the internet, an empty account, a refused key) it prints why and what to do.
-# Fix that and run ./start_labeling.sh again: it continues where it stopped, from the run folders in
-# artifacts/labels/, and never sends or pays for a prompt twice. A provider that stops answering is
-# tried again every 5 minutes for about an hour before it stops. Ctrl-C is safe at any point:
-# batches already sent keep running at the providers and are collected on the next run.
+# Needs a locked judge prompt (./start_bakeoff.sh). Answers are saved every 25 questions, and again
+# whenever it stops. If anything stops it (the internet, an empty account, a refused key) it prints
+# why and what to do. Fix that and run ./start_labeling.sh again: it reads artifacts/labels/ and asks
+# only what is still open, so no question is paid for twice. A provider that stops answering is tried
+# again every 5 minutes for about an hour before it stops. Ctrl-C is safe at any point.
 #
 # There is no spend cap: it sends everything and prints what has been spent so far. Keys are read
-# from .env (ANTHROPIC_API_KEY, OPENAI_API_KEY) and never printed.
+# from .env (ANTHROPIC_API_KEY, OPENAI_API_KEY) and never printed. When it is done: ./finalize_labeling.sh
 set -eu
-
-# Keep the Mac awake for the whole run (macOS only; harmless elsewhere).
-if [ -z "${IMR_AWAKE:-}" ] && command -v caffeinate >/dev/null 2>&1; then
-  export IMR_AWAKE=1
-  exec caffeinate -i /bin/sh "$0" "$@"
-fi
+RERUN=./start_labeling.sh
 cd "$(dirname "$0")"
-
-PY=.venv/bin/python
-LABEL="$PY -m imr_training.labelling"
-BAKE="$PY -m imr_training.labelling.bakeoff"
-FILES="dataset/labels.jsonl docs/LABEL-REPORT.md docs/BAKEOFF-REPORT.md project.json"
-die() { echo "start_labeling: $*" >&2; exit 1; }
-
-# Every stop: the reason in plain words, then how to continue. The detail is printed just above.
-stopped() {
-  case "$1" in
-    4) why="a provider did not answer for about an hour: the internet is down, or the provider is.
-    Check the connection (and status.anthropic.com / status.openai.com)." ;;
-    5) why="after a crash, the provider shows more than one batch that could be ours (named above).
-    Check them in the provider's console, then bring the message to the next session." ;;
-    6) why="out of credits at the provider named above.
-    Top up that account (console.anthropic.com or platform.openai.com, Billing)." ;;
-    7) why="the provider rejected two batches in a row (usually its queue limit). Wait an hour." ;;
-    12) why="the provider refused the key, the account's access or the model (named above).
-    Fix it in .env or on the provider's site, then check with ./test_labeling.sh." ;;
-    130) why="you pressed Ctrl-C. Batches already sent keep running at the providers." ;;
-    *) why="unexpected (exit $1). The message above says what failed." ;;
-  esac
-  echo "" >&2
-  echo "==> STOPPED: $why" >&2
-  echo "    Everything so far is saved and nothing is paid twice. Then run ./start_labeling.sh again." >&2
-  exit "$1"
-}
-# Ctrl-C: the Python step prints what was saved; this then names the stop like any other.
+. scripts/labeling-lib.sh
+stay_awake "$0" "$@"
 trap 'stopped 130' INT
 
-[ -x "$PY" ] || die "missing .venv; run ./setup.sh --label"
 case "${1:-}" in
-  status)
-    if $LABEL root >/dev/null 2>&1; then exec $LABEL status; else exec $BAKE status; fi ;;
+  status) [ -x "$PY" ] || die "missing .venv; run ./setup.sh --label"; exec $LABEL status ;;
   "") ;;
   *) die "unknown argument '$1' (use: status)" ;;
 esac
+preflight
 
-# Preflight: keys (names only, never values) and the dataset.
-[ -f .env ] || die "create .env in the repo root with ANTHROPIC_API_KEY=... and OPENAI_API_KEY=..."
-for key in ANTHROPIC_API_KEY OPENAI_API_KEY; do
-  grep -q "^$key=." .env || die "$key is missing or empty in .env"
-done
-if [ ! -s dataset/questions.jsonl ] || [ ! -s dataset/gold.jsonl ]; then
-  die "dataset/questions.jsonl or dataset/gold.jsonl is missing; run git pull"
-fi
+ROOT=$($LABEL root) || stopped $?
 echo "==> Started $(date '+%Y-%m-%d %H:%M'). Ctrl-C is safe; rerun to continue."
-
-# 1. The judge prompt. Once locked in project.json, this step is skipped.
-if ROOT=$($LABEL root 2>/dev/null); then
-  echo "==> 1/4 Judge prompt $(basename "$ROOT"), chosen by the bake-off"
-else
-  echo "==> 1/4 Choosing the judge prompt: three versions x two judges on 600 prompts"
-  SAMPLE=$($BAKE sample) || stopped $?
-  $PY - "$SAMPLE" <<'EOF'
-import json, sys
-s = json.loads(sys.argv[1])
-print(f"    {s['prompts']} prompts: {s['ours']} of our own, {s['embedllm']} exam questions, "
-      f"{s['swebench']} GitHub issues; {s['asked_twice']} of them are asked twice")
-EOF
-  $BAKE run --yes || stopped $?
-  CODE=0
-  WINNER=$($BAKE winner) || CODE=$?
-  case "$CODE" in
-    0) ;;
-    11)
-      echo "" >&2
-      echo "==> STOPPED: NO-GO. No judge prompt orders prompts by difficulty well enough to label with." >&2
-      echo "    Nothing more is spent and nothing is locked. Bring docs/BAKEOFF-REPORT.md to the next" >&2
-      echo "    session; running this again gives the same answer." >&2
-      exit 11 ;;
-    *) stopped "$CODE" ;;
-  esac
-  $BAKE lock || stopped $?
-  ROOT=$($LABEL root) || stopped $?
-  echo "    GO: judge prompt $WINNER is locked in project.json"
-fi
-SMOKE="$ROOT/smoke/report.json"
-
-# 2. Smoke test: one prompt per type and level through the normal API, both judges. Run once.
-if [ ! -s "$SMOKE" ]; then
-  echo "==> 2/4 Smoke test: 115 prompts per judge through the normal API"
-  $LABEL smoke --yes >/dev/null || stopped $?
-else
-  echo "==> 2/4 Smoke test already done"
-fi
-$PY - "$SMOKE" <<'EOF'
-import json, sys
-r = json.load(open(sys.argv[1]))
-print(f"    type agreement {r['type_agreement_percent']}%, complexity rank correlation {r['spearman']}")
-for name, d in r["distribution"].items():
-    bands = "  ".join(f"{b} {n}" for b, n in d["bands"].items())
-    print(f"    {name:7} {bands}   other {r['other_percent'][name]}%")
-for w in r["spread_warnings"] + r.get("cache_warnings", []):
-    print(f"    note: {w}")
-if r["spread_warnings"]:
-    print("    The run goes on: the final scores are flattened, and step 4 checks the spread.")
-EOF
-
-# 3. Every prompt, batch by batch, until both judges have answered all of them.
-echo "==> 3/4 Labelling every prompt through the batch APIs"
-echo "    Batches finish on the providers' servers within 24 hours; a line every 5 minutes shows progress."
+echo "==> Labelling every question with judge prompt $(basename "$ROOT"): both judges at once, saved every 25"
 $LABEL run --yes || stopped $?
-
-# 4. Flatten both judges into the final labels, write the report, then commit and push.
-echo "==> 4/4 The final labels"
-OUT=$($LABEL finalize) || stopped $?
-SPREAD=$(printf '%s' "$OUT" | $PY -c '
-import json, sys
-out = json.load(sys.stdin)
-for line in out["summary"]:
-    print("    " + line, file=sys.stderr)
-print(out["spread"])
-')
-echo "    Report: docs/LABEL-REPORT.md"
-if [ "$SPREAD" != PASS ]; then
-  echo "" >&2
-  echo "==> STOPPED: the spread FAILED (a band holds too few or too many prompts). Nothing is pushed." >&2
-  echo "    Every prompt is labelled and saved; running this again gives the same answer." >&2
-  echo "    Bring the first lines of docs/LABEL-REPORT.md to the next session." >&2
-  exit 1
-fi
-PATHS=""
-for f in $FILES; do
-  if [ -e "$f" ]; then PATHS="$PATHS $f"; fi
-done
-git add -- $PATHS || stopped $?
-if git diff --cached --quiet -- $PATHS; then
-  echo "    Nothing new to commit."
-else
-  WHICH=$(basename "$ROOT")
-  git commit -q -m "Labels: every prompt labelled by both judges (prompt $WHICH), flattened; spread PASS" -- $PATHS \
-    || stopped $?
-  echo "    Committed."
-fi
-if git push -q; then
-  echo "    Pushed."
-else
-  echo "    Not pushed (no network?). The commit is saved here: run git push later."
-fi
-echo "==> Done $(date '+%Y-%m-%d %H:%M'). Next, on the M4 Max: git pull && ./start_training.sh check"
+echo "==> Done $(date '+%Y-%m-%d %H:%M'). Every question has a final answer from both judges."
+echo "    Next: ./finalize_labeling.sh"

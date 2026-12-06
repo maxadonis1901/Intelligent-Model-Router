@@ -17,6 +17,7 @@ from imr_training.labelling.bakeoff.sample import build_sample, saved_sample
 from imr_training.labelling.judge import FakeJudge
 from imr_training.labelling.pipeline import LABELS_DIR, Labeller, run_folders, spent_usd
 from imr_training.labelling.prompt import VERSIONS
+from imr_training.labelling.run import label_all
 from imr_training.labelling.store import read_jsonl
 from imr_training.shared import REPO_ROOT
 
@@ -107,12 +108,16 @@ def test_the_bakeoff_labels_everything_and_builds_every_labels_file(arena):
         assert {row["prompt_version"] for row in rows + again} == {version}
 
 
+def replies_saved(arena):
+    return {p: len(read_jsonl(p)) for p in sorted(arena.labels.rglob("replies/*.jsonl"))}
+
+
 def test_a_second_run_sends_nothing_more(arena):
     run_bakeoff(arena, BOTH, poll=0, sleep=no_sleep)
-    before = spent_usd(*run_folders(arena.labels))
-    batches = sorted(p.name for p in arena.fake.rglob("batch_*.json"))
+    before, saved = spent_usd(*run_folders(arena.labels)), replies_saved(arena)
+    assert len(saved) == 2 * 2 * len(VERSIONS)  # two judges, each version asked twice
     run_bakeoff(arena, BOTH, poll=0, sleep=no_sleep)
-    assert sorted(p.name for p in arena.fake.rglob("batch_*.json")) == batches
+    assert replies_saved(arena) == saved
     assert spent_usd(*run_folders(arena.labels)) == before
 
 
@@ -148,20 +153,19 @@ def test_nothing_is_estimated_or_capped_any_more():
 
 def labeller(tmp_path, prompts, **claude_options):
     judges = {
-        "claude": FakeJudge("claude", "fake-a", tmp_path / "server", version="v4", **claude_options),
-        "openai": FakeJudge("openai", "fake-b", tmp_path / "server", version="v4"),
+        "claude": FakeJudge("claude", "fake-a", version="v4", **claude_options),
+        "openai": FakeJudge("openai", "fake-b", version="v4"),
     }
     return Labeller(tmp_path / "labels" / "bakeoff-v4", judges, prompts)
 
 
 def test_a_first_reply_that_could_not_be_read_is_counted_even_when_the_retry_worked(tmp_path):
     prompts = dataset(per_cell=1)[:20]
-    lab = labeller(tmp_path, prompts, bad_in_batch=[prompts[0].id, prompts[1].id], bad_always=[prompts[2].id])
-    lab.submit(BOTH)
-    lab.collect(BOTH)
-    assert unreadable_first_replies(lab.root) == {}  # none retried yet
-    lab.retry(BOTH)
-    assert unreadable_first_replies(lab.root) == {"claude": 3}
+    lab = labeller(tmp_path, prompts, bad_first=[prompts[0].id, prompts[1].id], bad_always=[prompts[2].id])
+    assert unreadable_first_replies(lab.root) == {}  # nothing asked yet
+    label_all(lab, BOTH, poll=0)
+    assert unreadable_first_replies(lab.root) == {"claude": 3, "openai": 0}
+    assert lab.status()["judges"]["claude"]["valid"] == 19  # two retries worked, one did not
 
 
 def test_reading_a_finished_version(arena):
@@ -184,7 +188,7 @@ def test_a_version_whose_replies_often_cannot_be_read_shows_it(arena, monkeypatc
     def flaky_claude(names, fake, version, **options):
         judges = real(names, fake, version, **options)
         if version == "v4r":
-            judges["claude"].bad_in_batch = set(bad)
+            judges["claude"].bad_first = set(bad)
         return judges
 
     monkeypatch.setattr(runs, "make_judges", flaky_claude)
@@ -198,7 +202,7 @@ def test_a_version_whose_replies_often_cannot_be_read_shows_it(arena, monkeypatc
 
 
 def test_an_unfinished_version_cannot_be_read(arena):
-    with pytest.raises(Unfinished, match=r"v4 is not finished.*start_labeling"):
+    with pytest.raises(Unfinished, match=r"v4 is not finished.*start_bakeoff"):
         read_run(arena, "v4", BOTH)
     opened = open_runs(arena, BOTH)
     for lab in opened.values():

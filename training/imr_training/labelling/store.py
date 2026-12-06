@@ -52,13 +52,19 @@ def _drop_partial_line(path: Path) -> None:
             os.fsync(f.fileno())
 
 
-def append_jsonl(path: Path, row: dict) -> None:
+def append_jsonl_rows(path: Path, rows: list[dict]) -> None:
+    """Append rows in one write and one fsync. A crash mid-write leaves at most a cut-off last line,
+    which read_jsonl skips and the next append removes."""
     path.parent.mkdir(parents=True, exist_ok=True)
     _drop_partial_line(path)
     with path.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        f.write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
         f.flush()
         os.fsync(f.fileno())
+
+
+def append_jsonl(path: Path, row: dict) -> None:
+    append_jsonl_rows(path, [row])
 
 
 def read_jsonl(path: Path) -> list[dict]:

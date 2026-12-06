@@ -12,7 +12,7 @@ time: the sample and the replies live in files, so nothing is drawn, sent or pai
 stops cleanly (exit 130) and `run` continues where it stopped. A NO-GO is a result,
 not a failure, so `run` and `report` end with 0 for it; `winner` and `lock` are the ones that refuse.
 
-Exit codes: 0 done, 1 refused (another version already locked) or a crash, 2 bad arguments, 4 to 7
+Exit codes: 0 done, 1 refused (another version already locked) or a crash, 2 bad arguments, 4, 6
 and 12 the clean stops of labelling.failures, 10 no report yet, 11 NO-GO (no version won, or fake
 judges), 130 Ctrl-C.
 """
@@ -63,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--judges", default="claude,openai", help="comma separated; the first is judge A")
     ap.add_argument("--fake", type=Path, help="use fake judges and keep every file under this folder")
     ap.add_argument("--yes", action="store_true", help="allow `run`, which spends money")
-    ap.add_argument("--poll", type=float, default=300, help="seconds between checks in `run`")
+    ap.add_argument("--poll", type=float, default=300, help="seconds to wait for a provider that is down")
     args = ap.parse_args(argv)
 
     names = [name.strip() for name in args.judges.split(",") if name.strip()]
@@ -71,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     if unknown or len(names) != 2:
         ap.error("the bake-off compares two judges: claude and openai")
     if args.command == "run" and not (args.yes or args.fake):
-        ap.error("`run` spends money. Start it through ./start_labeling.sh, or add --yes.")
+        ap.error("`run` spends money. Start it through ./start_bakeoff.sh, or add --yes.")
 
     load_env()
     arena = Arena.under(args.fake) if args.fake else Arena.real()

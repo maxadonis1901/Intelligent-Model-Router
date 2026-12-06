@@ -56,7 +56,7 @@ def load(split: str, questions: Path = QUESTIONS, labels: Path = LABELS) -> list
     if unflat:
         raise ValueError(
             f"{labels} has {unflat:,} answered rows without flat scores: it was not written by "
-            "finalize. Run ./start_labeling.sh to the end first."
+            "finalize. Run ./start_labeling.sh, then ./finalize_labeling.sh, first."
         )
     out = []
     for row in read_jsonl(questions):

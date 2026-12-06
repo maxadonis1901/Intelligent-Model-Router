@@ -69,121 +69,60 @@ def test_a_refused_key_has_its_own_exit_code_and_says_what_to_fix():
     assert AccessRefused in failures.STOPS
 
 
-# ------------------------------------------------------------------ a drop in the middle of a download
-
-
-def _dropping(*items):
-    """A paginator or results stream that hands out `items`, then loses the connection."""
-    yield from items
-    raise httpx.ReadError("connection reset")
-
-
-def test_a_drop_while_claude_results_download_is_a_clean_retry_not_a_crash():
-    from types import SimpleNamespace as NS
-
-    client = NS(messages=NS(batches=NS(results=lambda batch_id: _dropping())))
-    judge = AnthropicJudge(client=client, version="v4")
-    with pytest.raises(TransientError, match="ReadError"):
-        list(judge.batch_results("msgbatch_1"))
-
-
-@pytest.mark.parametrize("which", ["claude", "openai"])
-def test_a_drop_while_listing_batches_is_a_clean_retry_not_a_crash(which):
-    from types import SimpleNamespace as NS
-
-    batch = NS(
-        id="b1", metadata={}, request_counts=NS(processing=0, succeeded=1, errored=0, canceled=0, expired=0)
-    )
-    batch.created_at = NS(timestamp=lambda: 0.0)
-    listing = lambda limit: _dropping(batch)  # noqa: E731 - the first page arrives, the next one does not
-    if which == "claude":
-        judge = AnthropicJudge(client=NS(messages=NS(batches=NS(list=listing))), version="v4")
-    else:
-        judge = OpenAIJudge(client=NS(batches=NS(list=listing)), version="v4")
-    with pytest.raises(TransientError):
-        judge.find_batch("imr-x", 0.0, 7, set())
-
-
-@pytest.mark.parametrize("which", ["claude", "openai"])
-def test_the_readiness_test_asks_the_batch_api_for_one_batch_only(which):
-    from types import SimpleNamespace as NS
-
-    asked = []
-    listing = lambda limit: asked.append(limit) or iter(())  # noqa: E731
-    if which == "claude":
-        judge = AnthropicJudge(client=NS(messages=NS(batches=NS(list=listing))), version="v4")
-    else:
-        judge = OpenAIJudge(client=NS(batches=NS(list=listing)), version="v4")
-    judge.can_batch()
-    assert asked == [1]
-
-
 # ------------------------------------------------------------------ waiting out a network drop
 
 
-def _lab(tmp_path, n=8):
+def _lab(tmp_path, n=8, down=0):
     judges = {
-        name: FakeJudge(name, model, tmp_path / "server")
+        name: FakeJudge(name, model, down=down if name == "openai" else 0)
         for name, model in zip(BOTH, ("fake-a", "fake-b"), strict=True)
     }
     types = type_names()
     prompts = [Prompt(f"imr-{i:04d}", f"prompt number {i} " * 3, types[i % 14], "train") for i in range(n)]
-    return Labeller(tmp_path / "labels" / "v4", judges, prompts, batch_size=4)
+    return Labeller(tmp_path / "labels" / "v4", judges, prompts)
 
 
-def test_the_run_waits_out_a_provider_that_stops_answering(tmp_path, capsys, monkeypatch):
-    lab = _lab(tmp_path)
-    real, drops = lab.collect, iter([True, True])
-
-    def flaky(names=None):
-        if next(drops, False):
-            raise TransientError("APIConnectionError: try again later")
-        return real(names)
-
-    monkeypatch.setattr(lab, "collect", flaky)
+def test_the_run_waits_out_a_provider_that_stops_answering(tmp_path, capsys):
+    lab = _lab(tmp_path, down=2)
     naps = []
-    run.wait({"": lab}, BOTH, poll=300, sleep=naps.append)
-    assert lab.status()["judges"]["claude"]["valid"] == 8
+    run.label_all(lab, BOTH, poll=300, sleep=naps.append)
+    assert lab.status()["judges"]["claude"]["valid"] == 8 and lab.status()["judges"]["openai"]["valid"] == 8
     out = capsys.readouterr().out
     assert out.count("did not answer") == 2 and "trying again in 5 min (1 of" in out
-    assert naps[:2] == [300, 300]
+    assert naps == [300, 300]
 
 
-def test_the_run_stops_when_a_provider_stays_down(tmp_path, monkeypatch):
-    lab = _lab(tmp_path)
-
-    def down(names=None):
-        raise TransientError("APIConnectionError: try again later")
-
-    monkeypatch.setattr(lab, "collect", down)
+def test_the_run_stops_when_a_provider_stays_down_and_keeps_what_it_has(tmp_path):
+    lab = _lab(tmp_path, down=10**6)
     naps = []
     with pytest.raises(TransientError):
-        run.wait({"": lab}, BOTH, poll=300, sleep=naps.append)
+        run.label_all(lab, BOTH, poll=300, sleep=naps.append)
     assert len(naps) == run.PATIENCE - 1  # about an hour at the default five minutes
+    assert lab.status()["judges"]["claude"]["valid"] == 1  # Claude answered the first question: saved
 
 
 # ------------------------------------------------------------------ the readiness test
 
 
-def test_ping_says_ok_for_each_judge_that_answers_and_can_batch(tmp_path):
-    judges = {name: FakeJudge(name, f"fake-{name}", tmp_path / "server", version="v4") for name in BOTH}
+def test_ping_says_ok_for_each_judge_that_answers():
+    judges = {name: FakeJudge(name, f"fake-{name}", version="v4") for name in BOTH}
     results = ping(judges)
     assert [r["judge"] for r in results] == BOTH and all(r["ok"] for r in results)
     assert all(r["code"] == 0 and r["model"].startswith("fake-") for r in results)
 
 
-def test_ping_tests_every_judge_and_names_the_one_out_of_credits(tmp_path):
+def test_ping_tests_every_judge_and_names_the_one_out_of_credits():
     judges = {
-        "claude": FakeJudge("claude", "fake-a", tmp_path / "server", version="v4"),
-        "openai": FakeJudge("openai", "fake-b", tmp_path / "server", version="v4", credits=0),
+        "claude": FakeJudge("claude", "fake-a", version="v4"),
+        "openai": FakeJudge("openai", "fake-b", version="v4", credits=0),
     }
     claude, openai = ping(judges)
     assert claude["ok"] and not openai["ok"]
     assert openai["code"] == 6 and "Out of credits" in openai["detail"]
 
 
-def test_ping_reports_a_reply_it_cannot_read(tmp_path):
-    judges = {"claude": FakeJudge("claude", "fake-a", tmp_path / "server", version="v4", bad_always={"ping"})}
+def test_ping_reports_a_reply_it_cannot_read():
+    judges = {"claude": FakeJudge("claude", "fake-a", version="v4", bad_always={"ping"})}
     (result,) = ping(judges)
     assert not result["ok"] and result["code"] == 1 and "could not be read" in result["detail"]
 
@@ -224,44 +163,68 @@ def test_ctrl_c_is_a_clean_stop_with_its_own_code(monkeypatch, capsys):
     assert main(["status"]) == failures.INTERRUPTED == 130
     err = capsys.readouterr().err
     assert "Ctrl-C" in err and "sends nothing twice" in err and "./start_labeling.sh" in err
+    assert "saved" in failures.interrupted()
 
 
-# ------------------------------------------------------------------ the two scripts
+# ------------------------------------------------------------------ the scripts
+
+
+SCRIPTS = ("test_labeling.sh", "start_bakeoff.sh", "start_labeling.sh", "finalize_labeling.sh")
 
 
 def _script(name):
     return (REPO_ROOT / name).read_text()
 
 
-def test_there_are_two_labelling_commands_and_they_ask_nothing():
-    assert not (REPO_ROOT / "start_bakeoff.sh").exists() and not (REPO_ROOT / "finish_labeling.sh").exists()
-    for name in ("test_labeling.sh", "start_labeling.sh"):
+def test_there_are_three_steps_and_a_readiness_test_and_none_asks_anything():
+    for name in SCRIPTS:
         text = _script(name)
         assert "read -r" not in text and "[y/N]" not in text, name
     assert "labelling ping --yes" in _script("test_labeling.sh")
+    assert not (REPO_ROOT / "finish_labeling.sh").exists()
 
 
-def test_the_full_run_names_every_stop_and_reads_only_11_as_no_go():
-    text = _script("start_labeling.sh")
-    for code in (4, 5, 6, 7, failures.ACCESS_REFUSED, failures.INTERRUPTED):
-        assert f"\n    {code}) " in text, code
+def test_every_stop_is_named_once_for_all_three_steps():
+    lib = _script("scripts/labeling-lib.sh")
+    for code in (4, 6, 8, failures.ACCESS_REFUSED, failures.INTERRUPTED):
+        assert f"\n    {code}) " in lib, code
+    for gone in ("\n    5) ", "\n    7) ", "batch", "smoke", "estimate", "BUDGET_USD"):
+        assert gone not in lib, gone
+    for name in SCRIPTS[1:]:
+        text = _script(name)
+        assert f"RERUN=./{name}" in text and ". scripts/labeling-lib.sh" in text, name
+        assert "batch" not in text and "smoke" not in text, name
+
+
+def test_the_bakeoff_reads_only_11_as_no_go_and_locks_the_winner():
+    text = _script("start_bakeoff.sh")
     after_winner = text.split("$BAKE winner)")[1].split("esac")[0]
-    assert "\n    11)" in after_winner and "exit 11" in after_winner  # NO-GO stops; nothing else reads as it
-    for step in ("$BAKE run --yes", "$LABEL smoke --yes", "$LABEL run --yes", "$LABEL finalize"):
-        assert step in text, step
-    assert "caffeinate -i" in text and "git push" in text
-    assert "trap 'stopped 130' INT" in text
-    for gone in ("\n    3) ", "estimate", "BUDGET_USD", "guard $"):
-        assert gone not in text, gone
+    assert "\n  11)" in after_winner and "exit 11" in after_winner  # NO-GO stops; nothing else reads as it
+    assert "$BAKE run --yes" in text and "$BAKE lock" in text
+    assert "stay_awake" in text and "trap 'stopped 130' INT" in text
 
 
-def test_every_message_points_at_the_one_command(monkeypatch):
+def test_labelling_only_labels_and_can_be_run_again():
+    text = _script("start_labeling.sh")
+    assert "$LABEL run --yes || stopped $?" in text
+    assert "stay_awake" in text and "trap 'stopped 130' INT" in text
+    for elsewhere in ("$BAKE", "finalize", "git push"):
+        assert elsewhere not in text.split("set -eu")[1].replace("./finalize_labeling.sh", ""), elsewhere
+
+
+def test_finalizing_needs_every_answer_then_commits_and_pushes():
+    text = _script("finalize_labeling.sh")
+    assert "Run ./start_labeling.sh first" in text and "$LABEL finalize" in text
+    assert "git push" in text and "$LABEL run" not in text and "$BAKE" not in text
+
+
+def test_every_message_points_at_the_right_script(monkeypatch):
     from imr_training.labelling.bakeoff import runs
 
-    assert runs.RERUN == "./start_labeling.sh"
+    assert runs.RERUN == "./start_bakeoff.sh"
     labelling = dict(prompt_module.project()["labelling"], prompt_version=None)
     monkeypatch.setattr(prompt_module, "project", lambda: {"labelling": labelling})
-    with pytest.raises(prompt_module.NoVersionChosen, match="start_labeling.sh"):
+    with pytest.raises(prompt_module.NoVersionChosen, match="start_bakeoff.sh"):
         prompt_module.default_version()
 
 

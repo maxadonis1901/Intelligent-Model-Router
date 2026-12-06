@@ -1,49 +1,43 @@
-"""Resumable batch labelling (docs/SPEC.md B5 and Step 2).
+"""Resumable labelling, one question at a time (docs/SPEC.md B5 and Step 2).
+
+Each question goes to both judges at once through their normal APIs. The replies are saved every
+SAVE_EVERY questions, and again whenever the run stops for any reason (an error, Ctrl-C). A rerun reads
+what is saved and asks only what is still open, so nothing paid for is asked twice.
 
 A run lives in one folder per judge prompt version, artifacts/labels/<version>/:
 
-    manifest.json              the prompt version, and every batch: local id, provider id, judge, model,
-                               prompt ids, status
-    batches/<judge>/<id>.jsonl one file per finished batch, every raw provider response kept
-    retries/<judge>.jsonl      the one synchronous retry of a prompt whose batch reply was unusable
-    smoke/<judge>.jsonl        the Gate 2 smoke test replies (normal API)
+    manifest.json              the judge prompt version this folder belongs to
+    replies/<judge>.jsonl      every reply, raw text and reported usage kept, one row per call
     labels.jsonl               the combined labels
 
-A batch entry is written as `creating` before the provider is called and gets its provider id right
-after. If the process dies in between, the next run looks the batch up at the provider instead of
-creating a second one. Nothing is ever resubmitted while it is in flight or after it ran; a prompt's
-state is always derived from the files, so any command can be rerun at any point.
+A question's state per judge comes from its saved replies alone: `valid` once a reply can be read,
+`needs_retry` after one unusable reply, `failed` after TRIES, `missing` before any. A folder belongs
+to one judge prompt for good: a Labeller whose judges use another version is refused
+(VersionMismatch), so replies to one prompt are never read as replies to another.
 
-A folder belongs to one prompt version for good. The version is written into manifest.json before
-the first reply or batch is saved, and a Labeller whose judges use another version is refused
-(VersionMismatch): replies to one prompt are never parsed, priced or combined as replies to another.
-
-There is no spend cap: every missing prompt is sent, batch by batch. What was paid is read back from
-the replies' reported usage (`spent_usd`), for the progress line and the records only.
+What was paid comes from the replies' reported usage; nothing stops for money.
 """
 
 from __future__ import annotations
 
 import json
 import math
-import time
-import uuid
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..shared import REPO_ROOT, project
+from ..shared import REPO_ROOT
 from .combine import combine, one_judge
 from .costs import reply_cost
-from .judge import NOT_RUN, Judge
+from .judge import Judge
 from .parse import Label, ParseError, parse_label
 from .prompt import check_version
-from .store import append_jsonl, read_jsonl, write_json_atomic, write_jsonl_atomic
+from .store import read_jsonl, write_json_atomic, write_jsonl_atomic
 
 LABELS_DIR = REPO_ROOT / "artifacts" / "labels"
-STATES = ("valid", "in_flight", "needs_retry", "failed", "missing")
-LIVE = ("creating", "submitted")  # batch statuses that may still run at the provider
-DEAD = ("abandoned", "rejected")  # batch statuses whose prompts count as never sent
+STATES = ("valid", "needs_retry", "failed", "missing")
+OPEN = ("needs_retry", "missing")  # states that still need a call
+TRIES = 2  # calls per question and judge before an unusable answer counts as failed
 
 
 @dataclass(frozen=True)
@@ -79,11 +73,6 @@ def load_prompts(paths: list[Path]) -> list[Prompt]:
     return out
 
 
-def _ran(row: dict) -> bool:
-    err = row.get("error")
-    return not (err and err.split(":", 1)[0] in NOT_RUN)
-
-
 def _label(row: dict, version: str) -> Label | None:
     """The label in a saved reply to prompt `version`, or None if it has none that can be used."""
     if row.get("error"):
@@ -102,38 +91,21 @@ def run_folders(parent: Path) -> list[Path]:
     """The run folders directly under `parent`: those with a run record or saved replies."""
     if not parent.is_dir():
         return []
-    marks = ("manifest.json", "smoke", "retries")
+    marks = ("manifest.json", "replies")
     return sorted(p for p in parent.iterdir() if p.is_dir() and any((p / m).exists() for m in marks))
 
 
 def spent_usd(*roots: Path) -> dict[str, float]:
-    """Dollars paid per judge in the run folders `roots`, from the replies' reported usage alone.
-    Batch replies cost the batch price; smoke and retry replies cost the list price."""
+    """Dollars paid per judge in the run folders `roots`, from the replies' reported usage alone."""
     spent = Counter()
     for root in roots:
-        record = root / "manifest.json"
-        batches = json.loads(record.read_text(encoding="utf-8"))["batches"] if record.exists() else []
-        for b in batches:
-            if b["status"] == "collected":
-                rows = read_jsonl(root / "batches" / b["judge"] / f"{b['id']}.jsonl")
-                spent[b["judge"]] += sum(reply_cost(r.get("usage"), b["model"], batch=True) for r in rows)
-        for kind in ("retries", "smoke"):
-            for path in sorted((root / kind).glob("*.jsonl")):
-                rows = read_jsonl(path)
-                spent[path.stem] += sum(reply_cost(r.get("usage"), r["model"], batch=False) for r in rows)
+        for path in sorted((root / "replies").glob("*.jsonl")):
+            spent[path.stem] += sum(reply_cost(r.get("usage"), r["model"]) for r in read_jsonl(path))
     return dict(spent)
 
 
 class Labeller:
-    def __init__(
-        self,
-        root: Path,
-        judges: dict[str, Judge],
-        prompts: list[Prompt],
-        *,
-        batch_size: int | None = None,
-        max_in_flight: int | None = None,
-    ):
+    def __init__(self, root: Path, judges: dict[str, Judge], prompts: list[Prompt]):
         self.root = Path(root)
         self.judges = judges
         versions = {name: j.version for name, j in judges.items()}
@@ -148,94 +120,67 @@ class Labeller:
             )
         self.prompts = {p.id: p for p in prompts}
         self.order = [p.id for p in prompts]
-        cfg = project()["labelling"]
-        self.batch_size = batch_size or cfg["batch_size"]
-        self.max_in_flight = max_in_flight or cfg.get("max_in_flight", 4)
 
     # files ------------------------------------------------------------------------------------
     @property
     def manifest_path(self) -> Path:
         return self.root / "manifest.json"
 
-    def manifest(self) -> dict:
-        if not self.manifest_path.exists():
-            return {"version": 1, "prompt_version": self.version, "batches": []}
-        return json.loads(self.manifest_path.read_text(encoding="utf-8"))
-
-    def _save(self, m: dict) -> None:
-        m.setdefault("prompt_version", self.version)
-        write_json_atomic(self.manifest_path, m)
-
     def recorded_version(self) -> str | None:
-        """The judge prompt version this folder's run uses; None for a folder with no run yet.
-        A run from before versions were recorded used v3."""
+        """The judge prompt version this folder's run uses; None for a folder with no run yet."""
         if not self.manifest_path.exists():
             return None
-        return json.loads(self.manifest_path.read_text(encoding="utf-8")).get("prompt_version", "v3")
+        return json.loads(self.manifest_path.read_text(encoding="utf-8"))["prompt_version"]
 
     def claim(self) -> None:
-        """Write this run's prompt version into the folder. Called before anything else is saved."""
+        """Write this run's prompt version into the folder. Called before any reply is saved."""
         if not self.manifest_path.exists():
-            self._save(self.manifest())
+            write_json_atomic(self.manifest_path, {"prompt_version": self.version})
 
-    def batch_file(self, judge: str, batch_id: str) -> Path:
-        return self.root / "batches" / judge / f"{batch_id}.jsonl"
+    def reply_file(self, judge: str) -> Path:
+        return self.root / "replies" / f"{judge}.jsonl"
 
-    def retry_file(self, judge: str) -> Path:
-        return self.root / "retries" / f"{judge}.jsonl"
-
-    def smoke_file(self, judge: str) -> Path:
-        return self.root / "smoke" / f"{judge}.jsonl"
+    def replies(self, judge: str) -> list[dict]:
+        return read_jsonl(self.reply_file(judge))
 
     # state ------------------------------------------------------------------------------------
     def outcomes(self, judge: str) -> dict[str, tuple[str, Label | None]]:
-        """Each prompt's state for one judge, derived from the files only."""
-        m = self.manifest()
-        in_flight, attempted, retried = set(), set(), set()
+        """Each question's state for one judge, from the saved replies only."""
         valid: dict[str, Label] = {}
-        for b in m["batches"]:
-            if b["judge"] != judge or b["status"] in DEAD:
-                continue
-            if b["status"] != "collected":
-                in_flight.update(b["prompt_ids"])
-                continue
-            for row in read_jsonl(self.batch_file(judge, b["id"])):
-                label = _label(row, self.version)
-                if label:
-                    valid.setdefault(row["prompt_id"], label)
-                elif _ran(row):
-                    attempted.add(row["prompt_id"])
-        for row in read_jsonl(self.retry_file(judge)):
-            retried.add(row["prompt_id"])
+        tries = Counter()
+        for row in self.replies(judge):
+            pid = row["prompt_id"]
+            tries[pid] += 1
             label = _label(row, self.version)
             if label:
-                valid.setdefault(row["prompt_id"], label)
+                valid.setdefault(pid, label)
         out = {}
         for pid in self.order:
             if pid in valid:
                 out[pid] = ("valid", valid[pid])
-            elif pid in in_flight:
-                out[pid] = ("in_flight", None)
-            elif pid in retried:
+            elif tries[pid] >= TRIES:
                 out[pid] = ("failed", None)
-            elif pid in attempted:
+            elif tries[pid]:
                 out[pid] = ("needs_retry", None)
             else:
                 out[pid] = ("missing", None)
         return out
 
-    # batches this folder and the ones beside it have recorded ------------------------------------
-    def known_batches(self) -> set[str]:
-        """Every provider batch id this folder and the run folders beside it have recorded. A Claude
-        batch lost in a crash is found by time and size alone, so none of these may be taken for it."""
-        ids = set()
-        for root in sorted({self.root, *run_folders(self.root.parent)}):
-            record = root / "manifest.json"
-            if record.exists():
-                ids |= {
-                    b["id"] for b in json.loads(record.read_text(encoding="utf-8"))["batches"] if b.get("id")
-                }
-        return ids
+    def open_questions(self, names: list[str]) -> list[tuple[str, dict[str, int]]]:
+        """The questions still to ask, in file order: (id, {judge: calls it has already had})."""
+        tries = {name: Counter(row["prompt_id"] for row in self.replies(name)) for name in names}
+        states = {name: self.outcomes(name) for name in names}
+        out = []
+        for pid in self.order:
+            need = {name: tries[name][pid] for name in names if states[name][pid][0] in OPEN}
+            if need:
+                out.append((pid, need))
+        return out
+
+    def done(self) -> int:
+        """Questions every judge has finished with (a usable answer, or TRIES unusable ones)."""
+        states = [self.outcomes(name) for name in self.judges]
+        return sum(1 for pid in self.order if all(s[pid][0] not in OPEN for s in states))
 
     def spent_by_judge(self) -> dict[str, float]:
         """Dollars this run has paid so far per judge, from reported usage."""
@@ -246,173 +191,17 @@ class Labeller:
         spent = self.spent_by_judge()
         return sum(spent.values()) if judge is None else spent.get(judge, 0.0)
 
-    # commands ---------------------------------------------------------------------------------
-    def _resolve_intents(self, judge_name: str) -> None:
-        """Batches written as `creating` but never given an id: find them at the provider, or drop them."""
-        judge = self.judges[judge_name]
-        m = self.manifest()
-        known = self.known_batches()
-        changed = False
-        for b in m["batches"]:
-            if b["judge"] != judge_name or b["status"] != "creating":
-                continue
-            remote = judge.find_batch(b["local_id"], b["created_at"], len(b["prompt_ids"]), known)
-            if remote:
-                b["id"], b["status"] = remote, "submitted"
-                known.add(remote)
-            else:
-                b["status"] = "abandoned"  # never reached the provider; its prompts are missing again
-            changed = True
-        if changed:
-            self._save(m)
-
-    def plan(self, judge_names: list[str]) -> dict[str, list[list[str]]]:
-        """The batches a submit would create, per judge."""
-        out = {}
-        for name in judge_names:
-            self._resolve_intents(name)
-            missing = [pid for pid, (state, _) in self.outcomes(name).items() if state == "missing"]
-            out[name] = [missing[i : i + self.batch_size] for i in range(0, len(missing), self.batch_size)]
-        return out
-
-    def live(self, judge_name: str) -> int:
-        return sum(1 for b in self.manifest()["batches"] if b["judge"] == judge_name and b["status"] in LIVE)
-
-    def submit(self, judge_names: list[str], *, max_batches: int | None = None) -> list[str]:
-        """Create batches for prompts without a valid label or a batch in flight, keeping at most
-        `max_in_flight` batches per judge at the provider. Returns the new ids."""
-        plan = self.plan(judge_names)
-        jobs = []
-        for name in judge_names:
-            room = max(0, self.max_in_flight - self.live(name))
-            jobs += [(name, c) for c in plan[name][:room]]
-        jobs = jobs[: max_batches or None]
-        created = []
-        for name, chunk in jobs:
-            judge = self.judges[name]
-            local_id = uuid.uuid4().hex[:16]
-            m = self.manifest()
-            m["batches"].append(
-                {
-                    "local_id": local_id,
-                    "id": None,
-                    "judge": name,
-                    "model": judge.model,
-                    "prompt_version": self.version,
-                    "prompt_ids": chunk,
-                    "status": "creating",
-                    "created_at": time.time(),
-                }
-            )
-            self._save(m)
-            remote = judge.create_batch([(pid, self.prompts[pid].text) for pid in chunk], local_id)
-            m = self.manifest()
-            entry = next(b for b in m["batches"] if b["local_id"] == local_id)
-            entry["id"], entry["status"] = remote, "submitted"
-            self._save(m)
-            created.append(remote)
-        return created
-
-    def collect(self, judge_names: list[str] | None = None) -> dict:
-        """Download every finished batch into its own file. Returns counts of collected and running."""
-        counts = Counter()
-        for b in self.manifest()["batches"]:
-            if b["status"] != "submitted" or (judge_names and b["judge"] not in judge_names):
-                continue
-            judge = self.judges[b["judge"]]
-            state = judge.batch_state(b["id"])
-            if state == "running":
-                counts["running"] += 1
-                continue
-            rows = [] if state.startswith("rejected") else [r.to_row() for r in judge.batch_results(b["id"])]
-            if not rows:
-                reason = state.split(":", 1)[1] if ":" in state else "the batch ended with no results"
-                self._reject(b, reason)
-                counts["rejected"] += 1
-                continue
-            path = self.batch_file(b["judge"], b["id"])
-            write_jsonl_atomic(path, rows)
-            m = self.manifest()
-            entry = next(x for x in m["batches"] if x["local_id"] == b["local_id"])
-            entry["status"] = "collected"
-            entry["collected_at"] = time.time()
-            entry["results_file"] = str(path.relative_to(self.root))
-            entry["actual_usd"] = round(sum(reply_cost(r["usage"], b["model"], batch=True) for r in rows), 6)
-            self._save(m)
-            counts["collected"] += 1
-        return dict(counts)
-
-    def _reject(self, b: dict, reason: str) -> None:
-        """The provider refused a whole batch. Its prompts become missing again; two in a row stop."""
-        m = self.manifest()
-        entry = next(x for x in m["batches"] if x["local_id"] == b["local_id"])
-        entry |= {"status": "rejected", "reason": reason, "ended_at": time.time()}
-        self._save(m)
-        print(f"{b['judge']} batch {b['id']} was rejected by the provider: {reason}", flush=True)
-        if self.rejected_streak(b["judge"]) >= 2:
-            raise BatchesRejected(b["judge"], reason)
-
-    def rejected_streak(self, judge_name: str) -> int:
-        """Rejections in a row among this judge's finished batches, newest first."""
-        ended = [
-            b
-            for b in self.manifest()["batches"]
-            if b["judge"] == judge_name and b["status"] in ("collected", "rejected")
-        ]
-        ended.sort(key=lambda b: b.get("ended_at") or b.get("collected_at") or 0, reverse=True)
-        n = 0
-        for b in ended:
-            if b["status"] != "rejected":
-                break
-            n += 1
-        return n
-
-    def progress(self) -> dict:
-        """Per judge: batches done, batches still to finish (in flight plus planned), prompts labelled."""
-        out = {}
-        for name in self.judges:
-            states = Counter(s for s, _ in self.outcomes(name).values())
-            done = sum(
-                1 for b in self.manifest()["batches"] if b["judge"] == name and b["status"] == "collected"
-            )
-            todo = self.live(name) + math.ceil(states["missing"] / self.batch_size)
-            out[name] = {
-                "done": done,
-                "total": done + todo,
-                "valid": states["valid"],
-                "prompts": len(self.order),
-            }
-        return out
-
-    def retry(self, judge_names: list[str]) -> dict:
-        """One synchronous retry for each prompt whose batch reply was unusable."""
-        todo = {
-            name: [pid for pid, (state, _) in self.outcomes(name).items() if state == "needs_retry"]
-            for name in judge_names
-        }
-        counts = Counter()
-        for name, ids in todo.items():
-            judge = self.judges[name]
-            for pid in ids:
-                reply = judge.label_one(pid, self.prompts[pid].text)
-                self.claim()
-                row = reply.to_row() | {"model": judge.model, "prompt_version": self.version, "attempt": 1}
-                append_jsonl(self.retry_file(name), row)
-                counts["valid" if _label(row, self.version) else "failed"] += 1
-        return dict(counts)
-
     def status(self) -> dict:
-        m, spent = self.manifest(), spent_usd(self.root)
+        spent = self.spent_by_judge()
         judges = {}
         for name in self.judges:
             states = Counter(state for state, _ in self.outcomes(name).values())
             judges[name] = {s: states.get(s, 0) for s in STATES}
-        batches = Counter(f"{b['judge']}:{b['status']}" for b in m["batches"])
         return {
             "prompt_version": self.version,
             "prompts": len(self.order),
+            "done": self.done(),
             "judges": judges,
-            "batches": dict(sorted(batches.items())),
             "spent_usd": {j: round(spent.get(j, 0.0), 4) for j in sorted({*self.judges, *spent})},
         }
 
@@ -429,7 +218,7 @@ class Labeller:
             if la and lb:
                 row |= {"status": "ok"} | combine(la, lb)
             else:
-                pending = {sa, sb} & {"in_flight", "needs_retry", "missing"}
+                pending = {sa, sb} & {"needs_retry", "missing"}
                 row |= {
                     "status": "pending" if pending else "failed",
                     "judge_states": {judge_a: sa, judge_b: sb},
@@ -440,14 +229,6 @@ class Labeller:
             rows.append(row)
         write_jsonl_atomic(path or self.root / "labels.jsonl", rows)
         return dict(counts)
-
-
-class BatchesRejected(RuntimeError):
-    """Two batches in a row were refused as a whole by the provider."""
-
-    def __init__(self, judge: str, reason: str):
-        self.judge, self.reason = judge, reason
-        super().__init__(f"{judge}: {reason}")
 
 
 def percent(n: int, d: int) -> float:

@@ -2,7 +2,7 @@
 # One-time setup on a fresh clone: a project-local Python environment in .venv (nothing global).
 #
 #   ./setup.sh            training and upload tools (enough for ./start_training.sh, ./publish_model.sh)
-#   ./setup.sh --label    also the judge SDKs, for ./start_labeling.sh
+#   ./setup.sh --label    also the judge SDKs, for the labelling scripts
 #   ./setup.sh --dev      everything plus the test tools (sh scripts/check.sh)
 set -eu
 cd "$(dirname "$0")"

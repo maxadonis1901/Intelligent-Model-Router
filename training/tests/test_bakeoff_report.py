@@ -134,7 +134,7 @@ def test_a_version_with_unreadable_replies_is_dropped_and_left_out_of_the_compar
     def flaky_claude(names, fake, version, **options):
         judges = real(names, fake, version, **options)
         if version == "v4r":
-            judges["claude"].bad_in_batch = bad
+            judges["claude"].bad_first = bad
         return judges
 
     monkeypatch.setattr(runs, "make_judges", flaky_claude)
@@ -238,7 +238,7 @@ def test_writing_the_report_saves_both_files_and_they_can_be_read_back(finished)
 
 
 def test_no_report_yet(tmp_path):
-    with pytest.raises(NoReport, match="start_labeling"):
+    with pytest.raises(NoReport, match="start_bakeoff"):
         read_summary(Arena.under(tmp_path))
 
 
@@ -341,25 +341,29 @@ def test_a_no_go_from_the_command_line(tmp_path, capsys, monkeypatch):
 
 
 def test_ctrl_c_in_the_bakeoff_is_a_clean_stop_and_a_rerun_finishes_it(tmp_path, capsys, monkeypatch):
-    """Ctrl-C after the batches went out: no traceback, exit 130, and the next run collects them."""
+    """Ctrl-C in the second run: no traceback, exit 130, what was asked is kept, and the next run
+    asks only the rest."""
     arena = new_arena(tmp_path)
     fake = ["--fake", str(tmp_path)]
-    real = runs.wait
+    real = runs.label_all
+    started = []
 
-    def interrupted(opened, names, *args, **kwargs):
-        for lab in opened.values():  # every batch goes out, then Ctrl-C while waiting for them
-            lab.submit(names)
-        raise KeyboardInterrupt
+    def interrupted(lab, names, poll, **kwargs):
+        started.append(lab)
+        if len(started) == 2:
+            raise KeyboardInterrupt  # the first run is finished and saved, the second not begun
+        real(lab, names, poll, **kwargs)
 
-    monkeypatch.setattr(runs, "wait", interrupted)
+    monkeypatch.setattr(runs, "label_all", interrupted)
     assert cli.main(["run", "--poll", "0", *fake]) == 130
     err = capsys.readouterr().err
-    assert "Ctrl-C" in err and "./start_labeling.sh" in err and "Traceback" not in err
-    sent = sorted(p.name for p in arena.fake.rglob("batch_*.json"))
-    assert sent and not arena.report_file.exists()
-    monkeypatch.setattr(runs, "wait", real)
+    assert "Ctrl-C" in err and "./start_bakeoff.sh" in err and "Traceback" not in err
+    first = started[0]
+    kept = {name: len(first.replies(name)) for name in BOTH}
+    assert all(kept.values()) and not arena.report_file.exists()
+    monkeypatch.setattr(runs, "label_all", real)
     assert cli.main(["run", "--poll", "0", *fake]) == 0
-    assert sorted(p.name for p in arena.fake.rglob("batch_*.json")) == sent  # nothing sent twice
+    assert {name: len(first.replies(name)) for name in BOTH} == kept  # nothing asked twice
     assert arena.report_file.exists()
 
 
@@ -369,9 +373,9 @@ def test_an_unfinished_bakeoff_has_no_report(tmp_path, capsys):
     assert "not finished" in capsys.readouterr().err
 
 
-def test_start_labeling_reads_only_the_no_go_code_as_no_go():
+def test_start_bakeoff_reads_only_the_no_go_code_as_no_go():
     """A crash or a missing report must stop the script with its message, not read as NO-GO."""
-    script = (REPO_ROOT / "start_labeling.sh").read_text()
+    script = (REPO_ROOT / "start_bakeoff.sh").read_text()
     assert "winner 2>/dev/null" not in script
     assert f"{cli.NO_GO})" in script
     assert cli.NO_GO not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, cli.NOT_READY)

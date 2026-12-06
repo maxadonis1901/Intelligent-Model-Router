@@ -1,8 +1,8 @@
 """Is each judge ready for the full run? (`./test_labeling.sh`)
 
-Per judge: one short prompt through the normal API, read with the judge prompt's own parser, then one
-look at the provider's batch list. That covers the key, the account's access, the model, the reply
-format, the credit and the network. It costs well under a cent.
+Per judge: one short question through the normal API, read with the judge prompt's own parser. That
+covers the key, the account's access, the model, the reply format, the credit and the network. It
+costs well under a cent.
 Nothing is written: no run folder, no label.
 """
 
@@ -34,15 +34,14 @@ def check(judge: Judge) -> dict:
                 "code": 1,
                 "detail": f"the reply could not be read ({e}): {reply.text!r}",
             }
-        judge.can_batch()  # one batch listed, none created
     except STOPS as e:
         code, message = explain(e, "./start_labeling.sh")
         return out | {"ok": False, "code": code, "detail": message.splitlines()[0]}
     try:
-        cost = f", ${reply_cost(reply.usage, judge.model, batch=False):.4f}"
+        cost = f", ${reply_cost(reply.usage, judge.model):.4f}"
     except KeyError:  # a fake judge's model has no price
         cost = ""
-    return out | {"ok": True, "code": 0, "detail": f"answered {label.line()}{cost}; batch API reachable"}
+    return out | {"ok": True, "code": 0, "detail": f"answered {label.line()}{cost}"}
 
 
 def ping(judges: Mapping[str, Judge]) -> list[dict]:

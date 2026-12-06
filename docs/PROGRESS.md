@@ -11,7 +11,8 @@ idea and the competition are in `docs/LIBRARY-IDEA.md`.
 ## Steps
 - [x] Step 0. Check in (Gate 0 answered in chat)
 - [x] Step 1. Build the dataset (v2, 2026-11-28)
-- [ ] Step 2. Label with two judges (code done; owner runs `./start_labeling.sh`)
+- [ ] Step 2. Label with two judges (code done; owner runs `./start_bakeoff.sh`, `./start_labeling.sh`,
+  `./finalize_labeling.sh`)
 - [ ] Step 3. Train and evaluate (code done; owner runs `./start_training.sh`)
 - [ ] Step 4. Publish to Hugging Face (code done; owner runs `./publish_model.sh`; ONNX later)
 - [ ] Step 5. The Python library (IMR-47 names checked: free)
@@ -22,18 +23,20 @@ idea and the competition are in `docs/LIBRARY-IDEA.md`.
 ## Rework parts (plan approved 2026-12-05)
 - [x] Part 1. Judge prompts v3, v4, v4r side by side; one run folder per version
 - [x] Part 4. Dataset v3 (33,000): coding-agent prompts and short asks, secrets filter first
-- [x] Part 2. Bake-off of the three prompts: code done; step 1 of `./start_labeling.sh`
+- [x] Part 2. Bake-off of the three prompts: code done; `./start_bakeoff.sh`
 - [x] Part 3. Labels flat by construction; type-disagreed rows teach complexity only
 - [x] Part 5. Training: warm-up, validation each epoch, best copy, `./start_training.sh check`
 - [x] Part 6. Output map so the model's scores are evenly spread
 - [x] Part 7. Evaluation and `docs/MODEL-REPORT.md`
 - [x] Part 8. Docs in line
 - [x] Two labelling commands: `./test_labeling.sh`, then `./start_labeling.sh` (owner's request)
+- [x] One question at a time through the normal API, saved every 25; three scripts: bake-off,
+  labelling, finalize (owner's request)
 
 ## In flight
-Nothing paid. Next: the owner runs `./test_labeling.sh`, then `./start_labeling.sh`, which runs the
-bake-off first (nothing is locked yet), then labels everything and pushes the labels. No batches, no
-training runs.
+Labelling starts from zero (old run folders deleted). Next: the owner runs `./test_labeling.sh`,
+`./start_bakeoff.sh` (nothing is locked yet), `./start_labeling.sh` (rerun it if it stops), then
+`./finalize_labeling.sh`, which pushes the labels. No training runs yet.
 
 ## Rulings (decisions made while carrying out the plan)
 Each line: what was decided, why, and what it costs if wrong.
@@ -248,6 +251,13 @@ Each line: what was decided, why, and what it costs if wrong.
   the 12 bake-off batches already sent are collected by the next run. Ctrl-C is exit 130 with a
   message instead of a traceback. Cost if wrong: a bug that loops on sending would not be stopped by
   a cap; the guards against sending a prompt twice (manifest, in-flight check, `find_batch`) stand.
+
+- One question at a time (owner, 2026-12-05). The batch code, the smoke test and exit codes 5 and 7
+  are removed; earlier rulings here about batches, `find_batch`, adoption after a crash and the smoke
+  folder no longer apply. The guard against paying twice is now the reply files: a question with a
+  usable answer, or two unusable ones, is never asked again. A manifest from before prompt versions is
+  no longer read as v3 (no such folder is left). Cost if wrong: a power cut loses at most the last 24
+  questions' answers, which are asked and paid again.
 
 ## Deferred minors (found in the final review, not fixed)
 - A crash between a paid smoke or retry reply and its save pays for that one reply again.

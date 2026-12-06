@@ -19,11 +19,11 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 
 from ..prompt import VERSIONS
-from ..smoke import MAX_BAND_SHARE
 
 LENGTH = "length"  # the scorer every version has to beat: the number of characters in the prompt
 
 MAX_PARSE_FAILURES = 0.01
+MAX_BAND_SHARE = 0.45  # of a judge's raw scores in one band
 MAX_TIES = 0.05
 MIN_AGREEMENT = 0.60
 CLOSE = 0.03  # agreement this near the best counts as equal, and cost decides

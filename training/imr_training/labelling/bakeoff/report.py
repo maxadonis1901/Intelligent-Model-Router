@@ -22,10 +22,9 @@ from ..flatten import flatten
 from ..measures import flat_scores, raw_scores
 from ..prompt import lock_version
 from ..run import NAMES
-from ..smoke import MAX_BAND_SHARE
 from ..store import write_json_atomic, write_text_atomic
 from .findings import SIDES, Findings, Reading
-from .rule import LENGTH, MAX_PARSE_FAILURES, MAX_TIES, MIN_AGREEMENT, Verdict
+from .rule import LENGTH, MAX_BAND_SHARE, MAX_PARSE_FAILURES, MAX_TIES, MIN_AGREEMENT, Verdict
 from .runs import RERUN, Arena
 from .sample import EXAMS, ISSUES, OURS, counts
 from .stats import INTERVAL, MIN_GAP, RESAMPLES, Check, Gap

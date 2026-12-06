@@ -54,8 +54,9 @@ def flat_rows(rows: Iterable[dict]) -> list[dict]:
     rows = list(rows)
     if not any(judged(row) and fixes_the_scale(row) for row in rows):
         raise NoScale(
-            "No grid prompt of the training split has answers from both judges, so there is no scale "
-            "to place the prompts on. Finish labelling (./start_labeling.sh), then run this again."
+            "No grid prompt of the training split has answers from both judges, so there is no scale to "
+            "place the prompts on. Finish labelling (./start_labeling.sh), then run ./finalize_labeling.sh "
+            "again."
         )
     flat = flatten(rows, reference=fixes_the_scale)
     return [row | flat[row["id"]].fields() if row["id"] in flat else dict(row) for row in rows]

@@ -219,3 +219,25 @@ on the owner's instruction. Superseded the same day by "No spend caps" below.
 - Same judges and models: Claude `claude-sonnet-5-5`, OpenAI `gpt-6.2-sol`.
 Departs from brief: yes, the brief asks for a hard spend cap; the owner removed it. SPEC.md is
 unchanged.
+
+### One question at a time, three scripts (owner, 2026-12-05)
+- **The batch APIs are gone**, per the owner ("just send to the llm judges ... batch by batch ... save
+  every 25 questions"). Each question goes through the normal API to both judges at once; the answers
+  are kept in memory and appended to `replies/<judge>.jsonl` every 25 questions and on any stop. A
+  rerun reads those files and asks only what is still open. Batches failed for the owner on OpenAI's
+  queued-token limit, and a run that answers question by question is simpler to follow and resume.
+- **Same judges, models and prompts**: Claude `claude-sonnet-5-5`, OpenAI `gpt-6.2-sol`, v3/v4/v4r.
+  The normal API costs about twice the batch price; the owner accepted it.
+- **Started from zero**: the earlier run folders under `artifacts/labels/` were deleted on the owner's
+  instruction. Batches already sent to the providers under the old design may still finish and bill;
+  they can be cancelled in the providers' consoles.
+- **Three scripts instead of one**, per the owner: `./start_bakeoff.sh` (lock the judge prompt),
+  `./start_labeling.sh` (label; rerun it if it stops), `./finalize_labeling.sh` (final labels, report,
+  commit and push). Their shared stop messages are in `scripts/labeling-lib.sh`.
+- **The smoke test is gone**: the bake-off already measures agreement and spread on 600 prompts with
+  the locked prompt, and the live progress line shows what is spent. Exit codes 5 and 7 (unclear batch
+  after a crash, two batches rejected) no longer exist.
+- A reply that cannot be read gets one more try (2 in all) before the question is failed for that
+  judge, as before.
+Departs from brief: yes, the brief asks for the batch APIs (SPEC B5, Step 2) and a smoke test with
+the normal API at Gate 2; the owner replaced both. SPEC.md is unchanged.

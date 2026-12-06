@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import itertools
-from collections.abc import Iterator
-
-from .judge import REFUSED, AccessRefused, AmbiguousBatch, OutOfCredits, Reply, TransientError
+from .judge import REFUSED, AccessRefused, OutOfCredits, Reply, TransientError
 from .prompt import check_version, default_version, reply_limit, system_prompt, user_message
 
 MODEL = "claude-sonnet-5-5"
@@ -34,7 +31,6 @@ def is_out_of_credits(e) -> bool:
 class AnthropicJudge:
     name = "claude"
     model = MODEL
-    caches_prefix = True
 
     def __init__(self, client=None, version: str | None = None):
         """version: the judge prompt to send (prompt.VERSIONS); the one locked in project.json if None."""
@@ -53,8 +49,8 @@ class AnthropicJudge:
         return {
             "model": self.model,
             "max_tokens": self.output_limit,
-            # The system prompt is the same for every request, so it is cached (best effort inside a
-            # batch; reads cost a tenth of input). costs.py prices the 5-minute cache write.
+            # The system prompt is the same for every request, so it is cached (reads cost a tenth of
+            # input). costs.py prices the 5-minute cache write.
             "system": [
                 {"type": "text", "text": system_prompt(self.version), "cache_control": {"type": "ephemeral"}}
             ],
@@ -93,54 +89,3 @@ class AnthropicJudge:
         except anthropic.BadRequestError as e:
             return Reply(prompt_id, None, {}, f"errored:bad_request:{e.status_code}", {"error": str(e)})
         return Reply(prompt_id, _text(msg), _usage(msg.usage), None, msg.model_dump(mode="json"))
-
-    def create_batch(self, items: list[tuple[str, str]], local_id: str) -> str:
-        from anthropic.types.message_create_params import MessageCreateParamsNonStreaming
-        from anthropic.types.messages.batch_create_params import Request
-
-        requests = [
-            Request(custom_id=pid, params=MessageCreateParamsNonStreaming(**self.params(text)))
-            for pid, text in items
-        ]
-        return self._call(self.client.messages.batches.create, requests=requests).id
-
-    def batch_state(self, batch_id: str) -> str:
-        b = self._call(self.client.messages.batches.retrieve, batch_id)
-        return "ended" if b.processing_status == "ended" else "running"
-
-    def batch_results(self, batch_id: str) -> Iterator[Reply]:
-        # Read the whole stream inside _call: a drop half way is then a retry, not a crash
-        rows = self._call(lambda: list(self.client.messages.batches.results(batch_id)))
-        for r in rows:
-            raw = r.model_dump(mode="json")
-            kind = r.result.type
-            if kind == "succeeded":
-                m = r.result.message
-                yield Reply(r.custom_id, _text(m), _usage(m.usage), None, raw)
-            elif kind == "errored":
-                err = getattr(getattr(r.result, "error", None), "error", None)
-                yield Reply(r.custom_id, None, {}, f"errored:{getattr(err, 'type', 'unknown')}", raw)
-            else:  # canceled or expired: the request never ran
-                yield Reply(r.custom_id, None, {}, kind, raw)
-
-    def find_batch(self, local_id: str, created_after: float, n_requests: int, known: set[str]) -> str | None:
-        """Message batches carry no metadata, so match on creation time and request count."""
-        hits = []
-        # Later pages are fetched while iterating, so the iterating happens inside _call too
-        listed = self._call(lambda: list(itertools.islice(self.client.messages.batches.list(limit=100), 200)))
-        for b in listed:
-            c = b.request_counts
-            total = c.processing + c.succeeded + c.errored + c.canceled + c.expired
-            recent = b.created_at.timestamp() >= created_after - 120
-            if recent and total == n_requests and b.id not in known:
-                hits.append(b.id)
-        if len(hits) > 1:
-            raise AmbiguousBatch(
-                f"{len(hits)} Claude batches of {n_requests} requests were created after the crash: "
-                f"{hits}. Check them in the Anthropic console, then record the right one."
-            )
-        return hits[0] if hits else None
-
-    def can_batch(self) -> None:
-        """One page of one batch: the batch API answers for this key. Creates nothing."""
-        self._call(self.client.messages.batches.list, limit=1)

@@ -48,5 +48,5 @@
     "score_levels": 5,
     "truncation_margin": 8
   },
-  "labelling": { "prompt_version": null, "batch_size": 2000, "max_in_flight": 4 }
+  "labelling": { "prompt_version": null }
 }

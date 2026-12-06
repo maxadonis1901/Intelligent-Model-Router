@@ -230,21 +230,21 @@ def test_combine_keeps_the_criteria_and_reasons_of_both_judges():
     assert json.loads(json.dumps(out)) == out  # plain JSON, nothing lost on the way to labels.jsonl
 
 
-def test_batch_is_half_price_and_cache_rates():
+def test_normal_api_prices_and_cache_rates():
     usage = {"input_tokens": 1_000_000, "output_tokens": 100_000}
-    assert reply_cost(usage, "claude-sonnet-5-5", batch=False) == pytest.approx(3.0)
-    assert reply_cost(usage, "gpt-6.2-sol", batch=True) == pytest.approx(1.5)
+    assert reply_cost(usage, "claude-sonnet-5-5") == pytest.approx(3.0)
+    assert reply_cost(usage, "gpt-6.2-sol") == pytest.approx(3.0)
     cached = {"cache_read_input_tokens": 1_000_000, "cache_creation_input_tokens": 1_000_000}
-    assert reply_cost(cached, "claude-sonnet-5-5", batch=False) == pytest.approx(0.2 + 2.5)
+    assert reply_cost(cached, "claude-sonnet-5-5") == pytest.approx(0.2 + 2.5)
     # OpenAI cached input is a twentieth of input; a cache write is 1.25x
-    assert reply_cost(cached, "gpt-6.2-sol", batch=False) == pytest.approx(0.1 + 2.5)
+    assert reply_cost(cached, "gpt-6.2-sol") == pytest.approx(0.1 + 2.5)
     with pytest.raises(KeyError):
-        reply_cost(usage, "unknown-model", batch=False)
+        reply_cost(usage, "unknown-model")
 
 
 def test_there_is_no_spend_cap_left_in_costs():
     """The owner pays for the whole run: costs only prices replies, it never refuses one."""
-    for gone in ("BudgetExceeded", "budget_usd", "judge_budgets", "check_budget", "estimate"):
+    for gone in ("BudgetExceeded", "budget_usd", "judge_budgets", "check_budget", "estimate", "batch_factor"):
         assert not hasattr(costs, gone), gone
 
 

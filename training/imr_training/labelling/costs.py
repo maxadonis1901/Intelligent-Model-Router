@@ -1,7 +1,7 @@
 """Prices, and what a reply cost from its real token usage. There is no spend cap: the run sends
 everything, and this only reports what was paid.
 
-Prices per 1M tokens, verified 2026-11-25 (docs/VERIFIED.md, "Judge models"). Batch is half price.
+Prices per 1M tokens for the normal API, verified 2026-11-25 (docs/VERIFIED.md, "Judge models").
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ from dataclasses import dataclass
 class Price:
     input: float
     output: float
-    batch_factor: float = 0.5
     cache_write_factor: float = 1.25  # 5-minute (Anthropic) or 30-minute (OpenAI) write, x input
     cache_read_factor: float = 0.1
 
@@ -34,7 +33,7 @@ def price_for(model: str) -> Price:
     return PRICES[model]
 
 
-def reply_cost(usage: dict | None, model: str, *, batch: bool) -> float:
+def reply_cost(usage: dict | None, model: str) -> float:
     """US dollars for one reply from its reported usage.
 
     `input_tokens` are the uncached ones; cache reads and writes are separate fields. That is how
@@ -48,5 +47,4 @@ def reply_cost(usage: dict | None, model: str, *, batch: bool) -> float:
         + p.cache_write_factor * usage.get("cache_creation_input_tokens", 0)
         + p.cache_read_factor * usage.get("cache_read_input_tokens", 0)
     )
-    usd = (tokens_in * p.input + usage.get("output_tokens", 0) * p.output) / 1_000_000
-    return usd * (p.batch_factor if batch else 1.0)
+    return (tokens_in * p.input + usage.get("output_tokens", 0) * p.output) / 1_000_000

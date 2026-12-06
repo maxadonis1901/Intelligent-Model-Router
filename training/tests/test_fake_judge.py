@@ -1,13 +1,17 @@
 """The fake judge can be told how hard each prompt really is, so a whole run can be rehearsed for free."""
 
 import pytest
+from scipy.stats import spearmanr
 
 from imr_training.labelling.judge import FakeJudge, fake_label
 from imr_training.labelling.parse import parse_label
 from imr_training.labelling.prompt import VERSIONS
-from imr_training.labelling.smoke import spearman
 
 IDS = [f"imr-{i:04d}" for i in range(200)]
+
+
+def _rho(a, b) -> float:
+    return float(spearmanr(a, b).statistic)
 
 
 def level(i: int) -> float:
@@ -45,10 +49,10 @@ def test_two_judges_given_the_same_levels_agree_closely_but_not_exactly():
     a = [parse_label(fake_label("claude", p, "v4", level=level(i)), "v4").overall for i, p in enumerate(IDS)]
     b = [parse_label(fake_label("openai", p, "v4", level=level(i)), "v4").overall for i, p in enumerate(IDS)]
     assert a != b
-    assert spearman(a, b) > 0.9
+    assert _rho(a, b) > 0.9
     plain_a = [parse_label(fake_label("claude", p, "v3"), "v3").overall for p in IDS]
     plain_b = [parse_label(fake_label("openai", p, "v3"), "v3").overall for p in IDS]
-    assert abs(spearman(plain_a, plain_b)) < 0.3  # with no level the two judges are unrelated
+    assert abs(_rho(plain_a, plain_b)) < 0.3  # with no level the two judges are unrelated
 
 
 def test_a_salt_changes_the_noise_and_nothing_else():
@@ -60,7 +64,7 @@ def test_a_salt_changes_the_noise_and_nothing_else():
     assert [x.type for x in first] == [x.type for x in again]
     assert [x.overall for x in first] != [x.overall for x in again]
     assert all(abs(x.overall - y.overall) <= 16 for x, y in zip(first, again, strict=True))
-    assert spearman([x.overall for x in first], [x.overall for x in again]) > 0.9
+    assert _rho([x.overall for x in first], [x.overall for x in again]) > 0.9
 
 
 def test_a_level_outside_0_to_1_is_refused():
@@ -68,13 +72,10 @@ def test_a_level_outside_0_to_1_is_refused():
         fake_label("claude", "imr-0001", "v4", level=1.2)
 
 
-def test_a_fake_judge_uses_its_signal_for_the_prompts_it_covers(tmp_path):
-    judge = FakeJudge("claude", "fake-a", tmp_path, version="v4", signal={"imr-0001": 0.9}, salt="again")
+def test_a_fake_judge_uses_its_signal_for_the_prompts_it_covers():
+    judge = FakeJudge("claude", "fake-a", version="v4", signal={"imr-0001": 0.9}, salt="again")
     assert judge.label_one("imr-0001", "x").text == fake_label(
         "claude", "imr-0001", "v4", level=0.9, salt="again"
     )
     assert judge.label_one("imr-0002", "x").text == fake_label("claude", "imr-0002", "v4")
-    batch = judge.create_batch([("imr-0001", "x")], "local-1")
-    judge.batch_state(batch)
-    (reply,) = judge.batch_results(batch)
-    assert parse_label(reply.text, "v4").overall >= 82
+    assert parse_label(judge.label_one("imr-0001", "x").text, "v4").overall >= 82

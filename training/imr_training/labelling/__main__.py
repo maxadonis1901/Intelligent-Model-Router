@@ -1,18 +1,15 @@
 """Labelling commands. Run from the repo root:
 
-    python -m imr_training.labelling status            what is labelled, in flight, failed; spend so far
-    python -m imr_training.labelling smoke --yes       Gate 2: 115 prompts via the normal API, then a report
-    python -m imr_training.labelling submit --yes      submit batches for prompts with no label and no batch
-    python -m imr_training.labelling collect           download every finished batch
-    python -m imr_training.labelling retry --yes       one synchronous retry for unusable batch replies
+    python -m imr_training.labelling status            what is labelled and failed; spend so far
+    python -m imr_training.labelling run --yes         ask every open question, one at a time, both judges
+                                                       at once, saved every 25; then build
     python -m imr_training.labelling build             combine both judges into labels.jsonl in the run folder
-    python -m imr_training.labelling run --yes         all of it: submit, wait and collect, retry, build
     python -m imr_training.labelling finalize          flat labels into dataset/labels.jsonl, and
                                                        docs/LABEL-REPORT.md (exit 10: nothing to fit
                                                        the scale on yet)
     python -m imr_training.labelling root              print the run folder and nothing else
-    python -m imr_training.labelling ping --yes        is each judge ready: one short prompt and a look at
-                                                       its batch API (under a cent; works before a lock)
+    python -m imr_training.labelling ping --yes        is each judge ready: one short question each
+                                                       (under a cent; works before a lock)
 
 Every command can be rerun at any time; state comes from the files in the run folder, which is
 artifacts/labels/<judge prompt version>/. The version is the one locked in project.json
@@ -29,7 +26,7 @@ import json
 import sys
 from pathlib import Path
 
-from ..shared import REPO_ROOT, dataset_config, load_env
+from ..shared import REPO_ROOT, load_env
 from .failures import INTERRUPTED, STOPS, explain, interrupted
 from .finalize import LABELS, REPORT, NoScale, finalize
 from .judge import KEYS, make_judges
@@ -37,14 +34,12 @@ from .ping import lines, ping
 from .pipeline import LABELS_DIR, Labeller, VersionMismatch, load_prompts
 from .prompt import VERSIONS, NoVersionChosen, default_version
 from .run import run_all
-from .smoke import run_smoke, smoke_report
-from .store import write_json_atomic
 
 DEFAULT_PROMPTS = [
     REPO_ROOT / "dataset" / "questions.jsonl",
     REPO_ROOT / "dataset" / "gold.jsonl",
 ]
-PAID = {"smoke", "submit", "retry", "run"}
+PAID = {"run"}
 PING_VERSION = "v4"  # what the readiness test sends before the bake-off has locked a version
 
 
@@ -60,18 +55,7 @@ def _main(argv: list[str] | None) -> int:
     ap = argparse.ArgumentParser(prog="python -m imr_training.labelling", description=__doc__.split("\n")[0])
     ap.add_argument(
         "command",
-        choices=[
-            "status",
-            "smoke",
-            "submit",
-            "collect",
-            "retry",
-            "build",
-            "run",
-            "finalize",
-            "root",
-            "ping",
-        ],
+        choices=["status", "run", "build", "finalize", "root", "ping"],
     )
     ap.add_argument("--prompts", type=Path, nargs="+", default=DEFAULT_PROMPTS)
     ap.add_argument(
@@ -81,11 +65,9 @@ def _main(argv: list[str] | None) -> int:
     )
     ap.add_argument("--root", type=Path, help="run folder (default: artifacts/labels/<prompt version>)")
     ap.add_argument("--judges", default="claude,openai", help="comma separated; the first is judge A")
-    ap.add_argument("--fake", type=Path, help="use fake judges whose server state lives in this folder")
+    ap.add_argument("--fake", type=Path, help="use fake judges; their run folders go in this folder")
     ap.add_argument("--yes", action="store_true", help="allow commands that spend money")
-    ap.add_argument("--n", type=int, default=115, help="smoke test size (115 = one per type and level)")
-    ap.add_argument("--max-batches", type=int)
-    ap.add_argument("--poll", type=float, default=300, help="seconds between checks in `run`")
+    ap.add_argument("--poll", type=float, default=300, help="seconds to wait for a provider that is down")
     args = ap.parse_args(argv)
 
     load_env()
@@ -125,7 +107,7 @@ def _main(argv: list[str] | None) -> int:
     if unknown:
         ap.error(f"unknown judges {unknown}; use claude and/or openai")
     if args.command in PAID and not args.yes and not args.fake:
-        ap.error(f"`{args.command}` spends money. Run it only after the gate approval, with --yes.")
+        ap.error(f"`{args.command}` spends money; add --yes.")
     missing = [str(p) for p in args.prompts if not p.exists()]
     if missing:
         ap.error(f"prompt files not found: {missing}. Build the dataset first.")
@@ -136,27 +118,13 @@ def _main(argv: list[str] | None) -> int:
     except VersionMismatch as e:
         print(f"Not started: {e}", file=sys.stderr)
         return 9
-    seed = dataset_config()["seed"]
     try:
         if args.command == "status":
             out = lab.status()
-        elif args.command == "smoke":
-            if len(names) != 2:
-                ap.error("the smoke test compares two judges")
-            ran = run_smoke(lab, names, args.n, seed)
-            out = smoke_report(lab, names[0], names[1], args.n, seed) | {"new_calls": ran}
-            write_json_atomic(root / "smoke" / "report.json", out)
-        elif args.command == "submit":
-            created = lab.submit(names, max_batches=args.max_batches)
-            out = {"created": created, "status": lab.status()}
-        elif args.command == "collect":
-            out = lab.collect(names) | {"status": lab.status()}
-        elif args.command == "retry":
-            out = lab.retry(names)
         elif args.command == "run":
             if len(names) != 2:
                 ap.error("run combines two judges")
-            out = run_all(lab, names, args.poll, args.max_batches)
+            out = run_all(lab, names, args.poll)
         else:
             if len(names) != 2:
                 ap.error(f"{args.command} combines two judges")

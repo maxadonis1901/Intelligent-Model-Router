@@ -5,9 +5,8 @@ Each version gets two ordinary labelling runs, in folders beside the labelling o
     bakeoff-<version>         the whole sample
     bakeoff-<version>-again   the prompts asked twice, once more
 
-There is no spend cap: everything is sent, batch by batch, and a stopped bake-off continues where it
-stopped. Sitting beside the labelling runs lets a lost Claude batch be told apart from all of theirs
-(Labeller.known_batches).
+The runs go one after another, each one question at a time like the full labelling run (run.py). There
+is no spend cap, and a stopped bake-off continues where it stopped.
 """
 
 from __future__ import annotations
@@ -20,20 +19,20 @@ from pathlib import Path
 from ...eval.outcomes import SWEBENCH_RATING
 from ...shared import REPO_ROOT, levels
 from ..judge import make_judges
-from ..pipeline import LABELS_DIR, Labeller, load_prompts, spent_usd
+from ..pipeline import LABELS_DIR, Labeller, _label, load_prompts, spent_usd
 from ..prompt import VERSIONS
-from ..run import wait
+from ..run import label_all
 from ..store import read_jsonl
 from .sample import EXAMS, ISSUES, saved_sample
 
-RERUN = "./start_labeling.sh"  # its first step is the bake-off
+RERUN = "./start_bakeoff.sh"
 ASKINGS = (False, True)  # every version is run on the whole sample, then again on the repeats
 
 
 @dataclass(frozen=True)
 class Arena:
-    """Where one bake-off keeps its files. A fake one keeps them all, and its made-up judges'
-    server, under a folder of its own, so nothing fake is ever read as real."""
+    """Where one bake-off keeps its files. A fake one keeps them all under a folder of its own, so
+    nothing fake is ever read as real."""
 
     home: Path  # the sample and the report's numbers
     labels: Path  # the parent of its run folders
@@ -89,7 +88,7 @@ def fake_signal(sample: Iterable[dict]) -> dict[str, float]:
 
 
 def open_runs(arena: Arena, names: list[str]) -> dict[str, Labeller]:
-    """The six runs by label, ready to step. Opening them sends and records nothing."""
+    """The six runs by label, in the order they run. Opening them sends and records nothing."""
     sample = saved_sample(arena.sample_file)
     prompts = load_prompts([arena.sample_file])
     repeats = {row["id"] for row in sample if row["repeat"]}
@@ -98,9 +97,8 @@ def open_runs(arena: Arena, names: list[str]) -> dict[str, Labeller]:
 
     def one(version: str, again: bool) -> Labeller:
         root = arena.run_folder(version, again)
-        server = arena.fake / "server" / root.name if arena.fake else None
         # the fake judges answer a second asking a little differently, the way real ones do
-        judges = make_judges(names, server, version, signal=signal, salt="again" if again else "")
+        judges = make_judges(names, arena.fake, version, signal=signal, salt="again" if again else "")
         return Labeller(root, judges, asked[again])
 
     return {label_of(version, again): one(version, again) for version in VERSIONS for again in ASKINGS}
@@ -109,12 +107,12 @@ def open_runs(arena: Arena, names: list[str]) -> dict[str, Labeller]:
 def run_bakeoff(
     arena: Arena, names: list[str], poll: float, sleep: Callable[[float], None] = time.sleep
 ) -> dict[str, Labeller]:
-    """Label the sample with every version and build each run's labels file. Safe to stop at any
-    point and to call again: what was sent is never sent twice."""
+    """Label the sample with every version, one run after another, and build each run's labels file.
+    Safe to stop at any point and to call again: nothing answered is asked twice."""
     runs = open_runs(arena, names)
-    wait(runs, names, poll, sleep=sleep)
     judge_a, judge_b = names
-    for lab in runs.values():
+    for label, lab in runs.items():
+        label_all(lab, names, poll, label=label, sleep=sleep)
         lab.build(judge_a, judge_b)
     return runs
 
@@ -138,10 +136,12 @@ class Unfinished(RuntimeError):
 
 
 def unreadable_first_replies(root: Path) -> dict[str, int]:
-    """Per judge, the prompts of one run whose first reply could not be read. Each such prompt gets
-    exactly one retry, so they are the prompts in the judge's retries file."""
-    retries = sorted((root / "retries").glob("*.jsonl"))
-    return {path.stem: len({row["prompt_id"] for row in read_jsonl(path)}) for path in retries}
+    """Per judge, the prompts of one run whose first reply could not be read."""
+    out = {}
+    for path in sorted((root / "replies").glob("*.jsonl")):
+        firsts = [row for row in read_jsonl(path) if row["attempt"] == 1]
+        out[path.stem] = sum(_label(row, row["prompt_version"]) is None for row in firsts)
+    return out
 
 
 def _finished_labels(root: Path, label: str) -> list[dict]:

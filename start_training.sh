@@ -1,5 +1,5 @@
 #!/bin/sh
-# Train the router model on the finished labels (dataset/labels.jsonl, written by ./start_labeling.sh).
+# Train the router model on the finished labels (dataset/labels.jsonl, written by ./finalize_labeling.sh).
 #
 #   ./start_training.sh check   first, on the machine that will train: a 10-minute run that stops,
 #                               resumes, saves, loads and scores the model, and measures the speed
@@ -34,7 +34,7 @@ die() { echo "start_training: $*" >&2; exit 1; }
 # 1. Preflight.
 [ -x "$PY" ] || die "missing .venv; run ./setup.sh first"
 [ -s dataset/questions.jsonl ] || die "dataset/questions.jsonl is missing; git pull"
-[ -s "$LABELS" ] || die "no $LABELS yet; run ./start_labeling.sh to the end on the labelling laptop (it pushes), then git pull here"
+[ -s "$LABELS" ] || die "no $LABELS yet; run ./finalize_labeling.sh on the labelling laptop (it pushes), then git pull here"
 $PY - "$LABELS" <<'EOF'
 import json, sys
 from collections import Counter
@@ -44,9 +44,9 @@ keep = [r for r in rows if r["status"] == "ok"]
 typed = sum(bool(r.get("type_agreed")) for r in keep)
 print(f"==> Labels: {dict(c)}; {len(keep):,} rows teach complexity, {typed:,} of them the type too")
 if c.get("pending"):
-    raise SystemExit("start_training: labelling is not finished; run ./start_labeling.sh to the end")
+    raise SystemExit("start_training: labelling is not finished; run ./start_labeling.sh, then ./finalize_labeling.sh")
 if not keep or any("flat_a" not in r for r in keep):
-    raise SystemExit("start_training: these labels were not finalized; run ./start_labeling.sh to the end first")
+    raise SystemExit("start_training: these labels were not finalized; run ./finalize_labeling.sh first")
 if not typed:
     raise SystemExit("start_training: no row has a type both judges agreed on")
 EOF
