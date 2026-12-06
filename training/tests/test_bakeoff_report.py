@@ -334,7 +334,7 @@ def test_the_whole_bakeoff_from_the_command_line(tmp_path, capsys):
     assert capsys.readouterr().out.strip() == read_summary(arena)["winner"]
     assert cli.main(["report", *fake]) == 0  # rebuilt from what is on disk
     capsys.readouterr()
-    assert cli.main(["lock", *fake]) == 1  # fake judges never choose the real prompt
+    assert cli.main(["lock", *fake]) == cli.NO_GO  # fake judges never choose the real prompt
     assert "fake" in capsys.readouterr().err
 
 
@@ -350,7 +350,7 @@ def test_a_no_go_from_the_command_line(tmp_path, capsys, monkeypatch):
     fake = ["--fake", str(tmp_path)]
     assert cli.main(["run", "--poll", "0", *fake]) == 0  # the bake-off itself worked
     assert "**NO-GO: do not start labelling.**" in capsys.readouterr().out
-    assert cli.main(["winner", *fake]) == 1
+    assert cli.main(["winner", *fake]) == cli.NO_GO  # its own code: a crash also exits 1
     assert "NO-GO" in capsys.readouterr().err
 
 
@@ -371,3 +371,11 @@ def test_an_unfinished_bakeoff_has_no_report(tmp_path, capsys):
     new_arena(tmp_path)
     assert cli.main(["report", "--fake", str(tmp_path)]) == 10
     assert "not finished" in capsys.readouterr().err
+
+
+def test_start_bakeoff_reads_only_the_no_go_code_as_no_go():
+    """A crash or a missing report must stop the script with its message, not read as NO-GO."""
+    script = (REPO_ROOT / "start_bakeoff.sh").read_text()
+    assert "winner 2>/dev/null" not in script
+    assert f"{cli.NO_GO})" in script
+    assert cli.NO_GO not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, cli.NOT_READY)

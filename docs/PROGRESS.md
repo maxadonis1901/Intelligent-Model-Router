@@ -209,3 +209,25 @@ Each line: what was decided, why, and what it costs if wrong.
   which would favour whichever benchmark comes first.
 - Part 7. `start_training.sh` writes `docs/MODEL-REPORT.md` and, only at a terminal, asks before it
   commits and pushes that one file.
+- Final review. A Claude batch lost in a crash is never matched to a batch id that this run folder
+  or one beside it (bake-off, other versions) already recorded. Why: two folders share one account,
+  and taking another folder's batch would pay for it twice or mix labels. Cost if wrong: none.
+- Final review. Paid commands use the locked prompt version only; `--prompt-version` names another
+  for fake runs and free commands (exit 8 otherwise). Why: a typo must not buy 33,000 labels with an
+  untested prompt. Cost if wrong: one more edit of `project.json` to try another version for real.
+- Final review. The bake-off's NO-GO is exit 11, and `start_bakeoff.sh` reads only 11 as NO-GO; any
+  other failure prints its message and stops. Why: a crash read as "NO-GO" would hide the real error.
+- Final review. An old smoke test is moved aside, never deleted: the caps count what it cost.
+
+## Deferred minors (found in the final review, not fixed)
+- A crash between a paid smoke or retry reply and its save pays for that one reply again.
+- `finish_labeling.sh` writes `dataset/labels.jsonl` on a spread FAIL too (it never pushes it), and
+  `start_training.sh` does not check the label report says PASS.
+- `start_labeling.sh` and `finish_labeling.sh` ask questions without checking for a terminal.
+- `start_training.sh` stops at the commit step if the model report did not change.
+- The best epoch's weights are saved before the epoch's training state.
+- The check's stop after 14 updates lands on an epoch boundary on 200 prompts, so a mid-epoch resume
+  is proven by the tests, not by the check.
+- `max_batches=0` means no limit; "again" runs count their tokens twice in the estimate; a bake-off
+  budget stop names LABEL_BUDGET_USD; a short source in `draw_sample` gives a traceback;
+  `hub.signed_in` is unused.

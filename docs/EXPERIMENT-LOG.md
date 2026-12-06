@@ -62,3 +62,16 @@ outputs, cost, and software versions. Newest last.
 - Hashes: questions.jsonl `c31fd33fabce799578beed3b4817790eacc7022ffb855591159595421ac3b363`, gold.jsonl
   `6f5867cfe46b435386ad2c97112c383cc3e363537653a6b874ce5efd448422e7`.
 - Cost: none (no model calls).
+- Repeatability: two offline builds on 2026-12-05 gave the same two hashes, equal to the committed files.
+
+## 2026-12-05. The short training check on the M2 Pro (fake labels)
+- Why: prove the training path before the owner's real run; this laptop never trains for real.
+- Run: `imr_training.model.check` with micro-batch 4 x accumulation 16, gradient checkpointing on,
+  4 epochs over 200 prompts of a fake label set (2,000 rows), on the Apple GPU.
+- Result: CHECK PASSED. It stopped after 14 updates, resumed mid-epoch in a fresh process, finished,
+  kept epoch 1 as the best (the scores are meaningless on fake labels), fitted the output map on 65
+  validation grid prompts, loaded the saved model the way users will, answered three prompts and
+  scored 100 test prompts. 30.9 s per update on this laptop.
+- Its files (`artifacts/model/check`, the pass stamp, `build/laya`) were deleted afterwards: the stamp
+  belongs to this machine and the training data came from fake labels.
+- Cost: none.

@@ -15,7 +15,8 @@
 
 Every command can be rerun at any time; state comes from the files in the run folder, which is
 artifacts/labels/<judge prompt version>/. The version is the one locked in project.json
-(labelling.prompt_version) unless --prompt-version names another; each version keeps its own folder.
+(labelling.prompt_version); --prompt-version names another for fake runs and free commands only.
+Each version keeps its own folder.
 Commands that spend money need --yes. Keys come from .env and are never printed.
 """
 
@@ -119,6 +120,11 @@ def main(argv: list[str] | None = None) -> int:
     # Which prompt, and so which folder, before anything is created or sent
     try:
         version = args.prompt_version or default_version()
+        if args.command in PAID and args.yes and not args.fake and version != default_version():
+            raise NoVersionChosen(
+                f"--prompt-version {version} is not the version locked in project.json; real labels are "
+                "paid for with the locked version only (the flag is for fake runs and free commands)"
+            )
     except NoVersionChosen as e:
         print(f"Not started: {e}", file=sys.stderr)
         return 8

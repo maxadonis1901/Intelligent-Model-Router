@@ -63,7 +63,7 @@ If it stops, the message says why. The exit codes are in `docs/LABELLING.md`; th
 |---|---|
 | `Out of credits at <provider>` (exit 6) | Top up that account, rerun. Nothing is paid twice. |
 | `rejected two batches in a row` (exit 7) | Wait (usually a queue limit), rerun. |
-| `Stopped by the spend cap ... OPENAI_BUDGET_USD` (exit 3) | Top up OpenAI and raise the cap, or try `OPENAI_REASONING_EFFORT=minimal` in `.env`, delete `artifacts/labels/<version>/smoke/` and rerun. |
+| `Stopped by the spend cap ... OPENAI_BUDGET_USD` (exit 3) | Top up OpenAI and raise the cap, or try `OPENAI_REASONING_EFFORT=minimal` in `.env`, move the old smoke test aside (`mkdir -p artifacts/labels/old-smoke-1 && mv artifacts/labels/<version>/smoke artifacts/labels/old-smoke-1/`; never delete it, its cost still counts) and rerun. |
 | `Stopped by the spend cap ... LABEL_BUDGET_USD` (exit 3) | Raise `LABEL_BUDGET_USD` in `.env` if you mean to, rerun. |
 | `no judge prompt is locked yet` | Run step 1 first. |
 | Network or rate-limit error (exit 4) | Rerun later. |

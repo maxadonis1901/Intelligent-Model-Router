@@ -255,3 +255,36 @@ def test_run_all_waits_retries_and_builds(tmp_path):
     }
     assert again == []
     assert len(FakeJudge("claude", "fake-a", tmp_path / "server").server_batches()) == 3
+
+
+def test_a_crashed_batch_is_never_matched_to_a_batch_of_a_run_folder_beside_it(tmp_path):
+    """Claude batches carry no metadata, so the match is by time and size: a bake-off folder's batch
+    of the same size, sent seconds earlier, must not be taken over as this folder's lost one."""
+    beside = tmp_path / "bakeoff-v3"
+    beside.mkdir()
+    sibling = {"judge": "claude", "id": "sibling-batch", "status": "submitted", "model": "fake-a"}
+    (beside / "manifest.json").write_text(
+        json.dumps({"version": 1, "prompt_version": "v3", "batches": [sibling]})
+    )
+
+    lab = make(tmp_path)()
+    real_create = lab.judges["claude"].create_batch
+
+    def dies(items, local_id):
+        raise KeyboardInterrupt("killed before the request left")
+
+    lab.judges["claude"].create_batch = dies
+    with pytest.raises(KeyboardInterrupt):
+        lab.submit(["claude"])
+    lab.judges["claude"].create_batch = real_create
+    seen = []
+
+    def by_time_and_size(local_id, created_after, n_requests, known):
+        seen.append(set(known))
+        return None if "sibling-batch" in known else "sibling-batch"
+
+    lab.judges["claude"].find_batch = by_time_and_size
+    lab.submit(["claude"])
+    m = json.loads((tmp_path / "labels" / "manifest.json").read_text())
+    assert "sibling-batch" not in [b.get("id") for b in m["batches"]]
+    assert seen and all("sibling-batch" in k for k in seen)

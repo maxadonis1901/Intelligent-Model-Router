@@ -76,8 +76,10 @@ artifacts/labels/<version>/
 | 5 | A batch's fate is unclear after a crash | Read the message; a person decides |
 | 6 | Out of credits at a provider | Top up, rerun |
 | 7 | Two batches in a row rejected (often a queue limit) | Wait, rerun; the prompts go out again |
-| 8 | No judge prompt locked in `project.json` | Run `./start_bakeoff.sh` first |
+| 8 | No judge prompt locked in `project.json`, or a paid command named another version with `--prompt-version` | Run `./start_bakeoff.sh` first; paid runs use the locked version only |
 | 9 | The run folder belongs to another prompt version | Use that version's folder, or the locked one |
+| 10 | Bake-off only: no report yet (`winner`, `lock`) | Let `./start_bakeoff.sh` finish |
+| 11 | Bake-off only: NO-GO, no version won (or the judges were fake) | Nothing is locked; bring `docs/BAKEOFF-REPORT.md` to the agent |
 
 ## Label rules
 
@@ -102,7 +104,8 @@ artifacts/labels/<version>/
   breakpoint (`prompt_cache_options.mode` explicit), so it is read from the cache at a twentieth of
   the price; v3, v4 and v4r are 1,119, 1,528 and 1,565 tokens (`o200k_base`), over the 1,024 below which OpenAI caches nothing. `reasoning.effort` `low`
   (`none` is rejected; reasoning cannot be switched off; `OPENAI_REASONING_EFFORT=minimal` can be
-  tried, then delete `artifacts/labels/<version>/smoke/` and rerun), `text.verbosity` low, no temperature
+  tried, then move `artifacts/labels/<version>/smoke/` into a folder beside it such as
+  `artifacts/labels/old-smoke-1/`, where the caps still count it, and rerun), `text.verbosity` low, no temperature
   (unsupported), `store` false, `max_output_tokens` 1024 because the hidden reasoning counts against
   it. The visible reply is still the one or two short lines.
 - Estimates price the system prompt at an assumed 75% cache hits until 200 batch replies of that judge

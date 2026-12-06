@@ -398,3 +398,23 @@ def test_finalize_without_a_scale_stops_cleanly_and_writes_nothing(tmp_path, cap
     assert main(["finalize", *args]) == 10
     assert "grid prompt of the training split" in capsys.readouterr().err
     assert not (fake / "labels.jsonl").exists() and not (fake / "LABEL-REPORT.md").exists()
+
+
+def test_a_paid_command_cannot_name_a_version_other_than_the_locked_one(tmp_path, monkeypatch, capsys):
+    """--prompt-version is for fake runs and free commands; real money follows the lock only."""
+    args = ["--yes", "--root", str(tmp_path / "l"), "--prompts", str(_prompt_file(tmp_path))]
+    lock(monkeypatch, None)
+    assert main(["submit", "--prompt-version", "v4", *args]) == 8
+    lock(monkeypatch, "v4")
+    assert main(["run", "--prompt-version", "v3", *args]) == 8
+    assert "locked" in capsys.readouterr().err and not (tmp_path / "l").exists()
+
+
+def test_a_smoke_folder_moved_aside_still_counts_against_the_caps(tmp_path):
+    """The runbook says to move an old smoke test aside, never to delete it: what it cost was paid."""
+    lab = beside(tmp_path, "v4", cap=80.0)
+    old = tmp_path / "labels" / "old-smoke-1" / "smoke"
+    old.mkdir(parents=True)
+    usage = {"input_tokens": 1_000_000, "output_tokens": 0}
+    (old / "claude.jsonl").write_text(json.dumps({"usage": usage, "model": "claude-sonnet-5-5"}) + "\n")
+    assert lab.ledger().spent.get("claude", 0) > 0

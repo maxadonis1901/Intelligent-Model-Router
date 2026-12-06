@@ -12,8 +12,8 @@ Only `run` spends money, and it needs --yes. Every command can be rerun at any t
 replies and the spend live in files, so nothing is drawn, sent or paid for twice. A NO-GO is a result,
 not a failure, so `run` and `report` end with 0 for it; `winner` and `lock` are the ones that refuse.
 
-Exit codes: 0 done, 1 refused (NO-GO, fake judges, another version already locked), 2 bad arguments,
-3 to 7 the clean stops of labelling.failures, 10 no report yet.
+Exit codes: 0 done, 1 refused (another version already locked) or a crash, 2 bad arguments, 3 to 7 the
+clean stops of labelling.failures, 10 no report yet, 11 NO-GO (no version won, or fake judges).
 """
 
 from __future__ import annotations
@@ -37,6 +37,7 @@ from .sample import counts, saved_sample
 
 COMMANDS = ("sample", "estimate", "run", "status", "report", "winner", "lock")
 NOT_READY = 10  # there is no report to read yet
+NO_GO = 11  # the bake-off finished and no version won
 
 
 def cost_report(arena: Arena, names: list[str]) -> dict:
@@ -119,7 +120,10 @@ def main(argv: list[str] | None = None) -> int:
     except (NoReport, Unfinished) as error:
         print(f"Not ready: {error}", file=sys.stderr)
         return NOT_READY
-    except (NoLock, AlreadyLocked) as error:
+    except NoLock as error:
+        print(f"Refused: {error}", file=sys.stderr)
+        return NO_GO
+    except AlreadyLocked as error:
         print(f"Refused: {error}", file=sys.stderr)
         return 1
     print(out)

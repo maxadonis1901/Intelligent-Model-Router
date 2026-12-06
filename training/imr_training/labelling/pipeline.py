@@ -262,6 +262,18 @@ class Labeller:
     def budget_folders(self) -> list[Path]:
         return sorted({self.root, *run_folders(self.root.parent)})
 
+    def known_batches(self) -> set[str]:
+        """Every provider batch id this folder and the run folders beside it have recorded. A Claude
+        batch lost in a crash is found by time and size alone, so none of these may be taken for it."""
+        ids = set()
+        for root in self.budget_folders():
+            record = root / "manifest.json"
+            if record.exists():
+                ids |= {
+                    b["id"] for b in json.loads(record.read_text(encoding="utf-8"))["batches"] if b.get("id")
+                }
+        return ids
+
     def ledger(self) -> Ledger:
         return Ledger.read(*self.budget_folders())
 
@@ -389,7 +401,7 @@ class Labeller:
         """Batches written as `creating` but never given an id: find them at the provider, or drop them."""
         judge = self.judges[judge_name]
         m = self.manifest()
-        known = {b["id"] for b in m["batches"] if b.get("id")}
+        known = self.known_batches()
         changed = False
         for b in m["batches"]:
             if b["judge"] != judge_name or b["status"] != "creating":

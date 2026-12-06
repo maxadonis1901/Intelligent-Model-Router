@@ -79,10 +79,20 @@ echo "==> Running. Checks every 5 minutes; Ctrl-C is safe, rerun to continue."
 $AWAKE $BAKE run --yes
 
 # 5. GO: lock the winner, so labelling uses it. NO-GO: stop here.
-if ! WINNER=$($BAKE winner 2>/dev/null); then
-  echo "==> NO-GO. Nothing is locked, and ./start_labeling.sh will not run. The numbers are in $REPORT."
-  exit 0
-fi
+# Only exit 11 is a NO-GO; any other failure (a crash, no report yet) stops here with its message.
+WHY=$(mktemp)
+CODE=0
+WINNER=$($BAKE winner 2>"$WHY") || CODE=$?
+case "$CODE" in
+  0) rm -f "$WHY" ;;
+  11)
+    rm -f "$WHY"
+    echo "==> NO-GO. Nothing is locked, and ./start_labeling.sh will not run. The numbers are in $REPORT."
+    exit 0 ;;
+  *)
+    cat "$WHY" >&2; rm -f "$WHY"
+    die "could not read the winner (exit $CODE); nothing is locked. Rerun ./start_bakeoff.sh." ;;
+esac
 confirm "Lock $WINNER as the judge prompt the dataset is labelled with?" || {
   echo "Not locked. Read $REPORT, then run this again to lock it; nothing is sent twice."
   exit 0
