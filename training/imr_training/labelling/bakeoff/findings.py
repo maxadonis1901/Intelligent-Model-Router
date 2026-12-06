@@ -18,12 +18,13 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from ..flatten import flatten, judged
+from ..measures import fullest_band, judge_agreement, repeatability, tie_share
 from ..prompt import VERSIONS
 from ..store import read_jsonl
 from .rule import LENGTH, Verdict, VersionStats, decide, failed_checks
 from .runs import Arena, Run, read_run
 from .sample import EXAMS, ISSUES, OURS
-from .stats import Check, Gap, beats, fullest_band, gaps, judge_agreement, repeatability, tie_share
+from .stats import Check, Gap, beats, gaps
 
 SIDES = ("a", "b")  # the label rows call the first judge A and the second B
 CHECKS = {EXAMS: "exam questions", ISSUES: "GitHub issues"}  # part of the sample -> its check

@@ -241,7 +241,7 @@ def test_run_all_goes_wave_by_wave_to_the_end(tmp_path, capsys):
 # ------------------------------------------------------------------ finalize
 
 
-def test_finalize_averages_and_skips_disagreements(tmp_path):
+def test_finalize_flattens_and_keeps_rows_whose_types_differ(tmp_path):
     lab = make(tmp_path, n=40, max_in_flight=10)()
     lab.submit(BOTH)
     lab.collect()
@@ -250,18 +250,17 @@ def test_finalize_averages_and_skips_disagreements(tmp_path):
     rows = [json.loads(x) for x in labels.open()]
     assert len(rows) == 40 and out["rows"] == {"ok": 40}
     for r in rows:
-        assert r["complexity"] == pytest.approx((r["complexity_a"] + r["complexity_b"]) / 200)
+        assert r["raw_complexity"] == pytest.approx((r["complexity_a"] + r["complexity_b"]) / 200)
+        assert 0 <= r["flat_a"] <= 1 and 0 <= r["flat_b"] <= 1 and 0 <= r["complexity"] <= 1
         assert r["type"] == (r["type_a"] if r["type_a"] == r["type_b"] else None)
-        assert trainable(r) == (r["type_a"] == r["type_b"])
-    assert out["training_rows"] == sum(r["type_a"] == r["type_b"] for r in rows)
+        assert trainable(r)
+    assert out["training_rows"] == 40
+    assert out["type_rows"] == sum(r["type_a"] == r["type_b"] for r in rows)
+    assert out["spread"] in ("PASS", "FAIL") and out["summary"][0].startswith("40 prompts")
     text = report.read_text()
-    for part in (
-        "# Label report",
-        "types differ (skipped in training)",
-        "## Complexity spread",
-        "share of `other`".capitalize(),
-    ):
+    for part in ("# Label report", "**Spread: ", "types differ: teach complexity only", "Share of `other`"):
         assert part in text
+    assert (lab.root / "labels.jsonl").exists()  # the run folder keeps the rows before flattening
 
 
 def test_finalize_marks_unfinished_rows_pending(tmp_path):

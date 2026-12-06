@@ -73,7 +73,7 @@ def _fake_project(tmp_path, n=600, seed=0):
                 rng.choice(["alpha", "beta", "gamma"]) for _ in range(words)
             )
             pid = f"{split}-{i}"
-            rows.append({"id": pid, "text": text, "type_hint": ty, "split": split})
+            rows.append({"id": pid, "text": text, "type_hint": ty, "split": split, "pool": "grid"})
             cx = min(1.0, words / 60)
             agreed = i % 10 != 0
             labels.append(
@@ -81,6 +81,8 @@ def _fake_project(tmp_path, n=600, seed=0):
                     "id": pid,
                     "status": "ok" if i % 50 else "failed",
                     "complexity": cx,
+                    "flat_a": cx,
+                    "flat_b": cx,
                     "complexity_a": round(cx * 100),
                     "complexity_b": round(cx * 100),
                     "type": ty if agreed else None,
@@ -101,6 +103,22 @@ def test_load_joins_labels_and_drops_failed(tmp_path):
     assert any(e.type is None for e in train)
     with pytest.raises(ValueError):
         data.load("gold", build, lab)
+
+
+def test_an_example_carries_the_flat_scores_and_its_pool(tmp_path):
+    build, lab = _fake_project(tmp_path, n=100)
+    (first, *_) = data.load("train", build, lab)
+    assert first.pool == "grid"
+    assert first.flat_a == first.flat_b == first.complexity
+
+
+def test_labels_that_were_never_finalized_are_refused(tmp_path):
+    build, lab = _fake_project(tmp_path, n=100)
+    rows = [json.loads(line) for line in lab.read_text().splitlines()]
+    unflat = [{k: v for k, v in r.items() if k not in ("flat_a", "flat_b", "complexity")} for r in rows]
+    lab.write_text("\n".join(json.dumps(r) for r in unflat) + "\n")
+    with pytest.raises(ValueError, match="finish_labeling"):
+        data.load("train", build, lab)
 
 
 def test_baselines_run_and_tfidf_beats_trivial(tmp_path):

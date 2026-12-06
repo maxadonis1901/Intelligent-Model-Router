@@ -199,7 +199,8 @@ def test_label_line_round_trips():
 def test_combine_agreement():
     out = combine(Label("debugging", 60), Label("debugging", 70))
     assert out["type"] == "debugging" and out["type_agreed"]
-    assert out["complexity"] == pytest.approx(0.65)
+    assert out["raw_complexity"] == pytest.approx(0.65)
+    assert "complexity" not in out  # the final score is set by finalize, on the whole dataset
     assert (out["complexity_a"], out["complexity_b"]) == (60, 70)
     assert out["criteria_a"] is None and out["criteria_b"] is None
 
@@ -209,14 +210,14 @@ def test_combine_disagreement_is_never_resolved():
     out = combine(Label("debugging", 50), Label("backend_logic", 40))
     assert out["type"] is None and out["type_agreed"] is False
     assert (out["type_a"], out["type_b"]) == ("debugging", "backend_logic")
-    assert out["complexity"] == pytest.approx(0.45)
+    assert out["raw_complexity"] == pytest.approx(0.45)
 
 
 def test_combine_unresolved_keeps_both():
     out = combine(Label("debugging", 0), Label("backend_logic", 100))
     assert out["type"] is None and out["type_agreed"] is False
     assert (out["type_a"], out["type_b"]) == ("debugging", "backend_logic")
-    assert out["complexity"] == 0.5
+    assert out["raw_complexity"] == 0.5
 
 
 def test_combine_keeps_the_criteria_and_reasons_of_both_judges():

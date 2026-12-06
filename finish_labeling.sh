@@ -1,12 +1,14 @@
 #!/bin/sh
-# After ./start_labeling.sh: average the two judges' complexity, settle the type, write the report,
+# After ./start_labeling.sh: flatten the two judges' answers into the final labels, write the report,
 # then (after you say yes) commit and push dataset/labels.jsonl and docs/LABEL-REPORT.md.
 #
 #   ./finish_labeling.sh        build, show the summary, ask, then commit and push
 #   ./finish_labeling.sh -n     build and show the summary only; no commit, no push
 #
-# complexity = (Claude + OpenAI) / 200. Where the two judges name different types the row keeps
-# type null and training skips it. No API calls and no cost: it reads the run folder
+# The judges' numbers only put the prompts in order; the final complexity is a prompt's place in
+# that order, so a fifth of the balanced grid prompts sits in every band. Where the two judges name
+# different types the row teaches complexity only. The report's first line says PASS or FAIL for
+# the spread, and a FAIL is never pushed. No API calls and no cost: it reads the run folder
 # (artifacts/labels/<judge prompt version>/) only.
 set -eu
 cd "$(dirname "$0")"
@@ -24,20 +26,24 @@ esac
 ROOT=$($PY -m imr_training.labelling root) || die "no judge prompt is locked in project.json; run ./start_bakeoff.sh, then ./start_labeling.sh"
 [ -s "$ROOT/manifest.json" ] || die "no labelling run found in $ROOT; run ./start_labeling.sh first"
 
-echo "==> Combining both judges"
-$PY -m imr_training.labelling finalize >/dev/null
-$PY - <<'EOF2'
-import json
-from collections import Counter
-rows = [json.loads(l) for l in open("dataset/labels.jsonl", encoding="utf-8")]
-status = Counter(r["status"] for r in rows)
-keep = sum(1 for r in rows if r["status"] == "ok" and r["type_agreed"])
-print(f"    {len(rows):,} prompts: {status['ok']:,} answered by both, {keep:,} kept for training "
-      f"({status['ok'] - keep:,} skipped, types differ), {status['failed']:,} failed, {status['pending']:,} pending")
-if status["pending"]:
-    print("    Some prompts are still pending: rerun ./start_labeling.sh to finish them first if you can.")
-EOF2
+echo "==> Flattening both judges into the final labels"
+OUT=$($PY -m imr_training.labelling finalize) || die "not finalized (the reason is above)"
+SPREAD=$(printf '%s' "$OUT" | $PY -c '
+import json, sys
+out = json.load(sys.stdin)
+for line in out["summary"]:
+    print("    " + line, file=sys.stderr)
+if out["rows"].get("pending"):
+    print("    Some prompts are still pending: rerun ./start_labeling.sh to finish them first if you can.",
+          file=sys.stderr)
+print(out["spread"])
+')
 echo "    Report: docs/LABEL-REPORT.md"
+if [ "$SPREAD" != PASS ]; then
+  echo "==> The spread FAILED: some band holds too few or too many prompts. Nothing is pushed."
+  echo "    Read the first lines of docs/LABEL-REPORT.md and bring them to the next session."
+  exit 1
+fi
 
 [ "$PUSH" -eq 1 ] || { echo "==> Not pushed (-n)."; exit 0; }
 printf 'Commit and push dataset/labels.jsonl and docs/LABEL-REPORT.md? [y/N] '
@@ -48,6 +54,6 @@ if git diff --cached --quiet; then
   echo "==> Nothing changed since the last push."
   exit 0
 fi
-git commit -q -m "Labels: both judges combined (complexity averaged, agreed types only)"
+git commit -q -m "Labels: both judges flattened into an even complexity spread (spread PASS)"
 git push -q
 echo "==> Pushed. Next, on the training laptop: git pull && ./start_training.sh"

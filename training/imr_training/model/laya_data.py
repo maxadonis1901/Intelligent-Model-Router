@@ -1,11 +1,12 @@
 """Labelled splits -> Laya training JSONL (docs/SPEC.md Step 3; mapping in docs/DECISIONS.md).
 
-One case per prompt whose two judges agreed on the type (owner decision 2026-11-27: rows where
-they disagree are skipped in training). Two questions, targets through `gold.<qid>.probabilities`:
-- type: one-hot on the agreed type;
-- complexity: each judge's 0-100 value placed on the level scale [0, K-1] and split linearly
-  between its two neighbouring levels, each judge carrying half the mass. The expected level of
-  this target equals the averaged label times K-1.
+One case per prompt both judges answered. Two questions, targets through `gold.<qid>.probabilities`:
+- type: one-hot on the type both judges gave. Where they gave different types the case has no type
+  target and teaches complexity only (docs/DECISIONS.md, 2026-12-05).
+- complexity: centred on the flat score c (labelling/flatten.py). Half the mass sits at c - w and
+  half at c + w, each split linearly between its two neighbouring levels of [0, K-1], where w is
+  half the gap between the places the two judges gave the prompt, kept inside 0 to 1. The expected
+  level is always c times K-1; the further apart the judges, the wider the target.
 
 Run: python -m imr_training.model.laya_data  (writes build/laya/{train,validation}.jsonl).
 """
@@ -38,7 +39,8 @@ def level_split(value: float, k: int) -> dict[int, float]:
     return {lv: p for lv, p in out.items() if p > 0}
 
 
-def complexity_target(a: int, b: int, k: int | None = None) -> dict[str, float]:
+def complexity_target(a: float, b: float, k: int | None = None) -> dict[str, float]:
+    """Half the mass at a and half at b (both 0 to 100), on the level scale."""
     k = k or score_levels()
     mass: Counter = Counter()
     for v in (a, b):
@@ -47,16 +49,23 @@ def complexity_target(a: int, b: int, k: int | None = None) -> dict[str, float]:
     return {str(lv): round(p, 6) for lv, p in sorted(mass.items())}
 
 
+def flat_target(e: data.Example, k: int | None = None) -> dict[str, float]:
+    """The complexity target: centred on the flat score, as wide as the judges are apart."""
+    c = e.complexity
+    w = min(abs(e.flat_a - e.flat_b) / 2, c, 1 - c)
+    low, high = (min(max(100 * v, 0.0), 100.0) for v in (c - w, c + w))
+    return complexity_target(low, high, k)
+
+
 def type_target(e: data.Example) -> dict[str, float]:
     if not e.type:
-        raise ValueError(f"{e.id}: the judges disagreed on the type; this row is not for training")
+        raise ValueError(f"{e.id}: the judges gave different types; this row teaches complexity only")
     return {e.type: 1.0}
 
 
 def trainable(examples: list[data.Example]) -> tuple[list[data.Example], int]:
-    """The rows training uses (an agreed type) and how many were skipped."""
-    keep = data.agreed(examples)
-    return keep, len(examples) - len(keep)
+    """Every row trains (all were answered by both judges), and how many of them teach complexity only."""
+    return list(examples), sum(not e.type for e in examples)
 
 
 def check_options(tok) -> dict:
@@ -82,17 +91,12 @@ def check_options(tok) -> dict:
 
 
 def case(e: data.Example, tok: truncate.Tokenizer, budget: int) -> tuple[dict, bool]:
+    """One Laya training row: always a complexity target, and a type target when the judges agreed."""
     text, cut = truncate.fit_text(e.text, tok, budget)
-    row = {
-        "id": e.id,
-        "state": text,
-        "questions": questions(),
-        "gold": {
-            TYPE_Q: {"probabilities": type_target(e)},
-            COMPLEXITY_Q: {"probabilities": complexity_target(e.complexity_a, e.complexity_b)},
-        },
-    }
-    return row, cut
+    gold = {COMPLEXITY_Q: {"probabilities": flat_target(e)}}
+    if e.type:
+        gold = {TYPE_Q: {"probabilities": type_target(e)}} | gold
+    return {"id": e.id, "state": text, "questions": questions(), "gold": gold}, cut
 
 
 def state_budget(tok) -> int:
@@ -137,7 +141,7 @@ def write(splits=("train", "validation"), out_dir: Path = OUT_DIR, labels: Path 
     report = {"budget_tokens": budget, "heads": heads, "splits": {}}
     for split in splits:
         rows, cut = [], 0
-        examples, skipped = trainable(data.load(split, labels=labels))
+        examples, complexity_only = trainable(data.load(split, labels=labels))
         for e in examples:
             row, was_cut = case(e, tok, budget)
             rows.append(row)
@@ -145,7 +149,7 @@ def write(splits=("train", "validation"), out_dir: Path = OUT_DIR, labels: Path 
         with (out_dir / f"{split}.jsonl").open("w", encoding="utf-8") as f:
             for r in rows:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
-        report["splits"][split] = {"cases": len(rows), "truncated": cut, "skipped_type_disagreed": skipped}
+        report["splits"][split] = {"cases": len(rows), "truncated": cut, "complexity_only": complexity_only}
     (out_dir / "truncation.json").write_text(
         json.dumps({"rule": "keep_ends", "ellipsis": truncate.ELLIPSIS, "budget_tokens": budget}, indent=2)
         + "\n"

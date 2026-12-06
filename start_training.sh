@@ -32,12 +32,15 @@ import json, sys
 from collections import Counter
 rows = [json.loads(line) for line in open(sys.argv[1]) if line.strip()]
 c = Counter(r["status"] for r in rows)
-keep = sum(r["status"] == "ok" and bool(r.get("type_agreed")) for r in rows)
-print(f"==> Labels: {dict(c)}; training uses {keep:,} rows (types agreed)")
+keep = [r for r in rows if r["status"] == "ok"]
+typed = sum(bool(r.get("type_agreed")) for r in keep)
+print(f"==> Labels: {dict(c)}; training uses {len(keep):,} rows ({typed:,} teach the type too)")
 if c.get("pending"):
     raise SystemExit("start_training: labelling is not finished; run ./start_labeling.sh, then ./finish_labeling.sh")
-if not keep:
-    raise SystemExit("start_training: no row has an agreed type")
+if not keep or any("flat_a" not in r for r in keep):
+    raise SystemExit("start_training: these labels were not finalized; run ./finish_labeling.sh first")
+if not typed:
+    raise SystemExit("start_training: no row has a type both judges agreed on")
 EOF
 
 # 2. Batch settings from the machine's memory (Apple silicon shares it between CPU and GPU).

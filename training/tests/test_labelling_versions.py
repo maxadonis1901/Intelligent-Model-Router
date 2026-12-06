@@ -132,7 +132,7 @@ def test_full_run_keeps_criteria_and_reasons(version, tmp_path):
         if r["status"] == "ok":
             b = parse_label(fake_label("openai", pid, version), version)
             assert r["criteria_b"] == (list(b.criteria) if b.criteria else None)
-            assert r["complexity"] == pytest.approx((a.overall + b.overall) / 200)
+            assert r["raw_complexity"] == pytest.approx((a.overall + b.overall) / 200)
     # the failed row keeps the answer of the judge that did reply
     assert rows["imr-0007"]["status"] == "failed" and rows["imr-0007"]["complexity_b"] is None
 
@@ -372,3 +372,29 @@ def test_a_fake_run_never_lands_in_the_real_run_folder(tmp_path, capsys):
     args = ["--fake", str(fake), "--prompt-version", "v4", "--prompts", str(_prompt_file(tmp_path))]
     assert main(["run", "--poll", "0", *args]) == 0
     assert (fake / "labels" / "v4" / "labels.jsonl").exists()
+
+
+def _run_fake(tmp_path, split="train"):
+    fake, f = tmp_path / "fake", _prompt_file(tmp_path)
+    if split != "train":
+        f.write_text(f.read_text().replace('"split": "train"', f'"split": "{split}"'))
+    args = ["--fake", str(fake), "--prompt-version", "v4", "--prompts", str(f)]
+    assert main(["run", "--poll", "0", *args]) == 0
+    return fake, args
+
+
+def test_a_fake_finalize_writes_beside_the_fake_run_never_into_the_dataset(tmp_path, capsys):
+    fake, args = _run_fake(tmp_path)
+    capsys.readouterr()
+    assert main(["finalize", *args]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["labels"] == str(fake / "labels.jsonl") and out["report"] == str(fake / "LABEL-REPORT.md")
+    assert all("complexity" in json.loads(line) for line in (fake / "labels.jsonl").read_text().splitlines())
+
+
+def test_finalize_without_a_scale_stops_cleanly_and_writes_nothing(tmp_path, capsys):
+    fake, args = _run_fake(tmp_path, split="validation")
+    capsys.readouterr()
+    assert main(["finalize", *args]) == 10
+    assert "grid prompt of the training split" in capsys.readouterr().err
+    assert not (fake / "labels.jsonl").exists() and not (fake / "LABEL-REPORT.md").exists()

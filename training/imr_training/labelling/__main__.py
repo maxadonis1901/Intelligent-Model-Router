@@ -8,7 +8,9 @@
     python -m imr_training.labelling retry --yes       one synchronous retry for unusable batch replies
     python -m imr_training.labelling build             combine both judges into labels.jsonl in the run folder
     python -m imr_training.labelling run --yes         all of it: submit, wait and collect, retry, build
-    python -m imr_training.labelling finalize          dataset/labels.jsonl and docs/LABEL-REPORT.md
+    python -m imr_training.labelling finalize          flat labels into dataset/labels.jsonl, and
+                                                       docs/LABEL-REPORT.md (exit 10: nothing to fit
+                                                       the scale on yet)
     python -m imr_training.labelling root              print the run folder and nothing else
 
 Every command can be rerun at any time; state comes from the files in the run folder, which is
@@ -28,7 +30,7 @@ from pathlib import Path
 from ..shared import REPO_ROOT, dataset_config, load_env
 from .costs import budget_usd, judge_budgets
 from .failures import STOPS, explain
-from .finalize import finalize
+from .finalize import LABELS, REPORT, NoScale, finalize
 from .judge import KEYS, make_judges
 from .pipeline import LABELS_DIR, Labeller, VersionMismatch, load_prompts
 from .prompt import VERSIONS, NoVersionChosen, default_version
@@ -171,13 +173,22 @@ def main(argv: list[str] | None = None) -> int:
             if len(names) != 2:
                 ap.error(f"{args.command} combines two judges")
             if args.command == "finalize":
-                out = finalize(lab, names[0], names[1])
+                # a fake run's labels and report stay beside it: in dataset/ they would be read as real
+                where = (
+                    (args.fake / "labels.jsonl", args.fake / "LABEL-REPORT.md")
+                    if args.fake
+                    else (LABELS, REPORT)
+                )
+                out = finalize(lab, names[0], names[1], *where)
             else:
                 out = lab.build(names[0], names[1])
     except STOPS as e:
         code, message = explain(e)
         print(message, file=sys.stderr)
         return code
+    except NoScale as e:
+        print(f"Not finalized: {e}", file=sys.stderr)
+        return 10
     print(json.dumps(out, indent=1, ensure_ascii=False))
     return 0
 

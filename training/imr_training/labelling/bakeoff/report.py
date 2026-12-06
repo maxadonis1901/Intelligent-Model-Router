@@ -12,14 +12,14 @@ The examples a person reads are our own prompts.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from dataclasses import asdict
 from pathlib import Path
-from typing import TypeVar
 
-from ...bars import BANDS, band_chart
-from ...shared import PROJECT_FILE, band_for
+from ...pages import chart, examples_by_band, table
+from ...shared import PROJECT_FILE
 from ..flatten import flatten
+from ..measures import flat_scores, raw_scores
 from ..prompt import lock_version
 from ..run import NAMES
 from ..smoke import MAX_BAND_SHARE
@@ -28,12 +28,9 @@ from .findings import SIDES, Findings, Reading
 from .rule import LENGTH, MAX_PARSE_FAILURES, MAX_TIES, MIN_AGREEMENT, Verdict
 from .runs import RERUN, Arena
 from .sample import EXAMS, ISSUES, OURS, counts
-from .stats import INTERVAL, MIN_GAP, RESAMPLES, Check, Gap, flat_scores, raw_scores
+from .stats import INTERVAL, MIN_GAP, RESAMPLES, Check, Gap
 
 EXAMPLES_PER_BAND = 3
-EXAMPLE_CHARS = 110
-
-Item = TypeVar("Item")
 
 
 class NoReport(RuntimeError):
@@ -63,28 +60,6 @@ def _signed(value: float) -> str:
     """'+0.07' or '-0.07', and a plain '0.00' for what rounds to nothing."""
     text = f"{value:+.2f}"
     return "0.00" if text in ("+0.00", "-0.00") else text
-
-
-def _table(header: Sequence[str], rows: Iterable[Sequence[str]]) -> str:
-    lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
-    lines += ["| " + " | ".join(row) + " |" for row in rows]
-    return "\n".join(lines)
-
-
-def _chart(scores: Iterable[float]) -> str:
-    return f"```\n{band_chart(scores)}\n```"
-
-
-def _one_line(text: str) -> str:
-    line = " ".join(text.split())
-    return line if len(line) <= EXAMPLE_CHARS else line[: EXAMPLE_CHARS - 1] + "…"
-
-
-def _evenly(items: Sequence[Item], n: int) -> list[Item]:
-    """n of `items`, spread from the first to the last; all of them when there are no more than n."""
-    if len(items) <= n:
-        return list(items)
-    return [items[round(i * (len(items) - 1) / (n - 1))] for i in range(n)]
 
 
 # ------------------------------------------------------------------ the page
@@ -153,7 +128,7 @@ def _versions(found: Findings) -> str:
         "## The versions side by side",
         "The first four rows are read on our own prompts, and a version that breaks a limit is dropped. "
         "Order is compared by rank correlation: 1 is the same order, 0 is no relation.",
-        _table(["", *found.readings, "Limit"], rows),
+        table(["", *found.readings, "Limit"], rows),
     ]
     if found.verdict.dropped:
         dropped = [f"- {version}: {'; '.join(why)}" for version, why in found.verdict.dropped.items()]
@@ -183,7 +158,7 @@ def _difficulty(found: Findings) -> str:
         "how many of 112 open models got them wrong, inside each benchmark, and the figure is the "
         "middle one of the benchmarks. GitHub issues are ordered by people's rating of the time a fix "
         "takes. A version has to beat prompt length alone, which costs nothing to compute.",
-        _table(["", *names], overall),
+        table(["", *names], overall),
     ]
     for check in found.checks:
         if len(check.difficulty) > 1:
@@ -192,12 +167,12 @@ def _difficulty(found: Findings) -> str:
                 [f"{group} ({len(known)})", *(f"{result[scorer][group]:.2f}" for scorer in scorers)]
                 for group, known in check.difficulty.items()
             ]
-            lines += [f"{_sentence_case(check.name)}, group by group:", _table(["", *names], per_group)]
+            lines += [f"{_sentence_case(check.name)}, group by group:", table(["", *names], per_group)]
     low, high = INTERVAL
     lines += [
         f"Is a gap real? The prompts were resampled {RESAMPLES:,} times. A gap is clear when the middle "
         f"{high - low:.0f}% of the resampled differences stay above zero and the gap is at least {MIN_GAP}.",
-        _table(
+        table(
             ["Check", "Better", "Than", "Gap", "Interval", "Clear"],
             [
                 [
@@ -224,26 +199,20 @@ def _spread(found: Findings) -> str:
     for version, reading in found.readings.items():
         lines.append(f"### {version}")
         for name, side in zip(found.judges, SIDES, strict=True):
-            lines += [f"{_judge(name)}, raw scores:", _chart(raw_scores(reading.ours, side))]
-        lines += ["Final score, after flattening:", _chart(flat_scores(reading.ours))]
+            lines += [f"{_judge(name)}, raw scores:", chart(raw_scores(reading.ours, side))]
+        lines += ["Final score, after flattening:", chart(flat_scores(reading.ours))]
     return "\n\n".join(lines)
 
 
 def _examples(sample: Iterable[dict], winner: str, reading: Reading) -> str:
     text = {row["id"]: row["text"] for row in sample}
-    in_band: dict[str, list[tuple[float, str]]] = {band: [] for band in BANDS}
-    for pid, place in flatten(reading.ours).items():
-        in_band[band_for(place.complexity)].append((place.complexity, pid))
-    listing = []
-    for band, scored in in_band.items():
-        chosen = _evenly(sorted(scored), EXAMPLES_PER_BAND)
-        listing += [band, *(f"  {score:.2f}  {_one_line(text[pid])}" for score, pid in chosen)]
+    scored = ((place.complexity, text[pid]) for pid, place in flatten(reading.ours).items())
     return "\n\n".join(
         [
             "## What the winner calls easy and hard",
             f"Our own prompts with the score {winner} gives them, up to {EXAMPLES_PER_BAND} from each band. "
             "Worth reading: does the order look right to you?",
-            "```\n" + "\n".join(listing) + "\n```",
+            examples_by_band(scored, EXAMPLES_PER_BAND),
         ]
     )
 

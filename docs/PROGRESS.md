@@ -21,7 +21,7 @@ gold) is pushed: the 30,000 of v2 unchanged, plus 1,000 short asks and 2,000 cod
 - [x] Part 1. Judge prompts v3, v4, v4r side by side; one run folder per version
 - [x] Part 4. Dataset v3 (33,000): coding-agent prompts and short asks, secrets filter first
 - [x] Part 2. Bake-off of the three prompts: code done; the owner runs `./start_bakeoff.sh`
-- [ ] Part 3. Labels flat by construction; type-disagreed rows teach complexity only
+- [x] Part 3. Labels flat by construction; type-disagreed rows teach complexity only
 - [ ] Part 5. Training: warm-up, validation each epoch, best copy, `./start_training.sh check`
 - [ ] Part 6. Output map so the model's scores are evenly spread
 - [ ] Part 7. Evaluation and `docs/MODEL-REPORT.md`
@@ -135,3 +135,32 @@ Each line: what was decided, why, and what it costs if wrong.
 - Fact, not a ruling. The grid is balanced by type, not by level: its 26,499 training rows fill 104
   of the 115 type-by-level cells (levels hold 2,748 to 7,262 rows). The flat guarantee does not
   depend on equal cells, because the score is a position in the order.
+- Part 3. A judge's ordering key is `overall * 21 + sum(criteria)`: one overall point outweighs all
+  five criteria together, so the criteria only break ties. Places are counted in half-ranks (ties
+  share the middle), rounded to 6 decimals. Two steps: each judge's place, then the place of the sum.
+- Part 3. The scale is fitted on the grid prompts of the training split that both judges answered;
+  validation, test, gold and the other pools are placed on it. Nothing about the scale is saved: it
+  is fitted again from `dataset/labels.jsonl` whenever needed. Cost if wrong: none; the fit is fixed
+  by the file.
+- Part 3. `combine` writes `raw_complexity` (the plain mean) instead of `complexity`; finalize adds
+  `flat_a`, `flat_b` and `complexity`. The judges' own fields are never changed. A labels file
+  without the flat fields is refused by training and evaluation with a pointer to
+  `./finish_labeling.sh`.
+- Part 3. Rows whose judges gave different types teach complexity only (no type target). This
+  replaces the 2026-11-27 rule that skipped them; the owner approved it with the plan. Cost if wrong:
+  complexity is learnt from prompts whose type is unclear, which the type head never sees.
+- Part 3. The complexity target is centred on the flat score c: half the mass at c - w and half at
+  c + w, w = half the gap between the judges' places, kept inside 0 to 1. Its expected level is
+  always c. Cost if wrong: a wider target than needed for prompts the judges split on.
+- Part 3. The spread verdict is PASS only when both the training grid (which fixes the scale) and,
+  apart, the grid of validation and test (only placed on it) hold 15% to 25% in every band. A FAIL is
+  never pushed by `./finish_labeling.sh`. Finalize stops with exit 10 when no training grid prompt
+  has two answers.
+- Part 3. A fake finalize writes its labels and report beside the fake run, never into `dataset/` or
+  `docs/`. Found while testing: before this a fake finalize overwrote the real files.
+- Part 3. Krippendorff's alpha in the label report is on the raw overall scores (how alike the
+  numbers are); the rank correlation covers the order. Repeatability is measured by the bake-off and
+  the report points there, because labelling asks each prompt once.
+- Part 3. The report's example prompts skip any that the secrets filter matches.
+- Part 3. The measures shared by the bake-off and the label report moved to `labelling/measures.py`,
+  the Markdown pieces of every report to `imr_training/pages.py`.

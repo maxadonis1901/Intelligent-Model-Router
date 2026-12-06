@@ -99,4 +99,4 @@ ask "Start (or continue) the full labelling run?"
 echo "==> Labelling. Checks every 5 minutes; Ctrl-C is safe, rerun to continue."
 $AWAKE $LABEL run --yes
 
-echo "==> Done. Next: ./finish_labeling.sh (averages, settles types, writes the report, pushes)"
+echo "==> Done. Next: ./finish_labeling.sh (flattens, writes the report, pushes)"

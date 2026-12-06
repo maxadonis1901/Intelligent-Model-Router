@@ -51,7 +51,7 @@ def test_full_run_labels_everything(tmp_path):
     a = parse_label(fake_label("claude", "imr-0003", "v3"), "v3")
     b = parse_label(fake_label("openai", "imr-0003", "v3"), "v3")
     assert (r["complexity_a"], r["complexity_b"]) == (a.overall, b.overall)
-    assert r["complexity"] == pytest.approx((a.overall + b.overall) / 200)
+    assert r["raw_complexity"] == pytest.approx((a.overall + b.overall) / 200)
     # every raw provider reply is kept
     batch_rows = [json.loads(x) for p in (tmp_path / "labels" / "batches").rglob("*.jsonl") for x in p.open()]
     assert len(batch_rows) == 50 and all(row["raw"] for row in batch_rows)

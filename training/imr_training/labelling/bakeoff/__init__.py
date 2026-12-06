@@ -2,7 +2,7 @@
 
     sample.py     the prompts: ours, exam questions and rated issues whose real difficulty is known
     runs.py       one labelling run per version (and one more for the prompts asked twice), under one cap
-    stats.py      what is measured, and when a gap between two versions is real
+    stats.py      scores against known difficulty, and when a gap between two versions is real
     rule.py       the rule that names the winner, fixed before any reply was seen
     findings.py   the finished runs read into the numbers the rule needs, and its verdict
     report.py     docs/BAKEOFF-REPORT.md: GO or NO-GO first, then the evidence; the lock on the winner

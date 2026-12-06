@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from laya.train import target_from_gold, to_internal
+from laya.train import items_from_rows, target_from_gold, to_internal
 
 from imr_training.eval.data import Example
 from imr_training.model import laya_data, truncate
@@ -77,17 +77,54 @@ def test_complexity_target_expected_level_is_the_average(a, b):
     assert expected == pytest.approx((a + b) / 200 * (k - 1), abs=1e-5)
 
 
-def _ex(type_, a="debugging", b="debugging"):
-    return Example("imr-1", "Fix my code", "train", 0.5, 40, 60, type_, a, b, "debugging")
+def _ex(type_, a="debugging", b="debugging", complexity=0.5, flat_a=0.4, flat_b=0.6):
+    return Example(
+        "imr-1", "Fix my code", "train", "grid", complexity, flat_a, flat_b, 40, 60, type_, a, b, "debugging"
+    )
 
 
-def test_type_target_is_one_hot_and_disagreements_are_skipped():
+def test_type_target_is_one_hot_and_disagreements_teach_complexity_only():
     assert laya_data.type_target(_ex("debugging")) == {"debugging": 1.0}
     disagreed = _ex(None, "debugging", "backend_logic")
     with pytest.raises(ValueError):
         laya_data.type_target(disagreed)
-    keep, skipped = laya_data.trainable([_ex("debugging"), disagreed])
-    assert [e.type for e in keep] == ["debugging"] and skipped == 1
+    keep, complexity_only = laya_data.trainable([_ex("debugging"), disagreed])
+    assert keep == [_ex("debugging"), disagreed] and complexity_only == 1
+
+
+def expected_level(target):
+    return sum(int(level) * p for level, p in target.items())
+
+
+@pytest.mark.parametrize(
+    ("complexity", "flat_a", "flat_b"),
+    [(0.5, 0.5, 0.5), (0.5, 0.1, 0.9), (0.05, 0.0, 0.3), (0.97, 0.99, 0.6), (0.0, 0.0, 0.0), (1.0, 1.0, 1.0)],
+)
+def test_the_complexity_target_is_centred_on_the_flat_score(complexity, flat_a, flat_b):
+    k = score_levels()
+    target = laya_data.flat_target(_ex("debugging", complexity=complexity, flat_a=flat_a, flat_b=flat_b))
+    assert sum(target.values()) == pytest.approx(1.0)
+    assert expected_level(target) == pytest.approx(complexity * (k - 1), abs=1e-5)
+
+
+def test_the_target_is_wider_where_the_judges_placed_the_prompt_further_apart():
+    def spread(target):
+        mean = expected_level(target)
+        return sum(p * (int(level) - mean) ** 2 for level, p in target.items())
+
+    agreed = laya_data.flat_target(_ex("debugging", flat_a=0.5, flat_b=0.5))
+    apart = laya_data.flat_target(_ex("debugging", flat_a=0.1, flat_b=0.9))
+    assert spread(apart) > spread(agreed)
+
+
+def test_a_row_whose_types_differ_gives_laya_one_complexity_item():
+    disagreed = _ex(None, "debugging", "backend_logic")
+    rows = [laya_data.case(e, WordTok(), budget=50)[0] for e in (_ex("debugging"), disagreed)]
+    assert set(rows[1]["gold"]) == {COMPLEXITY_Q}
+    cfg = laya_data.model_config()
+    for row, expected in zip(rows, (2, 1), strict=True):
+        items, skipped = items_from_rows(FakeHeadTok(), [row], cfg["max_len"], cfg["head_max_len"])
+        assert len(items) == expected and not skipped
 
 
 class FakeHeadTok(WordTok):
