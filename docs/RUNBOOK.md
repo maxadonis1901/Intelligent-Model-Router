@@ -7,7 +7,7 @@ them anywhere else.
 | Step | Command | Where | Cost |
 |---|---|---|---|
 | 1 | `./test_labeling.sh` | this laptop | under a cent |
-| 2 | `./start_labeling.sh` | this laptop | about $70 to $125, up to a day |
+| 2 | `./start_labeling.sh` | this laptop | paid as used (no cap), up to a day |
 | 3 | `./start_training.sh check` | the M4 Max | free, about 10 minutes |
 | 4 | `./start_training.sh` | the M4 Max | free, hours (the check prints the figure) |
 | 5 | `./publish_model.sh` | the M4 Max | free |
@@ -34,19 +34,18 @@ run it again. Nothing is labelled and no batch is created.
 
 Four steps, each printed as it starts:
 
-1. **The judge prompt** (first time only, $5 to $20, under an hour or two). Three versions of the
+1. **The judge prompt** (first time only, under an hour or two). Three versions of the
    judge prompt (v3, v4, v4r) and both judges label the same 600 prompts: 150 of ours, 300 exam
    questions whose real difficulty is known (how many of 112 models got each wrong), 150 GitHub issues
    with people's time-to-fix ratings. 100 are asked twice to measure repeatability. A rule fixed
    before the run picks the winner. `docs/BAKEOFF-REPORT.md` starts with GO or NO-GO.
    - **GO:** the winner is written into `project.json` and labelling goes on with it.
    - **NO-GO:** it stops (exit 11) and spends nothing more. Bring the report to the agent.
-2. **Smoke test** (once, about $1): one prompt per type and level with both judges through the normal
+2. **Smoke test** (once): one prompt per type and level with both judges through the normal
    API. It prints agreement and the spread of each judge's scores; a bunched spread is noted, not a
    stop, because the final scores are flattened and step 4 checks them.
-3. **Every prompt** (33,414) in batches of 2,000, at most 4 per judge at a time. It prints what is left
-   to send and its price, then a line every 5 minutes:
-   `Claude 6/17 done, OpenAI 5/17 done, spent $X of $Y`. Batches finish on the providers' servers
+3. **Every prompt** (33,414) in batches of 2,000, at most 4 per judge at a time, then a line every
+   5 minutes: `Claude 6/17 done, OpenAI 5/17 done, spent $X so far (Claude $A, OpenAI $B)`. Batches finish on the providers' servers
    within 24 hours, so the laptop can be off; rerun to collect.
 4. **The final labels.** `dataset/labels.jsonl` (every prompt, both judges' raw answers, the final
    complexity) and `docs/LABEL-REPORT.md`. The report's first line is **Spread: PASS** or **FAIL**:
@@ -60,28 +59,25 @@ it continues where it stopped and never pays for a prompt twice.
 
 | Exit | Why | Do this |
 |---|---|---|
-| 3 | A spend cap would be passed | Raise the cap the message names in `.env`, rerun |
 | 4 | A provider did not answer for about an hour (retried every 5 minutes first) | Check the internet, rerun |
 | 5 | After a crash, more than one batch at the provider could be ours | Bring the message to the agent |
 | 6 | Out of credits at the provider it names | Top up that account, rerun |
 | 7 | Two batches in a row rejected (usually a queue limit) | Wait an hour, rerun |
 | 11 | NO-GO: no judge prompt is good enough | Bring `docs/BAKEOFF-REPORT.md` to the agent |
 | 12 | The provider refused the key, the account's access or the model | Fix `.env` or the account, `./test_labeling.sh`, rerun |
+| 130 | You pressed Ctrl-C | Rerun when ready: batches already sent kept running and are collected |
 | 1 | Anything else, or a spread FAIL | Read the message above it; bring it to the agent |
 
-### Spend caps
+### Money
 
-Money is a guard here, not a budget; the whole job is expected to cost $70 to $125. All in `.env`,
-all optional. One cap counts every paid call, bake-off and labelling together, across every run
-folder. Nothing is sent if the estimate would pass a cap; the message names the cap.
+There is no spend cap (owner, 2026-12-05): every prompt is sent, batch by batch, and nothing is
+estimated first. The progress line says what each judge has cost so far, read from the usage the
+providers report. An empty account stops the run cleanly (exit 6): top up and rerun. Old
+`*_BUDGET_USD` lines in `.env` are ignored and can be deleted.
 
-- `LABEL_BUDGET_USD` (default 300): everything together, against a runaway bug.
-- `BAKEOFF_BUDGET_USD` (default 25): the bake-off, inside the cap above.
-- `OPENAI_BUDGET_USD`, `ANTHROPIC_BUDGET_USD` (no default): one account, if you want that. Without
-  them an empty account stops the run cleanly (exit 6) and you top up and rerun.
 - If OpenAI costs more than expected: `OPENAI_REASONING_EFFORT=minimal` in `.env`, move the old smoke
   test aside (`mkdir -p artifacts/labels/old-smoke-1 && mv artifacts/labels/<version>/smoke
-  artifacts/labels/old-smoke-1/`; never delete it, its cost still counts) and rerun.
+  artifacts/labels/old-smoke-1/`; never delete it, it is a record of what was paid) and rerun.
 
 ## 3. The check (the MacBook Pro M4 Max)
 

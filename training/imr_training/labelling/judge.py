@@ -85,7 +85,7 @@ class Judge(Protocol):
     model: str
     version: str  # the judge prompt version it sends (prompt.VERSIONS)
     output_limit: int
-    caches_prefix: bool  # the system prompt is sent as a cached prefix (priced by pipeline.estimate_usd)
+    caches_prefix: bool  # the system prompt is sent as a cached prefix (the smoke test checks it hits)
 
     def label_one(self, prompt_id: str, text: str) -> Reply: ...
 
@@ -104,8 +104,6 @@ class Judge(Protocol):
     def can_batch(self) -> None:
         """Ask the batch API for one batch, so a key without batch access is found before the run."""
         ...
-
-    def count_tokens(self, text: str) -> int: ...
 
 
 # How far a fake judge that knows a prompt's level may land from it
@@ -279,9 +277,6 @@ class FakeJudge:
 
     def can_batch(self) -> None:
         self._batches()
-
-    def count_tokens(self, text: str) -> int:
-        return self.tokens(text)
 
 
 def make_judges(names: list[str], fake: Path | None, version: str, **fake_options) -> dict[str, Judge]:

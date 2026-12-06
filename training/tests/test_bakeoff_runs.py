@@ -1,4 +1,4 @@
-"""labelling.bakeoff.runs: six runs on one sample, under one spend ceiling, nothing sent unless all fits."""
+"""labelling.bakeoff.runs: six runs on one sample, everything sent, with no spend cap."""
 
 import pytest
 from bakeoff_helpers import BOTH, MEDIUM, dataset, exams, issues
@@ -7,19 +7,15 @@ from imr_training.labelling.bakeoff import runs
 from imr_training.labelling.bakeoff.runs import (
     Arena,
     Unfinished,
-    check_affordable,
-    estimate,
     fake_signal,
     open_runs,
     read_run,
     run_bakeoff,
-    spend_cap,
     unreadable_first_replies,
 )
 from imr_training.labelling.bakeoff.sample import build_sample, saved_sample
-from imr_training.labelling.costs import BudgetExceeded
-from imr_training.labelling.judge import FakeJudge, make_judges
-from imr_training.labelling.pipeline import LABELS_DIR, Labeller, Ledger, load_prompts, run_folders
+from imr_training.labelling.judge import FakeJudge
+from imr_training.labelling.pipeline import LABELS_DIR, Labeller, run_folders, spent_usd
 from imr_training.labelling.prompt import VERSIONS
 from imr_training.labelling.store import read_jsonl
 from imr_training.shared import REPO_ROOT
@@ -33,9 +29,7 @@ def no_sleep(seconds):
 
 
 @pytest.fixture
-def arena(tmp_path, monkeypatch):
-    for name in ("LABEL_BUDGET_USD", "OPENAI_BUDGET_USD", "ANTHROPIC_BUDGET_USD", "BAKEOFF_BUDGET_USD"):
-        monkeypatch.delenv(name, raising=False)
+def arena(tmp_path):
     arena = Arena.under(tmp_path)
     saved_sample(arena.sample_file, lambda: build_sample(dataset(), exams(), issues(), 1, MEDIUM))
     return arena
@@ -115,11 +109,11 @@ def test_the_bakeoff_labels_everything_and_builds_every_labels_file(arena):
 
 def test_a_second_run_sends_nothing_more(arena):
     run_bakeoff(arena, BOTH, poll=0, sleep=no_sleep)
-    before = Ledger.read(*run_folders(arena.labels)).used()
+    before = spent_usd(*run_folders(arena.labels))
     batches = sorted(p.name for p in arena.fake.rglob("batch_*.json"))
     run_bakeoff(arena, BOTH, poll=0, sleep=no_sleep)
     assert sorted(p.name for p in arena.fake.rglob("batch_*.json")) == batches
-    assert Ledger.read(*run_folders(arena.labels)).used() == before
+    assert spent_usd(*run_folders(arena.labels)) == before
 
 
 def test_the_second_asking_is_not_a_copy_of_the_first(arena):
@@ -130,70 +124,23 @@ def test_the_second_asking_is_not_a_copy_of_the_first(arena):
     assert all(abs(row["complexity_a"] - first[row["id"]]["complexity_a"]) <= 16 for row in again)
 
 
-# ------------------------------------------------------------------ money
+# ------------------------------------------------------------------ money: no cap
 
 
-def test_the_estimate_covers_every_run_and_judge(arena):
-    cost = estimate(open_runs(arena, BOTH), BOTH)
-    assert list(cost) == LABELS
-    assert all(set(per_judge) == set(BOTH) for per_judge in cost.values())
-    assert all(usd > 0 for per_judge in cost.values() for usd in per_judge.values())
-    assert cost["v4"]["claude"] > cost["v4 again"]["claude"]  # 208 prompts against 52
-    assert cost["v4r"]["claude"] > cost["v3"]["claude"]  # a longer reply costs more
-
-
-def test_the_bakeoff_has_its_own_ceiling_inside_the_labelling_cap(arena, monkeypatch):
-    assert spend_cap(arena) == 25.0
-    monkeypatch.setenv("BAKEOFF_BUDGET_USD", "7.5")
-    assert spend_cap(arena) == 7.5
-    monkeypatch.setenv("LABEL_BUDGET_USD", "3")
-    assert spend_cap(arena) == 3.0  # the labelling cap still binds
-
-
-def test_what_labelling_runs_have_spent_does_not_use_up_the_bakeoff_ceiling(arena, monkeypatch):
-    prompts = load_prompts([arena.sample_file])[:40]
-    labelling = Labeller(
-        arena.labels / "v4", make_judges(BOTH, arena.fake / "elsewhere", "v4"), prompts, cap=80
-    )
-    labelling.submit(BOTH)
-    labelling.collect(BOTH)
-    spent = Ledger.read(arena.labels / "v4").used()
-    assert spent > 0
-    monkeypatch.setenv("BAKEOFF_BUDGET_USD", "5")
-    assert spend_cap(arena) == pytest.approx(spent + 5)
+def test_old_spend_cap_settings_stop_nothing(arena, monkeypatch):
+    """The owner pays for the whole run: caps left over in .env are ignored, however low."""
+    for name in ("LABEL_BUDGET_USD", "OPENAI_BUDGET_USD", "ANTHROPIC_BUDGET_USD", "BAKEOFF_BUDGET_USD"):
+        monkeypatch.setenv(name, "0.01")
     run_bakeoff(arena, BOTH, poll=0, sleep=no_sleep)
-    assert spend_cap(arena) == pytest.approx(spent + 5)  # the bake-off's own spend does not move it
+    for version in VERSIONS:
+        rows = read_jsonl(arena.run_folder(version) / "labels.jsonl")
+        assert {row["status"] for row in rows} == {"ok"}
+    assert sum(spent_usd(*run_folders(arena.labels)).values()) > 0.01
 
 
-def test_a_negative_ceiling_is_refused(arena, monkeypatch):
-    monkeypatch.setenv("BAKEOFF_BUDGET_USD", "-1")
-    with pytest.raises(ValueError, match="BAKEOFF_BUDGET_USD"):
-        spend_cap(arena)
-
-
-def test_a_bakeoff_that_does_not_fit_sends_nothing_and_leaves_no_run_record(arena, monkeypatch):
-    opened = open_runs(arena, BOTH)
-    whole = sum(usd for per_judge in estimate(opened, BOTH).values() for usd in per_judge.values())
-    one_run = sum(estimate(opened, BOTH)["v3"].values())
-    monkeypatch.setenv("BAKEOFF_BUDGET_USD", str(round(whole - 0.01, 4)))
-    assert one_run < whole - 0.01  # the first run alone would fit; the six together do not
-    with pytest.raises(BudgetExceeded):
-        run_bakeoff(arena, BOTH, poll=0, sleep=no_sleep)
-    assert run_folders(arena.labels) == []
-    assert list(arena.fake.rglob("batch_*.json")) == []
-    assert not any((arena.run_folder(v) / "labels.jsonl").exists() for v in VERSIONS)
-
-
-def test_the_check_passes_when_everything_fits_and_returns_the_estimate(arena):
-    opened = open_runs(arena, BOTH)
-    assert check_affordable(opened, BOTH) == estimate(opened, BOTH)
-
-
-def test_one_judges_own_cap_stops_the_bakeoff_too(arena, monkeypatch):
-    monkeypatch.setenv("OPENAI_BUDGET_USD", "0.01")
-    with pytest.raises(BudgetExceeded, match="OPENAI_BUDGET_USD"):
-        run_bakeoff(arena, BOTH, poll=0, sleep=no_sleep)
-    assert run_folders(arena.labels) == []
+def test_nothing_is_estimated_or_capped_any_more():
+    for gone in ("estimate", "check_affordable", "spend_cap"):
+        assert not hasattr(runs, gone), gone
 
 
 # ------------------------------------------------------------------ what a version's runs left behind
@@ -204,7 +151,7 @@ def labeller(tmp_path, prompts, **claude_options):
         "claude": FakeJudge("claude", "fake-a", tmp_path / "server", version="v4", **claude_options),
         "openai": FakeJudge("openai", "fake-b", tmp_path / "server", version="v4"),
     }
-    return Labeller(tmp_path / "labels" / "bakeoff-v4", judges, prompts, cap=80)
+    return Labeller(tmp_path / "labels" / "bakeoff-v4", judges, prompts)
 
 
 def test_a_first_reply_that_could_not_be_read_is_counted_even_when_the_retry_worked(tmp_path):
@@ -226,7 +173,7 @@ def test_reading_a_finished_version(arena):
     assert len(found.again) == sum(row["repeat"] for row in sample)
     assert found.unreadable == {"claude": 0.0, "openai": 0.0}
     both = arena.run_folder("v4"), arena.run_folder("v4", again=True)
-    assert found.usd == pytest.approx(Ledger.read(*both).used()) and found.usd > 0
+    assert found.usd == pytest.approx(sum(spent_usd(*both).values())) and found.usd > 0
 
 
 def test_a_version_whose_replies_often_cannot_be_read_shows_it(arena, monkeypatch):

@@ -39,10 +39,8 @@ def make(tmp_path, n=25, batch_size=5, max_in_flight=2, **fake):
             tmp_path / "labels",
             judges,
             prompts(n),
-            cap=80.0,
             batch_size=batch_size,
             max_in_flight=max_in_flight,
-            workers=2,
         )
 
     return labeller
@@ -194,14 +192,11 @@ def test_at_most_max_in_flight_batches_per_judge(tmp_path):
     assert progress_line(lab).startswith("Claude 2/5 done, OpenAI 2/5 done, spent $")
 
 
-def test_budget_check_covers_the_whole_run_not_one_wave(tmp_path):
-    from imr_training.labelling.costs import BudgetExceeded
-
+def test_a_large_run_goes_out_wave_by_wave_with_nothing_held_back(tmp_path):
     lab = make(tmp_path, n=400, batch_size=20)()
-    lab.cap = lab.estimate_usd("claude", lab.order, batch=True) * 1.5  # one judge fits, two do not
-    with pytest.raises(BudgetExceeded):
-        lab.submit(BOTH)
-    assert server(tmp_path, "claude") == []
+    first = lab.submit(BOTH)
+    assert len(first) == 2 * lab.max_in_flight  # as many as may be in flight, for each judge
+    assert len(server(tmp_path, "claude")) == lab.max_in_flight
 
 
 def test_rejected_batch_goes_out_again(tmp_path, capsys):
@@ -292,33 +287,15 @@ def test_spread_warnings():
     assert any("bands used" in w for w in spread_warnings("a", [45, 50, 55, 15]))
 
 
-# ------------------------------------------------------------------ per-account caps and cached prefix
+# ------------------------------------------------------------------ what was spent, never a cap
 
 
-def test_openai_account_cap_stops_before_any_batch(tmp_path):
-    from imr_training.labelling.costs import BudgetExceeded
-
+def test_the_progress_line_says_what_each_judge_has_spent(tmp_path):
     lab = make(tmp_path, n=40, batch_size=10)()
-    lab.judge_caps = {"openai": lab.estimate_usd("openai", lab.order, batch=True) * 0.5}
-    with pytest.raises(BudgetExceeded) as info:
-        lab.submit(BOTH)
-    assert "OPENAI_BUDGET_USD" in str(info.value)
-    assert server(tmp_path, "claude") == [] and server(tmp_path, "openai") == []
-    lab.judge_caps = {"openai": lab.estimate_usd("openai", lab.order, batch=True) * 1.1}
-    assert lab.submit(BOTH)
-    assert "OpenAI $0.00 of $" in progress_line(lab)
-
-
-def test_cached_prefix_is_priced_assumed_then_measured(tmp_path):
-    lab = make(tmp_path, n=250, batch_size=250, max_in_flight=1)()
-    plain = lab.estimate_usd("openai", lab.order, batch=True)
-    lab.judges["openai"].caches_prefix = True  # the fake counts 600 tokens around an empty prompt
-    assert lab.prefix_tokens("openai") == 600
-    factor, how = lab.prefix_factor("openai")
-    assert factor == pytest.approx(0.75 * 0.1 + 0.25 * 1.25) and "assumed" in how
-    assert lab.estimate_usd("openai", lab.order, batch=True) < plain
-    lab.submit(["openai"])
-    lab.collect(["openai"])
-    # the fake's replies report no cache use at all, so the measured factor is the full price
-    factor, how = lab.prefix_factor("openai")
-    assert factor == pytest.approx(1.0) and "measured on 250" in how
+    lab.submit(BOTH)
+    assert progress_line(lab).endswith("spent $0.00 so far (Claude $0.00, OpenAI $0.00)")
+    lab.collect()
+    line = progress_line(lab)
+    assert " of $" not in line and "cap" not in line
+    claude, openai = lab.spent("claude"), lab.spent("openai")
+    assert claude > 0 and f"Claude ${claude:.2f}" in line and f"OpenAI ${openai:.2f}" in line

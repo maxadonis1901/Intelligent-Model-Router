@@ -1,7 +1,6 @@
 """Labelling commands. Run from the repo root:
 
     python -m imr_training.labelling status            what is labelled, in flight, failed; spend so far
-    python -m imr_training.labelling estimate          what a submit would cost now (writes estimate.json)
     python -m imr_training.labelling smoke --yes       Gate 2: 115 prompts via the normal API, then a report
     python -m imr_training.labelling submit --yes      submit batches for prompts with no label and no batch
     python -m imr_training.labelling collect           download every finished batch
@@ -19,7 +18,8 @@ Every command can be rerun at any time; state comes from the files in the run fo
 artifacts/labels/<judge prompt version>/. The version is the one locked in project.json
 (labelling.prompt_version); --prompt-version names another for fake runs and free commands only.
 Each version keeps its own folder.
-Commands that spend money need --yes. Keys come from .env and are never printed.
+Commands that spend money need --yes; there is no spend cap. Ctrl-C stops cleanly (exit 130) and
+the same command continues. Keys come from .env and are never printed.
 """
 
 from __future__ import annotations
@@ -27,12 +27,10 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import time
 from pathlib import Path
 
 from ..shared import REPO_ROOT, dataset_config, load_env
-from .costs import budget_usd, judge_budgets
-from .failures import STOPS, explain
+from .failures import INTERRUPTED, STOPS, explain, interrupted
 from .finalize import LABELS, REPORT, NoScale, finalize
 from .judge import KEYS, make_judges
 from .ping import lines, ping
@@ -50,50 +48,20 @@ PAID = {"smoke", "submit", "retry", "run"}
 PING_VERSION = "v4"  # what the readiness test sends before the bake-off has locked a version
 
 
-def estimate_report(lab: Labeller, names: list[str]) -> dict:
-    """What a submit would send now, at batch rates from real token counts. Saved as estimate.json."""
-    plan = lab.plan(names)
-    per_judge = {}
-    for name, chunks in plan.items():
-        ids = [pid for c in chunks for pid in c]
-        tokens = lab.token_counts(name, ids)
-        out_tokens, basis = lab.expected_output_tokens(name)
-        per_judge[name] = {
-            "model": lab.judges[name].model,
-            "batches": len(chunks),
-            "prompts": len(ids),
-            "input_tokens": sum(tokens.values()),
-            "output_tokens_per_reply": round(out_tokens, 2),
-            "output_basis": basis,
-            "system_prompt_tokens": lab.prefix_tokens(name),
-            "system_prompt_cost": lab.prefix_factor(name)[1],
-            "usd_batch": round(lab.estimate_usd(name, ids, batch=True), 2),
-        }
-        cap = lab.judge_caps.get(name)
-        if cap is not None:
-            spent_j = lab.spent(name) + lab.committed(name)
-            per_judge[name] |= {"cap_usd": cap, "fits_cap": spent_j + per_judge[name]["usd_batch"] <= cap}
-    total = sum(v["usd_batch"] for v in per_judge.values())
-    spent = lab.spent_total()
-    return {
-        "made_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "per_judge": per_judge,
-        "total_usd_batch": round(total, 2),
-        "spent_usd": round(spent, 4),
-        "in_flight_estimate_usd": round(lab.committed(), 4),
-        "cap_usd": lab.cap,
-        "fits_cap": spent + lab.committed() + total <= lab.cap
-        and all(v.get("fits_cap", True) for v in per_judge.values()),
-    }
-
-
 def main(argv: list[str] | None = None) -> int:
+    try:
+        return _main(argv)
+    except KeyboardInterrupt:
+        print(f"\n{interrupted()}", file=sys.stderr)
+        return INTERRUPTED
+
+
+def _main(argv: list[str] | None) -> int:
     ap = argparse.ArgumentParser(prog="python -m imr_training.labelling", description=__doc__.split("\n")[0])
     ap.add_argument(
         "command",
         choices=[
             "status",
-            "estimate",
             "smoke",
             "submit",
             "collect",
@@ -164,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
 
     judges = make_judges(names, args.fake, version)
     try:
-        lab = Labeller(root, judges, load_prompts(args.prompts), cap=budget_usd(), judge_caps=judge_budgets())
+        lab = Labeller(root, judges, load_prompts(args.prompts))
     except VersionMismatch as e:
         print(f"Not started: {e}", file=sys.stderr)
         return 9
@@ -172,9 +140,6 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "status":
             out = lab.status()
-        elif args.command == "estimate":
-            out = estimate_report(lab, names)
-            write_json_atomic(root / "estimate.json", out)
         elif args.command == "smoke":
             if len(names) != 2:
                 ap.error("the smoke test compares two judges")

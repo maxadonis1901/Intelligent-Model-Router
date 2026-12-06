@@ -6,7 +6,6 @@ import sys
 
 import pytest
 
-from imr_training.labelling.costs import BudgetExceeded
 from imr_training.labelling.judge import FakeJudge, fake_label
 from imr_training.labelling.parse import parse_label
 from imr_training.labelling.pipeline import Labeller, Prompt
@@ -20,7 +19,7 @@ def prompts(n=25):
     return [Prompt(f"imr-{i:04d}", f"prompt number {i} " * 3, TYPES[i % 14], "train") for i in range(n)]
 
 
-def make(tmp_path, n=25, cap=80.0, batch_size=10, **fake):
+def make(tmp_path, n=25, batch_size=10, **fake):
     def judges():
         return {
             "claude": FakeJudge("claude", "fake-a", tmp_path / "server", **fake.get("claude", {})),
@@ -28,7 +27,7 @@ def make(tmp_path, n=25, cap=80.0, batch_size=10, **fake):
         }
 
     def labeller():
-        return Labeller(tmp_path / "labels", judges(), prompts(n), cap=cap, batch_size=batch_size, workers=2)
+        return Labeller(tmp_path / "labels", judges(), prompts(n), batch_size=batch_size)
 
     return labeller
 
@@ -132,31 +131,54 @@ def test_expired_batch_prompts_go_back_into_a_new_batch(tmp_path):
     assert lab.status()["judges"]["claude"]["valid"] == 25
 
 
-def test_budget_refuses_before_anything_is_created(tmp_path):
-    lab = make(tmp_path, cap=0.001)()
-    with pytest.raises(BudgetExceeded):
-        lab.submit(["claude", "openai"])
-    assert lab.judges["claude"].server_batches() == []
-    assert not (tmp_path / "labels" / "manifest.json").exists()
+# ------------------------------------------------------------------ no spend cap
 
 
-def test_budget_counts_in_flight_estimates(tmp_path):
-    one_judge = sum(((600 + len(p.text) // 4) * 2 + 16 * 10) / 2e6 for p in prompts(25))
-    lab = make(tmp_path, cap=one_judge * 1.5)()
-    lab.submit(["claude"])
-    with pytest.raises(BudgetExceeded):
-        lab.submit(["openai"])
-    assert lab.judges["openai"].server_batches() == []
-
-
-def test_token_counts_are_cached(tmp_path):
+def test_old_cap_settings_in_env_stop_nothing(tmp_path, monkeypatch):
+    """The owner pays for the whole run: a cap left over in .env, however low, is ignored."""
+    for name in ("LABEL_BUDGET_USD", "OPENAI_BUDGET_USD", "ANTHROPIC_BUDGET_USD", "BAKEOFF_BUDGET_USD"):
+        monkeypatch.setenv(name, "0.001")
     lab = make(tmp_path)()
-    calls = []
-    count = lab.judges["claude"].count_tokens
-    lab.judges["claude"].count_tokens = lambda text: calls.append(text) or count(text)
-    lab.token_counts("claude", ["imr-0001", "imr-0002"])
-    lab.token_counts("claude", ["imr-0001", "imr-0002", "imr-0003"])
-    assert len(calls) == 3
+    assert len(lab.submit(["claude", "openai"])) == 6
+    lab.collect()
+    assert all(j["valid"] == 25 for j in lab.status()["judges"].values())
+
+
+def test_every_batch_is_sent_with_no_estimate_and_no_token_count(tmp_path):
+    lab = make(tmp_path, n=90)()
+    assert not hasattr(lab.judges["claude"], "count_tokens")  # no per-prompt API call before sending
+    created = lab.submit(["claude", "openai"])
+    assert len(created) == 8  # 90 prompts in batches of 10, four in flight per judge at most
+    assert all("estimate_usd" not in b for b in lab.manifest()["batches"])
+    lab.collect()
+    lab.submit(["claude", "openai"])
+    lab.collect()
+    lab.submit(["claude", "openai"])
+    lab.collect()
+    assert all(j["valid"] == 90 for j in lab.status()["judges"].values())
+
+
+def test_status_reports_what_was_spent_and_no_cap(tmp_path):
+    lab = make(tmp_path)()
+    lab.submit(["claude", "openai"])
+    status = lab.status()
+    assert status["spent_usd"] == {"claude": 0.0, "openai": 0.0}  # sent, not collected: nothing paid yet
+    lab.collect()
+    status = lab.status()
+    assert set(status) == {"prompt_version", "prompts", "judges", "batches", "spent_usd"}
+    assert all(usd > 0 for usd in status["spent_usd"].values())
+
+
+def test_a_rerun_collects_batches_already_sent_and_sends_none_twice(tmp_path):
+    """What a Ctrl-C leaves: batches at the provider and a manifest. A fresh run picks them up."""
+    new = make(tmp_path)
+    new().submit(["claude", "openai"])
+    sent = sorted(b["id"] for b in new().judges["claude"].server_batches())
+    again = new()
+    assert again.submit(["claude", "openai"]) == []  # everything missing is already in flight
+    again.collect()
+    assert sorted(b["id"] for b in again.judges["claude"].server_batches()) == sent
+    assert all(j["valid"] == 25 for j in again.status()["judges"].values())
 
 
 def test_spearman():
@@ -179,10 +201,7 @@ def test_smoke_report_with_fake_judges(tmp_path):
     gaps = [abs(e["gap"]) for e in rep["examples"][:5]]
     assert gaps == sorted(gaps, reverse=True)
     assert sum(rep["distribution"]["claude"]["histogram_10"]) == 28
-    est = rep["full_run_estimate"]
-    assert est["per_judge"]["claude"]["prompts"] == 60
-    assert est["per_judge"]["claude"]["output_basis"].startswith("smoke mean")
-    assert est["fits_cap"]
+    assert "full_run_estimate" not in rep  # no estimate: the run sends everything
     assert len({p.type_hint for p in pick_smoke(prompts(60), 28, 1)}) == 14
 
 
@@ -200,7 +219,7 @@ def test_cli_refuses_paid_commands_without_yes(tmp_path):
         "--prompt-version",
         "v3",
     ]
-    env = {"PATH": "", "LABEL_BUDGET_USD": "80"}
+    env = {"PATH": ""}
     r = subprocess.run([*cmd, "submit"], capture_output=True, text=True, cwd=REPO_ROOT / "training", env=env)
     assert r.returncode == 2 and "--yes" in r.stderr
     r = subprocess.run(
@@ -214,24 +233,12 @@ def test_cli_refuses_paid_commands_without_yes(tmp_path):
     assert json.loads(r.stdout)["status"]["judges"]["claude"]["in_flight"] == 5
 
 
-def test_cli_estimate_writes_a_file(tmp_path):
-    rows = tmp_path / "p.jsonl"
-    rows.write_text("".join(json.dumps(p.__dict__) + "\n" for p in prompts(5)))
-    root = tmp_path / "l"
-    cmd = [sys.executable, "-m", "imr_training.labelling", "--prompts", str(rows), "--root", str(root)]
-    cmd += ["--prompt-version", "v3"]
-    env = {"PATH": "", "LABEL_BUDGET_USD": "80"}
-    r = subprocess.run(
-        [*cmd, "--fake", str(tmp_path / "srv"), "estimate"],
-        capture_output=True,
-        text=True,
-        cwd=REPO_ROOT,
-        env=env,
-    )
-    assert r.returncode == 0, r.stderr
-    saved = json.loads((root / "estimate.json").read_text())
-    assert saved["per_judge"]["claude"]["prompts"] == 5 and saved["per_judge"]["claude"]["input_tokens"] > 0
-    assert saved["fits_cap"] and saved["per_judge"]["openai"]["output_basis"].startswith("output limit")
+def test_cli_has_no_estimate_command(tmp_path):
+    from imr_training.labelling.__main__ import main
+
+    with pytest.raises(SystemExit) as info:
+        main(["--fake", str(tmp_path / "srv"), "--prompt-version", "v3", "estimate"])
+    assert info.value.code == 2  # argparse: no such command
 
 
 def test_run_all_waits_retries_and_builds(tmp_path):

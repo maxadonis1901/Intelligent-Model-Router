@@ -18,8 +18,6 @@ from imr_training.labelling.prompt import VERSIONS
 from imr_training.labelling.store import read_jsonl, write_json_atomic
 from imr_training.shared import REPO_ROOT
 
-BUDGETS = ("LABEL_BUDGET_USD", "OPENAI_BUDGET_USD", "ANTHROPIC_BUDGET_USD", "BAKEOFF_BUDGET_USD")
-
 
 def no_sleep(seconds):
     pass
@@ -31,21 +29,12 @@ def new_arena(folder) -> Arena:
     return arena
 
 
-@pytest.fixture(autouse=True)
-def default_budgets(monkeypatch):
-    for name in BUDGETS:
-        monkeypatch.delenv(name, raising=False)
-
-
 @pytest.fixture(scope="module")
 def finished(tmp_path_factory):
     """A whole fake bake-off whose judges follow the real difficulty, run once for this file."""
-    with pytest.MonkeyPatch.context() as patch:
-        for name in BUDGETS:
-            patch.delenv(name, raising=False)
-        arena = new_arena(tmp_path_factory.mktemp("bakeoff"))
-        run_bakeoff(arena, BOTH, poll=0, sleep=no_sleep)
-        return arena, measure(arena, BOTH)
+    arena = new_arena(tmp_path_factory.mktemp("bakeoff"))
+    run_bakeoff(arena, BOTH, poll=0, sleep=no_sleep)
+    return arena, measure(arena, BOTH)
 
 
 @pytest.fixture
@@ -203,7 +192,7 @@ def test_status_lists_the_six_runs_and_says_once_what_was_spent(finished, capsys
         "v4r again",
     ]
     assert all("done" in line and "spent" not in line for line in lines[:6])
-    assert len(lines) == 7 and lines[6].startswith("spent $") and " of $25" in lines[6]
+    assert len(lines) == 7 and lines[6].startswith("spent $") and " of $" not in lines[6]  # no cap
 
 
 def test_a_gap_that_rounds_to_nothing_is_not_given_a_sign(finished):
@@ -317,11 +306,8 @@ def test_the_whole_bakeoff_from_the_command_line(tmp_path, capsys):
     counts = json.loads(capsys.readouterr().out)
     assert counts["prompts"] == len(read_jsonl(arena.sample_file)) and counts["asked_twice"] > 0
 
-    assert cli.main(["estimate", *fake]) == 0
-    cost = json.loads(capsys.readouterr().out)
-    assert cost["fits"] and cost["total_usd"] > 0 and set(cost["per_judge_usd"]) == set(BOTH)
-    assert cost["ceiling_usd"] == 25.0 and len(cost["runs"]) == 6
-    assert run_folders(arena.labels) == []  # an estimate leaves no run record
+    assert "estimate" not in cli.COMMANDS  # nothing is estimated or capped: the run sends everything
+    assert run_folders(arena.labels) == []
 
     assert cli.main(["winner", *fake]) == 10  # no report yet
     capsys.readouterr()
@@ -354,17 +340,27 @@ def test_a_no_go_from_the_command_line(tmp_path, capsys, monkeypatch):
     assert "NO-GO" in capsys.readouterr().err
 
 
-def test_a_bakeoff_over_its_ceiling_stops_cleanly(tmp_path, capsys, monkeypatch):
+def test_ctrl_c_in_the_bakeoff_is_a_clean_stop_and_a_rerun_finishes_it(tmp_path, capsys, monkeypatch):
+    """Ctrl-C after the batches went out: no traceback, exit 130, and the next run collects them."""
     arena = new_arena(tmp_path)
-    monkeypatch.setenv("BAKEOFF_BUDGET_USD", "0.05")
     fake = ["--fake", str(tmp_path)]
-    assert cli.main(["estimate", *fake]) == 0
-    cost = json.loads(capsys.readouterr().out)
-    assert not cost["fits"] and "BAKEOFF_BUDGET_USD" in cost["refusal"]
-    assert cli.main(["run", "--poll", "0", *fake]) == 3
+    real = runs.wait
+
+    def interrupted(opened, names, *args, **kwargs):
+        for lab in opened.values():  # every batch goes out, then Ctrl-C while waiting for them
+            lab.submit(names)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(runs, "wait", interrupted)
+    assert cli.main(["run", "--poll", "0", *fake]) == 130
     err = capsys.readouterr().err
-    assert "BAKEOFF_BUDGET_USD" in err and "start_labeling" in err
-    assert run_folders(arena.labels) == [] and not arena.report_file.exists()
+    assert "Ctrl-C" in err and "./start_labeling.sh" in err and "Traceback" not in err
+    sent = sorted(p.name for p in arena.fake.rglob("batch_*.json"))
+    assert sent and not arena.report_file.exists()
+    monkeypatch.setattr(runs, "wait", real)
+    assert cli.main(["run", "--poll", "0", *fake]) == 0
+    assert sorted(p.name for p in arena.fake.rglob("batch_*.json")) == sent  # nothing sent twice
+    assert arena.report_file.exists()
 
 
 def test_an_unfinished_bakeoff_has_no_report(tmp_path, capsys):

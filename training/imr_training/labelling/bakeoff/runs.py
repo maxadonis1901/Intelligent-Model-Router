@@ -1,27 +1,26 @@
-"""The bake-off's runs: every judge prompt version on the same sample, under one spend ceiling.
+"""The bake-off's runs: every judge prompt version on the same sample.
 
 Each version gets two ordinary labelling runs, in folders beside the labelling ones:
 
     bakeoff-<version>         the whole sample
     bakeoff-<version>-again   the prompts asked twice, once more
 
-Sitting beside the labelling runs is what puts them all under one spend cap (pipeline.Ledger). The
-bake-off also has a ceiling of its own, and nothing is sent until everything still to send fits
-under both: a bake-off that stops for money stops before its first batch.
+There is no spend cap: everything is sent, batch by batch, and a stopped bake-off continues where it
+stopped. Sitting beside the labelling runs lets a lost Claude batch be told apart from all of theirs
+(Labeller.known_batches).
 """
 
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 from ...eval.outcomes import SWEBENCH_RATING
-from ...shared import REPO_ROOT, levels, project
-from ..costs import bakeoff_budget_usd, budget_usd, check_budget, judge_budgets
+from ...shared import REPO_ROOT, levels
 from ..judge import make_judges
-from ..pipeline import LABELS_DIR, Labeller, Ledger, load_prompts, run_folders
+from ..pipeline import LABELS_DIR, Labeller, load_prompts, spent_usd
 from ..prompt import VERSIONS
 from ..run import wait
 from ..store import read_jsonl
@@ -66,7 +65,7 @@ class Arena:
 
 
 def label_of(version: str, again: bool = False) -> str:
-    """What a run is called in progress lines and estimates."""
+    """What a run is called in progress lines."""
     return f"{version} again" if again else version
 
 
@@ -86,46 +85,6 @@ def fake_signal(sample: Iterable[dict]) -> dict[str, float]:
     return {row["id"]: hardness(row) for row in sample}
 
 
-# ------------------------------------------------------------------ money
-
-
-def spend_cap(arena: Arena) -> float:
-    """The cap the bake-off's runs work under: what the other runs have used plus the bake-off's
-    own ceiling, and never more than the cap on everything."""
-    others = [folder for folder in run_folders(arena.labels) if folder not in arena.run_folders()]
-    return min(budget_usd(), Ledger.read(*others).used() + bakeoff_budget_usd())
-
-
-Cost = dict[str, dict[str, float]]  # run label -> judge -> dollars
-
-
-def estimate(runs: Mapping[str, Labeller], names: list[str]) -> Cost:
-    """Dollars at batch prices for what each run still has to send."""
-    return {
-        label: {
-            name: lab.estimate_usd(name, [pid for batch in batches for pid in batch], batch=True)
-            for name, batches in lab.plan(names).items()
-        }
-        for label, lab in runs.items()
-    }
-
-
-def check_affordable(runs: Mapping[str, Labeller], names: list[str], cost: Cost | None = None) -> Cost:
-    """BudgetExceeded unless everything the runs still have to send fits: under the bake-off's own
-    ceiling first, then under the caps it shares with every other run. Returns the estimate it
-    checked, which is `cost` when one is handed in."""
-    cost = estimate(runs, names) if cost is None else cost
-    new = {name: sum(per_judge[name] for per_judge in cost.values()) for name in names}
-    own = Ledger.read(*(lab.root for lab in runs.values()))
-    ceiling = project()["labelling"]["bakeoff_budget_env"]
-    check_budget(
-        sum(own.spent.values()), sum(own.in_flight.values()), sum(new.values()), bakeoff_budget_usd(), ceiling
-    )
-    any_run = next(iter(runs.values()))  # they share one ledger and one set of caps
-    any_run.check(new)
-    return cost
-
-
 # ------------------------------------------------------------------ the runs
 
 
@@ -136,14 +95,13 @@ def open_runs(arena: Arena, names: list[str]) -> dict[str, Labeller]:
     repeats = {row["id"] for row in sample if row["repeat"]}
     asked = {False: prompts, True: [p for p in prompts if p.id in repeats]}
     signal = fake_signal(sample) if arena.fake else None
-    cap, judge_caps = spend_cap(arena), judge_budgets()
 
     def one(version: str, again: bool) -> Labeller:
         root = arena.run_folder(version, again)
         server = arena.fake / "server" / root.name if arena.fake else None
         # the fake judges answer a second asking a little differently, the way real ones do
         judges = make_judges(names, server, version, signal=signal, salt="again" if again else "")
-        return Labeller(root, judges, asked[again], cap=cap, judge_caps=judge_caps)
+        return Labeller(root, judges, asked[again])
 
     return {label_of(version, again): one(version, again) for version in VERSIONS for again in ASKINGS}
 
@@ -154,7 +112,6 @@ def run_bakeoff(
     """Label the sample with every version and build each run's labels file. Safe to stop at any
     point and to call again: what was sent is never sent twice."""
     runs = open_runs(arena, names)
-    check_affordable(runs, names)
     wait(runs, names, poll, sleep=sleep)
     judge_a, judge_b = names
     for lab in runs.values():
@@ -209,4 +166,4 @@ def read_run(arena: Arena, version: str, names: list[str]) -> Run:
     unread = [unreadable_first_replies(root) for root in roots]
     asked = len(rows) + len(again)
     shares = {name: sum(per_run.get(name, 0) for per_run in unread) / asked for name in names}
-    return Run(version, rows, again, shares, Ledger.read(*roots).used())
+    return Run(version, rows, again, shares, sum(sum(spent_usd(root).values()) for root in roots))

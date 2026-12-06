@@ -8,6 +8,7 @@ has a final answer from both judges.
 from __future__ import annotations
 
 import time
+from collections import Counter
 from collections.abc import Callable, Mapping
 
 from .judge import TransientError
@@ -32,12 +33,14 @@ def batches_line(lab: Labeller) -> str:
     return ", ".join(f"{NAMES.get(n, n)} {v['done']}/{v['total']} done" for n, v in lab.progress().items())
 
 
-def spend_line(lab: Labeller) -> str:
-    """'spent $X of $Y (Claude $A of $B)': against the cap on everything, then each judge's own."""
-    line = f"spent ${lab.spent_total():.2f} of ${lab.cap:.0f}"
-    for name, cap in lab.judge_caps.items():
-        line += f" ({NAMES.get(name, name)} ${lab.spent(name):.2f} of ${cap:.0f})"
-    return line
+def spend_line(*labs: Labeller) -> str:
+    """'spent $X so far (Claude $A, OpenAI $B)': what the runs have paid, from reported usage.
+    For information only; nothing stops for money."""
+    per_judge = Counter()
+    for lab in labs:
+        per_judge.update(dict.fromkeys(getattr(lab, "judges", ()), 0.0) | lab.spent_by_judge())
+    each = ", ".join(f"{NAMES.get(n, n)} ${usd:.2f}" for n, usd in sorted(per_judge.items()))
+    return f"spent ${sum(per_judge.values()):.2f} so far" + (f" ({each})" if each else "")
 
 
 def progress_line(lab: Labeller) -> str:
@@ -46,12 +49,10 @@ def progress_line(lab: Labeller) -> str:
 
 
 def progress_lines(runs: Mapping[str, Labeller]) -> list[str]:
-    """Where the runs stand. Several runs get a line each and one line for the spend, because runs
-    waited for together sit in one parent folder and so share one spend cap (pipeline.Ledger)."""
+    """Where the runs stand: a lone run in one line; several runs a line each, then their spend."""
     if set(runs) == {""}:
         return [progress_line(runs[""])]
-    any_run = next(iter(runs.values()))
-    return [*(f"{label}: {batches_line(lab)}" for label, lab in runs.items()), spend_line(any_run)]
+    return [*(f"{label}: {batches_line(lab)}" for label, lab in runs.items()), spend_line(*runs.values())]
 
 
 def step(lab: Labeller, names: list[str], max_batches: int | None = None) -> dict[str, dict[str, int]]:
@@ -74,7 +75,7 @@ def wait(
     """Step every run until none has open prompts, napping `poll` seconds between passes.
 
     `runs` maps a label to its run; the label starts that run's progress line (blank for a lone run).
-    The runs have to share one parent folder. Safe to stop at any point and to call again.
+    Safe to stop at any point and to call again.
 
     A provider that does not answer (network down, overloaded) is tried again every `poll` seconds,
     PATIENCE passes in a row, before the TransientError stops the run. A pass that fails half way is
@@ -118,7 +119,7 @@ def run_all(
 ) -> dict:
     """Label everything in one run, then build labels.jsonl. Safe to stop at any point and rerun."""
     wait({"": lab}, names, poll, max_batches, sleep)
-    spent = sum(lab.status()["spent_usd"].values())
+    spent = lab.spent()
     print(
         f"[{time.strftime('%H:%M:%S')}] every prompt has a final answer from both judges; spent ${spent:.2f}",
         flush=True,

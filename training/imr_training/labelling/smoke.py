@@ -1,8 +1,8 @@
 """Gate 2 smoke test: label a small sample with the normal API and measure the judges.
 
 Reports the model ids, both complexity distributions, Spearman correlation and mean absolute gap,
-type agreement, ten examples (the biggest disagreements first) and the full-run cost estimate at
-batch prices from real token counts and the measured output sizes.
+type agreement, ten examples (the biggest disagreements first), the output sizes and what the
+smoke test itself cost.
 """
 
 from __future__ import annotations
@@ -89,7 +89,6 @@ def run_smoke(lab: Labeller, judge_names: list[str], n: int, seed: int) -> dict:
         judge = lab.judges[name]
         done = {r["prompt_id"] for r in read_jsonl(lab.smoke_file(name)) if r.get("model") == judge.model}
         todo[name] = [p.id for p in chosen if p.id not in done]
-    lab.check({name: lab.estimate_usd(name, ids, batch=False) for name, ids in todo.items() if ids})
     for name, ids in todo.items():
         judge = lab.judges[name]
         for pid in ids:
@@ -140,9 +139,7 @@ def spread_warnings(name: str, scores: list[int]) -> list[str]:
     return out
 
 
-def smoke_report(
-    lab: Labeller, judge_a: str, judge_b: str, n: int, seed: int, *, full_estimate: bool = True
-) -> dict:
+def smoke_report(lab: Labeller, judge_a: str, judge_b: str, n: int, seed: int) -> dict:
     chosen = pick_smoke(list(lab.prompts.values()), n, seed)
     ja, jb = lab.judges[judge_a], lab.judges[judge_b]
     rows = {
@@ -244,32 +241,4 @@ def smoke_report(
             for p, a, b in examples
         ],
     }
-    if full_estimate:
-        ids = list(lab.order)
-        per_judge = {}
-        for name in (judge_a, judge_b):
-            counts = lab.token_counts(name, ids)
-            out, how = lab.expected_output_tokens(name)
-            per_judge[name] = {
-                "prompts": len(ids),
-                "input_tokens": sum(counts.values()),
-                "output_tokens_per_reply": round(out, 2),
-                "output_basis": how,
-                "usd_batch": round(lab.estimate_usd(name, ids, batch=True), 2),
-            }
-            if name in lab.judge_caps:
-                cap = lab.judge_caps[name]
-                per_judge[name] |= {
-                    "cap_usd": cap,
-                    "fits_cap": lab.spent(name) + per_judge[name]["usd_batch"] <= cap,
-                }
-        total = sum(v["usd_batch"] for v in per_judge.values())
-        report["full_run_estimate"] = {
-            "per_judge": per_judge,
-            "total_usd_batch": round(total, 2),
-            "already_spent_usd": round(lab.spent_total(), 4),
-            "cap_usd": lab.cap,
-            "fits_cap": lab.spent_total() + total <= lab.cap
-            and all(v.get("fits_cap", True) for v in per_judge.values()),
-        }
     return report

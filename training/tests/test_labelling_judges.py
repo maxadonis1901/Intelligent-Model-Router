@@ -156,16 +156,3 @@ def test_openai_reasoning_effort_from_env(monkeypatch):
     assert OpenAIJudge(client=object(), version="v3").body("x")["reasoning"] == {"effort": "low"}
     monkeypatch.setenv("OPENAI_REASONING_EFFORT", "minimal")
     assert OpenAIJudge(client=object(), version="v3").body("x")["reasoning"] == {"effort": "minimal"}
-
-
-def test_openai_count_tokens_sends_the_same_input():
-    seen = {}
-
-    def count(**kw):
-        seen.update(kw)
-        return NS(input_tokens=1234)
-
-    client = NS(responses=NS(input_tokens=NS(count=count)))
-    j = OpenAIJudge(client=client, version="v3")
-    assert j.count_tokens("hi") == 1234
-    assert seen["input"] == j.body("hi")["input"] and "instructions" not in seen

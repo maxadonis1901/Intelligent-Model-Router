@@ -3,8 +3,8 @@
 #
 #   ./test_labeling.sh            first: is each API ready? (one short prompt per judge, under a cent)
 #   ./start_labeling.sh           everything, in four steps:
-#                                   1. choose the judge prompt: the bake-off (first time only, $5 to $20)
-#                                   2. a smoke test, 115 prompts through the normal API (about $1)
+#                                   1. choose the judge prompt: the bake-off (first time only)
+#                                   2. a smoke test, 115 prompts through the normal API
 #                                   3. every prompt through the batch APIs, batch by batch
 #                                   4. the final labels and their report, then commit and push
 #   ./start_labeling.sh status    where it stands and what it has spent (free)
@@ -12,11 +12,11 @@
 # If anything stops it (the internet, an empty account, a refused key) it prints why and what to do.
 # Fix that and run ./start_labeling.sh again: it continues where it stopped, from the run folders in
 # artifacts/labels/, and never sends or pays for a prompt twice. A provider that stops answering is
-# tried again every 5 minutes for about an hour before it stops. Ctrl-C is safe at any point.
+# tried again every 5 minutes for about an hour before it stops. Ctrl-C is safe at any point:
+# batches already sent keep running at the providers and are collected on the next run.
 #
-# LABEL_BUDGET_USD (default 300) is a guard against a runaway bug, not a budget: the whole job is
-# expected to cost $70 to $125. Keys are read from .env (ANTHROPIC_API_KEY, OPENAI_API_KEY) and
-# never printed.
+# There is no spend cap: it sends everything and prints what has been spent so far. Keys are read
+# from .env (ANTHROPIC_API_KEY, OPENAI_API_KEY) and never printed.
 set -eu
 
 # Keep the Mac awake for the whole run (macOS only; harmless elsewhere).
@@ -35,8 +35,6 @@ die() { echo "start_labeling: $*" >&2; exit 1; }
 # Every stop: the reason in plain words, then how to continue. The detail is printed just above.
 stopped() {
   case "$1" in
-    3) why="a spend cap would be passed (the line above names it). Nothing over it was sent.
-    Raise that cap in .env if you mean to (LABEL_BUDGET_USD, BAKEOFF_BUDGET_USD, OPENAI_BUDGET_USD)." ;;
     4) why="a provider did not answer for about an hour: the internet is down, or the provider is.
     Check the connection (and status.anthropic.com / status.openai.com)." ;;
     5) why="after a crash, the provider shows more than one batch that could be ours (named above).
@@ -46,6 +44,7 @@ stopped() {
     7) why="the provider rejected two batches in a row (usually its queue limit). Wait an hour." ;;
     12) why="the provider refused the key, the account's access or the model (named above).
     Fix it in .env or on the provider's site, then check with ./test_labeling.sh." ;;
+    130) why="you pressed Ctrl-C. Batches already sent keep running at the providers." ;;
     *) why="unexpected (exit $1). The message above says what failed." ;;
   esac
   echo "" >&2
@@ -53,6 +52,8 @@ stopped() {
   echo "    Everything so far is saved and nothing is paid twice. Then run ./start_labeling.sh again." >&2
   exit "$1"
 }
+# Ctrl-C: the Python step prints what was saved; this then names the stop like any other.
+trap 'stopped 130' INT
 
 [ -x "$PY" ] || die "missing .venv; run ./setup.sh --label"
 case "${1:-}" in
@@ -76,23 +77,13 @@ echo "==> Started $(date '+%Y-%m-%d %H:%M'). Ctrl-C is safe; rerun to continue."
 if ROOT=$($LABEL root 2>/dev/null); then
   echo "==> 1/4 Judge prompt $(basename "$ROOT"), chosen by the bake-off"
 else
-  echo "==> 1/4 Choosing the judge prompt: three versions x two judges on 600 prompts (\$5 to \$20)"
+  echo "==> 1/4 Choosing the judge prompt: three versions x two judges on 600 prompts"
   SAMPLE=$($BAKE sample) || stopped $?
   $PY - "$SAMPLE" <<'EOF'
 import json, sys
 s = json.loads(sys.argv[1])
 print(f"    {s['prompts']} prompts: {s['ours']} of our own, {s['embedllm']} exam questions, "
       f"{s['swebench']} GitHub issues; {s['asked_twice']} of them are asked twice")
-EOF
-  ESTIMATE=$($BAKE estimate) || stopped $?
-  $PY - "$ESTIMATE" <<'EOF' || stopped $?
-import json, sys
-e = json.loads(sys.argv[1])
-print(f"    to send now ${e['total_usd']:.2f} at batch prices; guard ${e['ceiling_usd']:.0f} for the bake-off, "
-      f"${e['cap_usd']:.0f} for everything")
-if not e["fits"]:
-    print(f"    {e['refusal']}", file=sys.stderr)
-    sys.exit(3)
 EOF
   $BAKE run --yes || stopped $?
   CODE=0
@@ -115,7 +106,7 @@ SMOKE="$ROOT/smoke/report.json"
 
 # 2. Smoke test: one prompt per type and level through the normal API, both judges. Run once.
 if [ ! -s "$SMOKE" ]; then
-  echo "==> 2/4 Smoke test: 115 prompts per judge through the normal API (about \$1)"
+  echo "==> 2/4 Smoke test: 115 prompts per judge through the normal API"
   $LABEL smoke --yes >/dev/null || stopped $?
 else
   echo "==> 2/4 Smoke test already done"
@@ -135,19 +126,6 @@ EOF
 
 # 3. Every prompt, batch by batch, until both judges have answered all of them.
 echo "==> 3/4 Labelling every prompt through the batch APIs"
-$LABEL estimate >/dev/null || stopped $?
-$PY - "$ROOT/estimate.json" <<'EOF' || stopped $?
-import json, sys
-e = json.load(open(sys.argv[1]))
-for name, j in e["per_judge"].items():
-    print(f"    {name:7} {j['model']:22} {j['prompts']:6} prompts left in {j['batches']} batches  ${j['usd_batch']:.2f}")
-print(f"    to send now ${e['total_usd_batch']:.2f}; spent so far ${e['spent_usd']:.2f}; guard ${e['cap_usd']:.0f}")
-over = [n for n, j in e["per_judge"].items() if not j.get("fits_cap", True)]
-if over or not e["fits_cap"]:
-    caps = "OPENAI_BUDGET_USD / ANTHROPIC_BUDGET_USD" if over else "LABEL_BUDGET_USD"
-    print(f"    This would pass {caps}.", file=sys.stderr)
-    sys.exit(3)
-EOF
 echo "    Batches finish on the providers' servers within 24 hours; a line every 5 minutes shows progress."
 $LABEL run --yes || stopped $?
 

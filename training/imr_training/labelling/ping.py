@@ -2,7 +2,7 @@
 
 Per judge: one short prompt through the normal API, read with the judge prompt's own parser, then one
 look at the provider's batch list. That covers the key, the account's access, the model, the reply
-format, the credit and the network. It costs well under a cent and is not counted against the caps.
+format, the credit and the network. It costs well under a cent.
 Nothing is written: no run folder, no label.
 """
 

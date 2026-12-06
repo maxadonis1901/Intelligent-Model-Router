@@ -17,7 +17,7 @@ def lab(tmp_path, name, n=8, **fake):
         "openai": FakeJudge("openai", "fake-b", tmp_path / "server" / name, **fake.get("openai", {})),
     }
     prompts = [Prompt(f"imr-{i:04d}", f"prompt number {i} " * 3, TYPES[i % 14], "train") for i in range(n)]
-    return Labeller(tmp_path / "labels" / name, judges, prompts, cap=80.0, batch_size=4, workers=2)
+    return Labeller(tmp_path / "labels" / name, judges, prompts, batch_size=4)
 
 
 def test_one_pass_sends_what_is_missing_and_says_what_is_still_open(tmp_path):
@@ -76,8 +76,6 @@ def test_finished_runs_need_no_waiting(tmp_path):
 class Stuck:
     """A run whose prompts stay unsent whatever is tried: its provider takes no batch."""
 
-    cap, judge_caps = 80.0, {}
-
     def collect(self, names): ...
     def submit(self, names, max_batches=None): ...
     def retry(self, names): ...
@@ -88,8 +86,8 @@ class Stuck:
     def progress(self):
         return {"claude": {"done": 0, "total": 1}}
 
-    def spent_total(self):
-        return 0.0
+    def spent_by_judge(self):
+        return {}
 
 
 def test_waiting_gives_up_when_nothing_is_running_and_prompts_stay_open():

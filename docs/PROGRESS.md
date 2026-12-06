@@ -241,8 +241,13 @@ Each line: what was decided, why, and what it costs if wrong.
   three types, and a row the judges split teaches no type. v3 is unchanged (pinned to the byte).
   Cost if wrong: such asks lean to agent_tool_use; their complexity is not affected.
 - Two commands. The caps per the owner ("forget about the money"): `LABEL_BUDGET_USD` 300 as a guard,
-  no OpenAI default (exit 6 stops an empty account), the bake-off keeps 25. Cost if wrong: a bug
-  could spend up to $300 before the guard stops it.
+  no OpenAI default (exit 6 stops an empty account), the bake-off keeps 25. Superseded below.
+- No caps (owner, 2026-12-05). Every spend cap, estimate and token count is removed; earlier rulings
+  here about the caps, `Ledger` and `budget_covers` no longer apply. Spend is reported per judge
+  from reported usage only. Old manifest entries may still carry `estimate_usd`; it is ignored, so
+  the 12 bake-off batches already sent are collected by the next run. Ctrl-C is exit 130 with a
+  message instead of a traceback. Cost if wrong: a bug that loops on sending would not be stopped by
+  a cap; the guards against sending a prompt twice (manifest, in-flight check, `find_batch`) stand.
 
 ## Deferred minors (found in the final review, not fixed)
 - A crash between a paid smoke or retry reply and its save pays for that one reply again.

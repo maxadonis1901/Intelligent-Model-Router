@@ -13,6 +13,7 @@ from imr_training.labelling import costs, failures, run
 from imr_training.labelling import prompt as prompt_module
 from imr_training.labelling.__main__ import main
 from imr_training.labelling.anthropic_judge import AnthropicJudge
+from imr_training.labelling.bakeoff import runs as bakeoff_runs
 from imr_training.labelling.judge import AccessRefused, FakeJudge, TransientError
 from imr_training.labelling.openai_judge import OpenAIJudge
 from imr_training.labelling.ping import ping
@@ -127,7 +128,7 @@ def _lab(tmp_path, n=8):
     }
     types = type_names()
     prompts = [Prompt(f"imr-{i:04d}", f"prompt number {i} " * 3, types[i % 14], "train") for i in range(n)]
-    return Labeller(tmp_path / "labels" / "v4", judges, prompts, cap=80.0, batch_size=4, workers=2)
+    return Labeller(tmp_path / "labels" / "v4", judges, prompts, batch_size=4)
 
 
 def test_the_run_waits_out_a_provider_that_stops_answering(tmp_path, capsys, monkeypatch):
@@ -201,14 +202,28 @@ def test_ping_spends_money_so_it_needs_yes_for_real_judges(tmp_path):
         main(["ping"])
 
 
-# ------------------------------------------------------------------ money: a guard, not a budget
+# ------------------------------------------------------------------ money: no cap, and Ctrl-C
 
 
-def test_the_spend_guard_sits_well_above_the_whole_run(monkeypatch):
-    for env in ("LABEL_BUDGET_USD", "OPENAI_BUDGET_USD", "ANTHROPIC_BUDGET_USD"):
-        monkeypatch.delenv(env, raising=False)
-    assert costs.budget_usd() == 300  # the bake-off and the full run are expected at $70 to $125
-    assert costs.judge_budgets() == {}  # an empty account stops the run cleanly (exit 6), not a cap
+def test_there_is_no_spend_cap_anywhere():
+    """The owner pays for the whole run. An empty account still stops it cleanly (exit 6)."""
+    assert not hasattr(costs, "budget_usd") and not hasattr(costs, "judge_budgets")
+    assert not hasattr(bakeoff_runs, "spend_cap")
+    settings = prompt_module.project()["labelling"]
+    assert not any("budget" in key or "estimate" in key for key in settings), settings
+    assert "BUDGET" not in (REPO_ROOT / ".env.example").read_text()
+
+
+def test_ctrl_c_is_a_clean_stop_with_its_own_code(monkeypatch, capsys):
+    from imr_training.labelling import __main__ as cli
+
+    def pressed(argv):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "_main", pressed)
+    assert main(["status"]) == failures.INTERRUPTED == 130
+    err = capsys.readouterr().err
+    assert "Ctrl-C" in err and "sends nothing twice" in err and "./start_labeling.sh" in err
 
 
 # ------------------------------------------------------------------ the two scripts
@@ -228,13 +243,16 @@ def test_there_are_two_labelling_commands_and_they_ask_nothing():
 
 def test_the_full_run_names_every_stop_and_reads_only_11_as_no_go():
     text = _script("start_labeling.sh")
-    for code in (3, 4, 5, 6, 7, failures.ACCESS_REFUSED):
+    for code in (4, 5, 6, 7, failures.ACCESS_REFUSED, failures.INTERRUPTED):
         assert f"\n    {code}) " in text, code
     after_winner = text.split("$BAKE winner)")[1].split("esac")[0]
     assert "\n    11)" in after_winner and "exit 11" in after_winner  # NO-GO stops; nothing else reads as it
     for step in ("$BAKE run --yes", "$LABEL smoke --yes", "$LABEL run --yes", "$LABEL finalize"):
         assert step in text, step
     assert "caffeinate -i" in text and "git push" in text
+    assert "trap 'stopped 130' INT" in text
+    for gone in ("\n    3) ", "estimate", "BUDGET_USD", "guard $"):
+        assert gone not in text, gone
 
 
 def test_every_message_points_at_the_one_command(monkeypatch):

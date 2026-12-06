@@ -207,14 +207,3 @@ class OpenAIJudge:
     def can_batch(self) -> None:
         """One page of one batch: the batch API answers for this key. Creates nothing."""
         self._call(self.client.batches.list, limit=1)
-
-    def count_tokens(self, text: str) -> int:
-        body = self.body(text)
-        r = self._call(
-            self.client.responses.input_tokens.count,
-            model=body["model"],
-            input=body["input"],
-            reasoning=body["reasoning"],
-            text=body["text"],
-        )
-        return r.input_tokens

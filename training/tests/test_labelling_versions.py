@@ -8,18 +8,17 @@ import pytest
 from imr_training.labelling import prompt as prompt_module
 from imr_training.labelling.__main__ import main
 from imr_training.labelling.anthropic_judge import AnthropicJudge
-from imr_training.labelling.costs import BudgetExceeded
 from imr_training.labelling.judge import FakeJudge, fake_label
 from imr_training.labelling.openai_judge import OpenAIJudge
 from imr_training.labelling.parse import parse_label
 from imr_training.labelling.pipeline import (
     LABELS_DIR,
     Labeller,
-    Ledger,
     Prompt,
     VersionMismatch,
     load_prompts,
     run_folders,
+    spent_usd,
 )
 from imr_training.labelling.prompt import (
     VERSIONS,
@@ -44,7 +43,7 @@ def make(tmp_path, version, n=12, root="labels", **fake):
         name: FakeJudge(name, model, tmp_path / "server" / version, version=version, **fake.get(name, {}))
         for name, model in (("claude", "fake-a"), ("openai", "fake-b"))
     }
-    return Labeller(tmp_path / root, judges, prompts(n), cap=80.0, batch_size=6, workers=2)
+    return Labeller(tmp_path / root, judges, prompts(n), batch_size=6)
 
 
 def lock(monkeypatch, version):
@@ -160,34 +159,13 @@ def test_smoke_test_claims_the_folder_too(tmp_path):
     assert json.loads(lab.manifest_path.read_text())["prompt_version"] == "v4r"
     row = json.loads(lab.smoke_file("claude").read_text().splitlines()[0])
     assert row["prompt_version"] == "v4r"
-    report = smoke_report(lab, "claude", "openai", 6, seed=1, full_estimate=False)
+    report = smoke_report(lab, "claude", "openai", 6, seed=1)
     assert report["prompt_version"] == "v4r" and report["both_valid"] == 6
     example = report["examples"][0]
     assert parse_label(example["claude"], "v4").criteria is not None  # the label line, criteria included
     assert example["reasons"]["claude"].startswith("Fake reason")
     with pytest.raises(VersionMismatch):
         make(tmp_path, "v4")
-
-
-def test_token_counts_of_one_version_are_never_reused_for_another(tmp_path):
-    """An estimate alone leaves no run record (a refused run must leave nothing), so the cached counts
-    carry their own prompt: another version counts again."""
-    lab = make(tmp_path, "v3")
-    lab.token_counts("claude", ["imr-0001", "imr-0002"])
-    lab.prefix_tokens("openai")
-    assert not lab.manifest_path.exists()
-    other = make(tmp_path, "v4")
-    calls = []
-    for name in BOTH:
-        count = other.judges[name].count_tokens
-        other.judges[name].count_tokens = lambda text, count=count: calls.append(text) or count(text)
-    other.judges["openai"].caches_prefix = True
-    other.token_counts("claude", ["imr-0001", "imr-0002"])
-    other.prefix_tokens("openai")
-    assert len(calls) == 3
-    again = make(tmp_path, "v3")  # the first version's counts are still there
-    again.judges["claude"].count_tokens = lambda text: pytest.fail("counted twice")
-    again.token_counts("claude", ["imr-0001", "imr-0002"])
 
 
 def test_a_run_record_from_before_versions_is_v3(tmp_path):
@@ -205,7 +183,7 @@ def test_two_judges_must_share_a_version(tmp_path):
         "openai": FakeJudge("openai", "fake-b", tmp_path / "s", version="v3"),
     }
     with pytest.raises(VersionMismatch):
-        Labeller(tmp_path / "labels", judges, prompts(), cap=80.0)
+        Labeller(tmp_path / "labels", judges, prompts())
 
 
 # ------------------------------------------------------------------ command line
@@ -263,7 +241,7 @@ def test_prompts_carry_their_pool_into_the_labels(tmp_path):
         name: FakeJudge(name, model, tmp_path / "s", version="v4")
         for name, model in (("claude", "fake-a"), ("openai", "fake-b"))
     }
-    lab = Labeller(tmp_path / "labels", judges, loaded, cap=80.0)
+    lab = Labeller(tmp_path / "labels", judges, loaded)
     lab.submit(BOTH)
     lab.collect()
     lab.build("claude", "openai")
@@ -285,78 +263,44 @@ def test_smoke_sample_keeps_to_the_grid(tmp_path):
     assert len(pick_smoke(asks, 10, seed=1)) == 10  # nothing but a pool: still a sample
 
 
-# ------------------------------------------------------------------ one budget for every version's folder
+# ------------------------------------------------------------------ run folders side by side, no cap
 
 
-def beside(tmp_path, version, cap, parent="labels", judge_caps=None):
+def beside(tmp_path, version, parent="labels"):
     """A run of `version` in <parent>/<version>, as the CLI lays run folders out."""
     judges = {
         name: FakeJudge(name, model, tmp_path / "server" / parent / version, version=version)
         for name, model in (("claude", "fake-a"), ("openai", "fake-b"))
     }
-    root = tmp_path / parent / version
-    return Labeller(root, judges, prompts(), cap=cap, judge_caps=judge_caps, batch_size=6, workers=2)
+    return Labeller(tmp_path / parent / version, judges, prompts(), batch_size=6)
 
 
-def full_run_usd(lab):
-    return sum(lab.estimate_usd(name, lab.order, batch=True) for name in BOTH)
-
-
-def test_run_folders_side_by_side_spend_from_one_cap(tmp_path):
-    """Each prompt version has its own folder; three versions must not each spend up to the cap."""
-    first = beside(tmp_path, "v3", cap=80.0)
+def test_a_run_beside_a_paid_one_still_sends_everything(tmp_path):
+    """No cap is shared between folders any more: what one version spent never holds another back."""
+    first = beside(tmp_path, "v3")
     first.submit(BOTH)
     first.collect(BOTH)
-    paid = Ledger.read(first.root).used()
-    assert paid > 0
-
-    second = beside(tmp_path, "v4", cap=80.0)
-    second.cap = full_run_usd(second) * 1.2  # room for this run alone, not for it and the first
-    assert second.spent_total() == pytest.approx(paid)  # the cap's figures cover both folders
-    with pytest.raises(BudgetExceeded):
-        second.submit(BOTH)
-    assert not second.manifest_path.exists()  # refused before anything was sent or recorded
-
-    alone = beside(tmp_path, "v4", cap=second.cap, parent="another-budget")
-    assert len(alone.submit(BOTH)) == 4
+    second = beside(tmp_path, "v4")
+    assert len(second.submit(BOTH)) == 4
+    second.collect(BOTH)
+    paid = spent_usd(first.root, second.root)
+    assert paid["claude"] == pytest.approx(first.spent("claude") + second.spent("claude"))
+    assert second.spent() > 0 and first.spent() > 0  # each folder reports its own
 
 
-def test_batches_still_running_in_another_folder_count_too(tmp_path):
-    first = beside(tmp_path, "v3", cap=80.0)
-    first.submit(BOTH)  # nothing collected: only estimates so far
-    assert Ledger.read(first.root).spent == {} and Ledger.read(first.root).used() > 0
-    second = beside(tmp_path, "v4", cap=80.0)
-    second.cap = full_run_usd(second) * 1.2
-    with pytest.raises(BudgetExceeded):
-        second.submit(BOTH)
-
-
-def test_a_judges_own_cap_covers_every_folder_as_well(tmp_path):
-    first = beside(tmp_path, "v3", cap=80.0)
-    first.submit(BOTH)
-    first.collect(BOTH)
-    second = beside(tmp_path, "v4", cap=80.0)
-    second.judge_caps = {"openai": second.estimate_usd("openai", second.order, batch=True) * 1.2}
-    with pytest.raises(BudgetExceeded) as e:
-        second.submit(BOTH)
-    assert "OPENAI_BUDGET_USD" in str(e.value)
-
-
-def test_smoke_and_retry_replies_in_another_folder_are_counted(tmp_path):
-    first = beside(tmp_path, "v3", cap=80.0)
+def test_smoke_and_retry_replies_are_counted_in_what_was_spent(tmp_path):
+    first = beside(tmp_path, "v3")
     run_smoke(first, BOTH, 4, seed=1)
-    ledger = Ledger.read(first.root)
-    assert set(ledger.spent) == {"claude", "openai"} and ledger.in_flight == {}
-    assert beside(tmp_path, "v4", cap=80.0).spent_total() == pytest.approx(ledger.used())
+    assert set(first.spent_by_judge()) == {"claude", "openai"} and first.spent() > 0
 
 
-def test_status_says_which_folders_the_budget_covers(tmp_path):
-    first = beside(tmp_path, "v3", cap=80.0)
+def test_status_names_what_was_spent_and_no_cap(tmp_path):
+    first = beside(tmp_path, "v3")
     first.submit(BOTH)
     (tmp_path / "labels" / "notes").mkdir()  # not a run folder
-    status = beside(tmp_path, "v4", cap=80.0).status()
-    assert status["budget_covers"] == ["v3", "v4"]
-    assert status["in_flight_estimate_usd"] > 0 and status["spent_usd"] == {"claude": 0, "openai": 0}
+    status = beside(tmp_path, "v4").status()
+    assert status["spent_usd"] == {"claude": 0, "openai": 0}
+    assert not {"budget_covers", "in_flight_estimate_usd", "cap_usd"} & set(status)
     assert run_folders(tmp_path / "labels") == [tmp_path / "labels" / "v3"]
     assert run_folders(tmp_path / "nowhere") == []
 
@@ -410,14 +354,14 @@ def test_a_paid_command_cannot_name_a_version_other_than_the_locked_one(tmp_path
     assert "locked" in capsys.readouterr().err and not (tmp_path / "l").exists()
 
 
-def test_a_smoke_folder_moved_aside_still_counts_against_the_caps(tmp_path):
+def test_a_smoke_folder_moved_aside_is_still_a_run_folder_with_its_spend(tmp_path):
     """The runbook says to move an old smoke test aside, never to delete it: what it cost was paid."""
-    lab = beside(tmp_path, "v4", cap=80.0)
     old = tmp_path / "labels" / "old-smoke-1" / "smoke"
     old.mkdir(parents=True)
     usage = {"input_tokens": 1_000_000, "output_tokens": 0}
     (old / "claude.jsonl").write_text(json.dumps({"usage": usage, "model": "claude-sonnet-5-5"}) + "\n")
-    assert lab.ledger().spent.get("claude", 0) > 0
+    assert run_folders(tmp_path / "labels") == [old.parent]
+    assert spent_usd(*run_folders(tmp_path / "labels"))["claude"] == pytest.approx(2.0)
 
 
 def test_v4_types_a_question_about_the_persons_own_things_as_a_lookup():

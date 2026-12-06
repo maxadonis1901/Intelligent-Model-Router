@@ -206,4 +206,16 @@ Departs from brief: no (the brief asks for evaluation against baselines; this ad
   defaults to 300 against a runaway bug, the OpenAI default of 50 is removed (an empty account stops
   the run cleanly with exit 6), the bake-off keeps its 25.
 Departs from brief: yes, the brief's labelling cap default of 80 USD (SPEC step list) is now 300,
-on the owner's instruction.
+on the owner's instruction. Superseded the same day by "No spend caps" below.
+
+### No spend caps (owner, 2026-12-05)
+- **Every cap and estimate is gone**, per the owner ("remove all the budgeting ... I am willing to
+  pay"): `LABEL_BUDGET_USD`, `BAKEOFF_BUDGET_USD`, `OPENAI_BUDGET_USD`, `ANTHROPIC_BUDGET_USD`, the
+  cost estimates and the per-prompt token counting they needed. The run sends what is missing, batch
+  by batch, and reports what was paid from the providers' usage only.
+- **What stops a run is unchanged**: no answer for an hour (4), an unclear batch after a crash (5),
+  no credits (6), two rejections (7), a refused key or model (12). Ctrl-C is now a clean stop, exit
+  130, with no traceback; rerunning collects batches already sent and sends nothing twice.
+- Same judges and models: Claude `claude-sonnet-5-5`, OpenAI `gpt-6.2-sol`.
+Departs from brief: yes, the brief asks for a hard spend cap; the owner removed it. SPEC.md is
+unchanged.

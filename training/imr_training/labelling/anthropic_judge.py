@@ -144,14 +144,3 @@ class AnthropicJudge:
     def can_batch(self) -> None:
         """One page of one batch: the batch API answers for this key. Creates nothing."""
         self._call(self.client.messages.batches.list, limit=1)
-
-    def count_tokens(self, text: str) -> int:
-        p = self.params(text)
-        r = self._call(
-            self.client.messages.count_tokens,
-            model=p["model"],
-            system=p["system"],
-            messages=p["messages"],
-            thinking=p["thinking"],
-        )
-        return r.input_tokens

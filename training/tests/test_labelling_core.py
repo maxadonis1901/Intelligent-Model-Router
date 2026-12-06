@@ -3,8 +3,9 @@ import json
 
 import pytest
 
+from imr_training.labelling import costs
 from imr_training.labelling.combine import combine
-from imr_training.labelling.costs import BudgetExceeded, budget_usd, check_budget, estimate, reply_cost
+from imr_training.labelling.costs import reply_cost
 from imr_training.labelling.parse import Label, ParseError, parse_label
 from imr_training.labelling.prompt import VERSIONS, reply_limit, system_prompt, user_message
 from imr_training.labelling.store import append_jsonl, read_jsonl, write_json_atomic
@@ -235,33 +236,16 @@ def test_batch_is_half_price_and_cache_rates():
     assert reply_cost(usage, "gpt-6.2-sol", batch=True) == pytest.approx(1.5)
     cached = {"cache_read_input_tokens": 1_000_000, "cache_creation_input_tokens": 1_000_000}
     assert reply_cost(cached, "claude-sonnet-5-5", batch=False) == pytest.approx(0.2 + 2.5)
-    assert estimate("gpt-6.2-sol", 1000, 10, batch=True) == pytest.approx((1000 * 2 + 10 * 10) / 2e6)
     # OpenAI cached input is a twentieth of input; a cache write is 1.25x
     assert reply_cost(cached, "gpt-6.2-sol", batch=False) == pytest.approx(0.1 + 2.5)
-    # 1,000 tokens of which 800 are the cached prefix, read on 75% of requests
-    f = 0.75 * 0.05 + 0.25 * 1.25
-    want = ((200 + 800 * f) * 2 + 10 * 10) / 2e6
-    assert estimate("gpt-6.2-sol", 1000, 10, batch=True, prefix_tokens=800, prefix_factor=f) == pytest.approx(
-        want
-    )
     with pytest.raises(KeyError):
         reply_cost(usage, "unknown-model", batch=False)
 
 
-def test_budget_from_env(monkeypatch):
-    monkeypatch.delenv("LABEL_BUDGET_USD", raising=False)
-    assert budget_usd() == 300  # a guard against a runaway bug, well above the expected $70 to $125
-    monkeypatch.setenv("LABEL_BUDGET_USD", "12.5")
-    assert budget_usd() == 12.5
-    monkeypatch.setenv("LABEL_BUDGET_USD", "-1")
-    with pytest.raises(ValueError):
-        budget_usd()
-
-
-def test_check_budget():
-    check_budget(10, 20, 50, 80)
-    with pytest.raises(BudgetExceeded):
-        check_budget(10, 20, 50.01, 80)
+def test_there_is_no_spend_cap_left_in_costs():
+    """The owner pays for the whole run: costs only prices replies, it never refuses one."""
+    for gone in ("BudgetExceeded", "budget_usd", "judge_budgets", "check_budget", "estimate"):
+        assert not hasattr(costs, gone), gone
 
 
 def test_atomic_json_and_partial_jsonl_line(tmp_path):
@@ -280,20 +264,6 @@ def test_atomic_json_and_partial_jsonl_line(tmp_path):
     log.write_text('{"n": 1}\n{broken\n{"n": 3}\n')
     with pytest.raises(json.JSONDecodeError):
         read_jsonl(log)
-
-
-def test_judge_budgets_none_by_default_and_from_env(monkeypatch):
-    from imr_training.labelling.costs import judge_budgets
-
-    monkeypatch.delenv("OPENAI_BUDGET_USD", raising=False)
-    monkeypatch.delenv("ANTHROPIC_BUDGET_USD", raising=False)
-    assert judge_budgets() == {}  # an empty account stops the run with exit 6; no cap needed for that
-    monkeypatch.setenv("OPENAI_BUDGET_USD", "42.5")
-    monkeypatch.setenv("ANTHROPIC_BUDGET_USD", "30")
-    assert judge_budgets() == {"openai": 42.5, "claude": 30.0}
-    monkeypatch.setenv("OPENAI_BUDGET_USD", "-1")
-    with pytest.raises(ValueError):
-        judge_budgets()
 
 
 @pytest.mark.parametrize("version, low, high", [("v3", 1100, 1400), ("v4", 1100, 1700), ("v4r", 1100, 1700)])
