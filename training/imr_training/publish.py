@@ -20,7 +20,7 @@ from imr_training.shared import REPO_ROOT, load_env, project, type_descriptions
 
 MODELS = REPO_ROOT / "artifacts" / "model"
 EVAL = REPO_ROOT / "artifacts" / "eval"
-REQUIRED = ("model.safetensors", "rl_agent_config.json", "questions.json")
+REQUIRED = ("model.safetensors", "rl_agent_config.json", "questions.json", "output_map.json")
 
 
 def _read(path: Path) -> dict | None:
@@ -58,16 +58,23 @@ def card(repo_id: str, run_dir: Path, model_eval: dict | None, baselines: dict |
         "## Use",
         "",
         "```python",
-        "import json, laya",
+        "import json, laya, numpy as np",
         "from huggingface_hub import snapshot_download",
         "",
         f'path = snapshot_download("{repo_id}")',
         "agent = laya.load(path)",
         'questions = json.load(open(f"{path}/questions.json"))',
+        'stretch = json.load(open(f"{path}/output_map.json"))',
         'out = agent.predict("Fix the race condition in this Go worker pool", questions)',
         'kind = out["answers"]["type"]["choice"]',
-        f'complexity = out["answers"]["complexity"]["score"] / {cfg["model"]["score_levels"] - 1}',
+        'kind_confidence = out["answers"]["type"]["answer_confidence"]  # calibrated',
+        f'raw = out["answers"]["complexity"]["score"] / {cfg["model"]["score_levels"] - 1}',
+        'complexity = float(np.interp(raw, stretch["raw"], stretch["flat"]))  # 0 to 1, evenly spread',
         "```",
+        "",
+        "Always apply `output_map.json`: it spreads the complexity evenly over a balanced mix of prompts"
+        " (a fifth in each band) without changing which prompt is harder. A score of 0.8 means harder"
+        " than about 80% of that mix.",
         "",
         "Prompts longer than the model's window are best cut keeping the start and the end"
         " (see `truncation.json` and `imr_training/model/truncate.py`), as in training.",

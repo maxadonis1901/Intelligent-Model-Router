@@ -1,15 +1,21 @@
 #!/bin/sh
 # Train the router model on the finished labels (dataset/labels.jsonl, written by ./finish_labeling.sh).
 #
-#   ./start_training.sh     baselines, Laya training data, fine-tune (resumes if stopped), test results
+#   ./start_training.sh check   first, on the machine that will train: a 10-minute run that stops,
+#                               resumes, saves, loads and scores the model, and measures the speed
+#   ./start_training.sh         baselines, Laya training data, fine-tune (resumes if stopped), test results,
+#                               then docs/MODEL-REPORT.md (spread PASS or FAIL first) and an offer to push it
 #
-# Only rows where both judges agreed on the type are used; the rest are skipped.
+# The long run refuses to start until the check has passed on this machine with these settings.
+# Every answered row teaches complexity; rows where both judges gave the same type teach the type too.
+# After each epoch the validation split is scored; the best epoch becomes the final model.
 #
 # Settings (environment variables, all optional):
 #   IMR_RUN=run-1          output folder name under artifacts/model/
 #   IMR_EPOCHS=3           passes over the training split
 #   IMR_MICRO_BATCH        prompts per step     (default from memory: 8 at 48 GB or more, else 4)
-#   IMR_GRAD_ACCUM         steps per update     (default: 8 at 48 GB or more, else 16; 64 prompts/update)
+#   IMR_GRAD_ACCUM         steps per update     (default: 8 at 48 GB or more, else 16)
+#                          an update is 64 prompt-question pairs: about 32 prompts, since most ask two
 #   IMR_CHECKPOINTING=1    recompute activations to save memory (default: off at 48 GB or more)
 #
 # Safe to stop with Ctrl-C and to rerun: training saves its full state every 100 updates and at
@@ -20,6 +26,8 @@ cd "$(dirname "$0")"
 
 PY=.venv/bin/python
 RUN="${IMR_RUN:-run-1}"
+MODE="${1:-train}"
+case "$MODE" in check|train) ;; *) echo "usage: ./start_training.sh [check]" >&2; exit 2 ;; esac
 LABELS=dataset/labels.jsonl
 die() { echo "start_training: $*" >&2; exit 1; }
 
@@ -34,7 +42,7 @@ rows = [json.loads(line) for line in open(sys.argv[1]) if line.strip()]
 c = Counter(r["status"] for r in rows)
 keep = [r for r in rows if r["status"] == "ok"]
 typed = sum(bool(r.get("type_agreed")) for r in keep)
-print(f"==> Labels: {dict(c)}; training uses {len(keep):,} rows ({typed:,} teach the type too)")
+print(f"==> Labels: {dict(c)}; {len(keep):,} rows teach complexity, {typed:,} of them the type too")
 if c.get("pending"):
     raise SystemExit("start_training: labelling is not finished; run ./start_labeling.sh, then ./finish_labeling.sh")
 if not keep or any("flat_a" not in r for r in keep):
@@ -52,10 +60,25 @@ if [ "$MEM_GB" -ge 48 ]; then MB=8; GA=8; CK=0; else MB=4; GA=16; CK=1; fi
 MB="${IMR_MICRO_BATCH:-$MB}"; GA="${IMR_GRAD_ACCUM:-$GA}"; CK="${IMR_CHECKPOINTING:-$CK}"
 CKFLAG=""
 [ "$CK" = "1" ] || CKFLAG="--no-gradient-checkpointing"
+CHECKFLAG=""
+[ "$CK" = "1" ] && CHECKFLAG="--checkpointing"
 echo "==> Memory ${MEM_GB} GB: micro-batch $MB x accumulation $GA, gradient checkpointing $([ "$CK" = 1 ] && echo on || echo off)"
 
 AWAKE=""
 command -v caffeinate >/dev/null 2>&1 && AWAKE="caffeinate -i"
+
+if [ "$MODE" = check ]; then
+  echo "==> Laya training data"
+  $PY -m imr_training.model.laya_data --labels "$LABELS"
+  echo "==> The check (about 10 minutes)"
+  # shellcheck disable=SC2086
+  $AWAKE $PY -m imr_training.model.check --micro-batch "$MB" --grad-accum "$GA" $CHECKFLAG \
+    --epochs "${IMR_EPOCHS:-3}" --labels "$LABELS"
+  exit 0
+fi
+
+# shellcheck disable=SC2086
+$PY -m imr_training.model.check --require --micro-batch "$MB" --grad-accum "$GA" $CHECKFLAG
 
 # 3. Baselines first (fast, CPU): the numbers the model has to beat.
 echo "==> Baselines"
@@ -75,6 +98,21 @@ $AWAKE $PY -m imr_training.model.train --out "artifacts/model/$RUN" \
 [ -s "artifacts/model/$RUN/final/model.safetensors" ] || die "training stopped before the end; rerun to continue"
 echo "==> Test results"
 $PY -m imr_training.eval.model --model "artifacts/model/$RUN/final" --labels "$LABELS"
+
+# 7. The model report: spread first, then order, type, groups, real difficulty and twenty prompts.
+echo "==> Model report"
+$PY -m imr_training.eval.model_report --model "artifacts/model/$RUN/final" --labels "$LABELS"
+if [ -t 0 ]; then
+  printf "Commit and push docs/MODEL-REPORT.md so it can be read from anywhere? [y/N] "
+  read -r ANSWER
+  case "$ANSWER" in
+    y|Y|yes)
+      git add docs/MODEL-REPORT.md
+      git commit -m "Model report: $RUN" -- docs/MODEL-REPORT.md
+      git push ;;
+    *) echo "    Left uncommitted: docs/MODEL-REPORT.md" ;;
+  esac
+fi
 
 echo "==> Done. Model: artifacts/model/$RUN/final"
 echo "    Try it:  $PY -m imr_training.model.predict --model artifacts/model/$RUN/final \"your prompt\""

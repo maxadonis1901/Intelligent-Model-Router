@@ -176,3 +176,18 @@ knowledge, ambiguity, precision; 0 to 4 each) and then an overall 0 to 100 picke
 before the first reply or batch is saved, and another version is refused (exit 9). Both judges'
 criteria and reasons are kept in every label row.
 
+### Training and evaluation (Parts 5 to 7, 2026-12-05)
+- **The check gate.** `./start_training.sh check` (about 10 minutes) trains 200 prompts, stops,
+  resumes in a new process, loads and scores the model and measures the speed. The long run refuses
+  to start without a pass on that machine with those batch settings.
+- **The training loop.** 5% warm-up, validation after each epoch, the best epoch is the final model,
+  a run is known by file hashes so a moved folder resumes.
+- **The output map.** 21 points fitted on the balanced validation prompts after training, shipped as
+  `output_map.json`; the predictor and the upload refuse a model without it.
+- **One rule for every row, everywhere.** Complexity is trained and evaluated on every answered row,
+  the type only where both judges agreed.
+- **The model report.** `docs/MODEL-REPORT.md`: spread PASS or FAIL first (balanced test prompts
+  only), then order against the labels with the judges' own agreement as the ceiling, type, every
+  pool and cut prompts, real difficulty on EmbedLLM's test questions not in our dataset (against
+  prompt length and random, with a cost-against-quality routing curve), and twenty prompts to read.
+Departs from brief: no (the brief asks for evaluation against baselines; this adds to it).

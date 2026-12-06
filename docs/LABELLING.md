@@ -10,7 +10,9 @@ The code is `training/imr_training/labelling/`.
    tickets or commits. `LABEL_BUDGET_USD` (default 80) is the hard cap for all labelling spend;
    `OPENAI_BUDGET_USD` (default 50) and `ANTHROPIC_BUDGET_USD` (unset: none) cap each account.
 2. The prompts are in git: `dataset/questions.jsonl` and `dataset/gold.jsonl`.
-3. The easy way is `./start_labeling.sh` then `./finish_labeling.sh` (see `docs/RUNBOOK.md`).
+3. The judge prompt must be chosen first: `./start_bakeoff.sh` tries v3, v4 and v4r on 600 prompts and
+   locks the winner in `project.json` (`labelling.prompt_version`). Until then labelling refuses.
+4. The easy way is `./start_labeling.sh` then `./finish_labeling.sh` (see `docs/RUNBOOK.md`).
 
 Run every command from the repo root with the project's virtual environment:
 
@@ -28,9 +30,10 @@ Run every command from the repo root with the project's virtual environment:
 | `submit --yes` | yes | **Submit missing.** Creates batches of about 2,000 for prompts that have no valid label and no batch in flight, at most 4 batches in flight per judge (`labelling.max_in_flight`). Refuses if the whole remaining run would pass the cap, or if spend so far, in-flight estimates and the new estimate would pass the cap. |
 | `collect` | no | **Collect finished.** Downloads every finished batch into its own file. Batches still running are left alone. |
 | `retry --yes` | yes, a few calls | One synchronous retry for each prompt whose batch reply did not parse. A second failure marks the prompt failed. |
-| `build` | no | Combines both judges into `artifacts/labels/labels.jsonl`. |
+| `build` | no | Combines both judges into `labels.jsonl` in the run folder. |
+| `root` | no | Prints the run folder of the locked judge prompt, `artifacts/labels/<version>/`. |
 | `run --yes` | yes | Submit, collect every few minutes and retry until done, with a progress line each round. What `./start_labeling.sh` runs. |
-| `finalize` | no | Writes `dataset/labels.jsonl` and `docs/LABEL-REPORT.md`. What `./finish_labeling.sh` runs. |
+| `finalize` | no | Flattens both judges into `dataset/labels.jsonl` and writes `docs/LABEL-REPORT.md`, spread PASS or FAIL first. What `./finish_labeling.sh` runs. |
 
 Batches run on the providers' servers and finish within 24 hours, so you can turn the computer off.
 The usual loop is `submit --yes`, then `collect` now and then until `status` shows nothing in flight,
@@ -38,9 +41,13 @@ then `retry --yes` and `build`.
 
 ## What is kept, and why a rerun is always safe
 
+Each judge prompt version has its own run folder, and the run records its version: a folder is
+never continued with another prompt (exit 9). The bake-off's runs are `artifacts/labels/bakeoff-*`.
+
 ```
-artifacts/labels/
-  manifest.json              every batch: local id, provider id, judge, model, prompt ids, status
+artifacts/labels/<version>/
+  manifest.json              the prompt version, then every batch: local id, provider id, judge,
+                             model, prompt ids, status
   batches/<judge>/<id>.jsonl one file per finished batch, with every raw provider response
   retries/<judge>.jsonl      the synchronous retries
   smoke/<judge>.jsonl        the smoke test replies; smoke/report.json the Gate 2 report
@@ -60,29 +67,44 @@ artifacts/labels/
   is never counted twice.
 - Network trouble, rate limits and server errors stop the command without recording anything for the
   prompt involved. Rerun the same command later.
-- Out of credits at either provider stops with exit code 6 and says so; top up and rerun.
-- A batch the provider rejects (for example a queue limit) is shown with the reason and its prompts go
-  out again; two rejections in a row for one judge stop with exit code 7.
+- A stop always says why and what to do. Everything already done is kept; rerun the same command.
+
+| Exit | Why | Do this |
+|---|---|---|
+| 3 | A spend cap would be passed | Raise that cap in `.env` only if you mean to |
+| 4 | Provider unavailable, rate limit | Rerun later |
+| 5 | A batch's fate is unclear after a crash | Read the message; a person decides |
+| 6 | Out of credits at a provider | Top up, rerun |
+| 7 | Two batches in a row rejected (often a queue limit) | Wait, rerun; the prompts go out again |
+| 8 | No judge prompt locked in `project.json` | Run `./start_bakeoff.sh` first |
+| 9 | The run folder belongs to another prompt version | Use that version's folder, or the locked one |
 
 ## Label rules
 
-- The reply must be exactly one line, `type,complexity`, with a listed type and an integer from 0 to 100.
-- `complexity = (a + b) / 200`. Both raw values are kept.
+- v3 replies `type,complexity`; v4 replies `type,R,S,K,A,M,overall` (five criteria from 0 to 4, then
+  0 to 100); v4r adds one reason line of at most 20 words above it. Anything else does not parse.
+- The judges' numbers only put prompts in order. Each judge's order (overall score, criteria breaking
+  ties) gives every prompt a place from 0 to 1; the two places are averaged and ordered once more,
+  and the final `complexity` is the place in that last order. The scale is fixed on the balanced
+  grid of the training split, so a fifth of those prompts sits in every band; validation, test and
+  the other pools are placed on the same scale. Raw answers and both places (`flat_a`, `flat_b`)
+  are kept.
 - Type: if the judges agree, that type. Otherwise `type` is empty, both are kept, `type_agreed` is
-  false, and the row is skipped in training and evaluation (owner decision, 2026-11-27).
+  false, and the row teaches complexity only (owner decision 2026-12-05; it replaced the 2026-11-27
+  rule that skipped such rows).
 - Rows without two valid labels are kept in `labels.jsonl` with `status` `failed` or `pending`.
 
 ## Judge settings
 
-- Claude: `max_tokens` 24, system prompt cached (5-minute TTL), thinking `between_tools` (no thinking on a single turn), no temperature
+- Claude: `max_tokens` 24 for v3, 64 for v4, 160 for v4r, system prompt cached (5-minute TTL), thinking `between_tools` (no thinking on a single turn), no temperature
   (Sonnet 5.5 rejects non-default sampling).
 - OpenAI: Responses API. The system prompt is the first `developer` message with an explicit cache
   breakpoint (`prompt_cache_options.mode` explicit), so it is read from the cache at a twentieth of
-  the price; it is 1,120 tokens because OpenAI caches nothing under 1,024. `reasoning.effort` `low`
+  the price; v3, v4 and v4r are 1,119, 1,528 and 1,565 tokens (`o200k_base`), over the 1,024 below which OpenAI caches nothing. `reasoning.effort` `low`
   (`none` is rejected; reasoning cannot be switched off; `OPENAI_REASONING_EFFORT=minimal` can be
-  tried, then delete `artifacts/labels/smoke/` and rerun), `text.verbosity` low, no temperature
+  tried, then delete `artifacts/labels/<version>/smoke/` and rerun), `text.verbosity` low, no temperature
   (unsupported), `store` false, `max_output_tokens` 1024 because the hidden reasoning counts against
-  it. The reply is still only `type,complexity`.
+  it. The visible reply is still the one or two short lines.
 - Estimates price the system prompt at an assumed 75% cache hits until 200 batch replies of that judge
   are collected, then at the measured rate. The smoke test reports how many replies read the cache
   and the mean hidden reasoning tokens, and warns if nothing was cached.

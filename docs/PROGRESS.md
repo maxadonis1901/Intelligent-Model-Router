@@ -1,10 +1,12 @@
 # Progress
 
-**State (2026-12-05):** Rework under way after a full review (`docs/DECISIONS.md`, 2026-12-05):
-complexity is being made evenly spread, the judge prompt is tested before the paid run, and the
-training loop gets warm-up, validation and a "keep the best" copy. Dataset v3 (33,000 prompts, 414
-gold) is pushed: the 30,000 of v2 unchanged, plus 1,000 short asks and 2,000 coding-agent prompts. The owner runs the bake-off, labelling, training and the upload
-(`docs/RUNBOOK.md`); the agent runs none of them. The router library is paused.
+**State (2026-12-05):** The rework after the full review (`docs/DECISIONS.md`, 2026-12-05) is code
+complete. Complexity is evenly spread by construction, in the labels and in the model's output; the
+judge prompt is chosen by a bake-off before the paid run; training has warm-up, a validation check each
+epoch and a "keep the best" copy; `docs/MODEL-REPORT.md` judges the model against real difficulty.
+Dataset v3 (33,000 prompts, 414 gold) is pushed. The owner runs the bake-off, labelling, training and
+the upload (`docs/RUNBOOK.md`); the agent runs none of them. The libraries come after the model; their
+idea and the competition are in `docs/LIBRARY-IDEA.md`.
 
 ## Steps
 - [x] Step 0. Check in (Gate 0 answered in chat)
@@ -22,14 +24,14 @@ gold) is pushed: the 30,000 of v2 unchanged, plus 1,000 short asks and 2,000 cod
 - [x] Part 4. Dataset v3 (33,000): coding-agent prompts and short asks, secrets filter first
 - [x] Part 2. Bake-off of the three prompts: code done; the owner runs `./start_bakeoff.sh`
 - [x] Part 3. Labels flat by construction; type-disagreed rows teach complexity only
-- [ ] Part 5. Training: warm-up, validation each epoch, best copy, `./start_training.sh check`
-- [ ] Part 6. Output map so the model's scores are evenly spread
-- [ ] Part 7. Evaluation and `docs/MODEL-REPORT.md`
-- [ ] Part 8. Docs in line, caps reviewed after a smoke test on the winning prompt
+- [x] Part 5. Training: warm-up, validation each epoch, best copy, `./start_training.sh check`
+- [x] Part 6. Output map so the model's scores are evenly spread
+- [x] Part 7. Evaluation and `docs/MODEL-REPORT.md`
+- [x] Part 8. Docs in line; caps left as they are until the smoke test prints the real estimate
 
 ## In flight
-Nothing paid. `./start_labeling.sh` refuses to start until the bake-off winner is locked in
-`project.json`. No batches, no training runs.
+Nothing paid. Next: the owner runs `./start_bakeoff.sh`. `./start_labeling.sh` refuses to start
+until the bake-off winner is locked in `project.json`. No batches, no training runs.
 
 ## Rulings (decisions made while carrying out the plan)
 Each line: what was decided, why, and what it costs if wrong.
@@ -164,3 +166,46 @@ Each line: what was decided, why, and what it costs if wrong.
 - Part 3. The report's example prompts skip any that the secrets filter matches.
 - Part 3. The measures shared by the bake-off and the label report moved to `labelling/measures.py`,
   the Markdown pieces of every report to `imr_training/pages.py`.
+- Part 5. The warm-up is 5% of all updates (at least one), then half a cosine to 1e-6, one LambdaLR
+  over both parameter groups. Why: its saved state is plain numbers and loads with
+  `weights_only=True`. Cost if wrong: a shorter or longer warm-up than ideal; 5% is the common choice.
+- Part 5. The epoch's validation score is the mean of the complexity rank correlation and the type
+  accuracy (on agreed rows); the best score picks the final model. The check saves and restores the
+  CPU, GPU, Python and shuffle random states and switches back to training mode, so a run with checks
+  trains exactly as one without (tested). Cost if wrong: an epoch picked on a blend the owner would
+  weigh differently; every epoch's score is in `train_report.json`.
+- Part 5. A run is known by its settings and the sha256 of the data, the validation file and every
+  file of the base model, not their paths. Why: a moved folder must resume. Cost if wrong: hashing
+  the 1.6 GB base model adds a few seconds at start.
+- Part 5. The check trains 200 prompts for 4 epochs (about 28 updates, not exactly 30) with 200
+  validation prompts, stops at 14, resumes in a new process, loads the model with `laya.load`, asks
+  it three prompts and scores 100 test prompts. The pass stamp holds a hash of the machine (never
+  its name) and the batch settings; another machine or other settings need their own check.
+- Part 5. The speed printed and stamped leaves the validation time out; the expected run time says
+  "plus the checks". Cost if wrong: the finish time printed is early by the time of three checks.
+- Part 6. The output map has 21 points (0%, 5%, ... 100% of the balanced validation prompts' raw
+  scores), straight lines between them, tied points pulled apart by 1e-6 so it strictly rises. It
+  needs at least 42 prompts and refuses fewer. Why: few points cannot bend the curve wrongly on a
+  small validation set. Cost if wrong: a slightly coarser stretch than a finer map would give.
+- Part 6. The predictor refuses a model folder without `output_map.json`, and `publish.py` refuses
+  to upload one. Why: a model without its map answers bunched scores while looking fine. Cost if
+  wrong: none; the map is written at the end of every training run.
+- Part 6. The type confidence is Laya's calibrated top-choice probability (`answer_confidence`),
+  not the entropy figure. Each answer also says `cut: true` when the prompt was longer than the
+  model reads and only its start and end were seen.
+- Part 7. Complexity is evaluated on every answered test row, the type on rows where both judges
+  agreed, in `eval/model.py`, `eval/baselines.py` and the model report alike: the same rule as
+  training.
+- Part 7. The model report judges the spread on the balanced (grid) test prompts only, which the map
+  never saw; no grid prompt is a FAIL. Short asks and the other pools get their own rows and are
+  free to sit low or high.
+- Part 7. Real difficulty uses EmbedLLM's test questions (the bake-off used val). A question counts
+  as one we trained on when half its runs of eight words appear in `dataset/questions.jsonl`, or,
+  under eight words, when it appears whole: 79 of 1,785 are dropped (69 MMLU, 7 MedMCQA, 3 GSM8K),
+  1,706 kept. The verdict is the bake-off's paired bootstrap against prompt length and random
+  scores on the per-benchmark middle value. Cost if wrong: a near-copy that differs in most
+  eight-word runs stays in and flatters the model a little.
+- Part 7. In the routing curve, ties in score are broken by a fixed random draw, not by file order,
+  which would favour whichever benchmark comes first.
+- Part 7. `start_training.sh` writes `docs/MODEL-REPORT.md` and, only at a terminal, asks before it
+  commits and pushes that one file.

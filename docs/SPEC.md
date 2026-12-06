@@ -294,8 +294,8 @@ Example: debugging,64
 - **No reasoning output.** Use the lowest reasoning or thinking setting each model allows, the smallest output limit that fits the line, and temperature 0 where supported.
 - **Batch APIs** for both, in pieces, exactly as B5 describes. Label the 30,000 and the 420 gold prompts.
 - **Parse strictly.** The type must be one of the listed names and the complexity an integer from 0 to 100. Retry anything else once outside the batch, then mark it failed.
-- **Complexity label:** `complexity = (judge_a + judge_b) / 200`. Keep both raw values.
-- **Type label:** if both judges agree, that type. If they disagree and one matches `type_hint`, that one. Otherwise keep both and set `type_agreed: false`. Those rows still train complexity. For type they train as a split target between the two if Laya supports soft targets, and are left out of type training if it does not.
+- **Complexity label:** `complexity = (judge_a + judge_b) / 200`. Keep both raw values. *Changed 2026-12-05 (`docs/DECISIONS.md`): the judges' numbers only order the prompts; the label is the prompt's place in that order, so the balanced prompts are evenly spread.*
+- **Type label:** if both judges agree, that type. If they disagree and one matches `type_hint`, that one. Otherwise keep both and set `type_agreed: false`. Those rows still train complexity. For type they train as a split target between the two if Laya supports soft targets, and are left out of type training if it does not. *Changed 2026-12-05: a row whose judges disagree has no type target and teaches complexity only.*
 - **Cost.** Estimate from real token counts before spending. Track actual spend. Respect the cap.
 
 Test the whole labelling pipeline, including a simulated crash in the middle and a resume, with a fake judge before using real keys.

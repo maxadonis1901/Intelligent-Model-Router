@@ -137,15 +137,18 @@ def test_baselines_run_and_tfidf_beats_trivial(tmp_path):
     assert all(m["ms_per_prompt"] >= 0 for m in list(cx.values()) + list(ty.values()))
 
 
-def test_baselines_use_only_rows_with_an_agreed_type(tmp_path):
+def test_baselines_score_complexity_on_every_row_and_type_where_the_judges_agreed(tmp_path):
     build, lab = _fake_project(tmp_path)
     r = baselines.run(build, lab, tmp_path / "b.json")
     test = data.load("test", build, lab)
-    assert r["n"]["test"] == len(data.agreed(test)) < len(test)
-    assert all(m["n"] == r["n"]["test"] for m in r["complexity"].values())
+    assert r["n"]["test"] == len(test)
+    assert r["n"]["test_typed"] == len(data.agreed(test)) < len(test)
+    assert all(m["n"] == len(test) for m in r["complexity"].values())
+    assert all(m["n"] == len(data.agreed(test)) for m in r["type"].values())
+    assert r["n"]["train"] == len(data.load("train", build, lab))  # a row whose types differ still teaches
 
 
-def test_model_eval_scores_a_predictor_on_agreed_rows(tmp_path):
+def test_model_eval_scores_complexity_on_every_row_and_type_where_the_judges_agreed(tmp_path):
     from imr_training.eval import model
 
     build, lab = _fake_project(tmp_path)
@@ -156,7 +159,8 @@ def test_model_eval_scores_a_predictor_on_agreed_rows(tmp_path):
         return [{"type": by_text[t].type, "complexity": by_text[t].complexity} for t in texts]
 
     r = model.evaluate(oracle, test)
-    assert r["n"] == len(data.agreed(test))
+    assert r["n"] == r["complexity"]["n"] == len(test)
+    assert r["type"]["n"] == len(data.agreed(test)) < len(test)
     assert r["type"]["accuracy"] == 1.0 and r["complexity"]["mae"] == pytest.approx(0.0)
     base = baselines.run(build, lab, tmp_path / "b.json")
     text = model.table(r, base)

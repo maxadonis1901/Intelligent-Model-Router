@@ -1,7 +1,7 @@
 # Gold set: instructions for human annotators
 
-The gold set is 420 prompts (30 per type, spread over five difficulty levels) that no model trains
-on. Two people label each prompt on their own, without looking at each other's answers or at the
+The gold set is 414 prompts (18 for each of 23 types, spread over five difficulty levels) that no
+model trains on. Two people label each prompt on their own, without looking at each other's answers or at the
 model judges' labels. Your labels measure how well the judges, and the trained router, agree with
 people.
 

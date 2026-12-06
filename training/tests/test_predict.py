@@ -34,7 +34,7 @@ class FakeAgent:
         return [
             {
                 "answers": {
-                    TYPE_Q: {"choice": "debugging", "confidence": 0.9},
+                    TYPE_Q: {"choice": "debugging", "confidence": 0.9, "answer_confidence": 0.7},
                     COMPLEXITY_Q: {"score": top * (i % 2)},
                 }
             }
@@ -48,8 +48,16 @@ def test_predictor_maps_scores_to_complexity_and_band(monkeypatch):
     p = predict.Predictor("unused", agent=agent, tok=WordTok())
     long = " ".join(f"w{i}" for i in range(100))
     out = p(["hi", long])
-    assert out[0] == {"type": "debugging", "type_confidence": 0.9, "complexity": 0.0, "band": "trivial"}
+    assert out[0] == {
+        "type": "debugging",
+        "type_confidence": 0.7,  # the calibrated top-choice probability, not the entropy figure
+        "complexity": 0.0,
+        "complexity_raw": 0.0,
+        "band": "trivial",
+        "cut": False,
+    }
     assert out[1]["complexity"] == 1.0 and out[1]["band"] == "expert"
+    assert out[1]["cut"] is True  # the answer says the model only saw the start and the end
     assert "…" in agent.seen[1] and len(agent.seen[1].split()) <= 12  # cut like training data
 
 
@@ -58,3 +66,22 @@ def test_predictor_without_a_model_says_how_to_get_one(tmp_path):
 
     with pytest.raises(SystemExit, match="start_training"):
         predict.Predictor(tmp_path)
+
+
+def test_the_output_map_is_applied_and_the_raw_score_kept(monkeypatch):
+    from imr_training.model.output_map import POINTS, OutputMap
+
+    monkeypatch.setattr(predict, "state_budget", lambda tok: 12)
+    halved = OutputMap(tuple(i / (POINTS - 1) / 2 for i in range(POINTS)), 100)  # raw 0.5 is already the top
+    p = predict.Predictor("unused", agent=FakeAgent(), tok=WordTok(), output_map=halved)
+    low, high = p(["a", "b"])
+    assert (low["complexity"], low["complexity_raw"]) == (0.0, 0.0)
+    assert (high["complexity"], high["complexity_raw"], high["band"]) == (1.0, 1.0, "expert")
+
+
+def test_a_saved_model_without_its_output_map_is_refused(tmp_path):
+    import pytest
+
+    (tmp_path / "model.safetensors").write_bytes(b"")
+    with pytest.raises(SystemExit, match="output_map.json"):
+        predict.Predictor(tmp_path, tok=WordTok())

@@ -48,3 +48,17 @@ outputs, cost, and software versions. Newest last.
   `1949e87a41f4db6d68c669c4547849e685c937a249fb84532bb03ffc881fe926`, gold.jsonl
   `9e5d14d556f273e682e546579ad6e93b54f00ef445c8f2a5519d1435d4b16ece`).
 - Cost: none (no model calls).
+
+## 2026-12-05. Dataset v3 build (commit 4bb05c6)
+- Why: the full review found no real prompts typed to a coding agent and few short asks like "what
+  are my upcoming tasks". Both pools were added beside the grid; the 30,000 rows of v2.1 are unchanged.
+- Added: 2,000 coding-agent prompts (SWE-chat, ODC-BY; only text a person typed, at most 3 per
+  session, a whole session in one split, "implement the following plan" hand-offs capped) and 1,000
+  short asks (CLINC150 raw utterances, CC-BY-3.0, spread over its 150 intents). The secrets filter
+  (API keys, tokens, private keys, passwords in URLs, home paths with a user name) runs before any
+  of these rows is kept; a matching row is dropped.
+- Output: 33,000 prompts (train 29,700, validation 1,650, test 1,650) and 414 gold. Duplicates removed:
+  4,623 exact, 5,699 near. The grid's 26,499 training rows fill 104 of the 115 type-by-level cells.
+- Hashes: questions.jsonl `c31fd33fabce799578beed3b4817790eacc7022ffb855591159595421ac3b363`, gold.jsonl
+  `6f5867cfe46b435386ad2c97112c383cc3e363537653a6b874ce5efd448422e7`.
+- Cost: none (no model calls).

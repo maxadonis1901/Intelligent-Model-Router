@@ -49,7 +49,7 @@ class FakeApi:
 def test_dry_run_writes_card_and_uploads_nothing(tmp_path):
     out = io.StringIO()
     r = publish.publish(dry_run=True, out=out, ask=lambda q: pytest.fail("asked"), **stand_in(tmp_path))
-    assert r == {"uploaded": False, "repo": "<your-hf-name>/intelligent-model-router-engine", "files": 5}
+    assert r == {"uploaded": False, "repo": "<your-hf-name>/intelligent-model-router-engine", "files": 6}
     text = (tmp_path / "models" / "run-1" / "final" / "README.md").read_text()
     assert text.startswith("---\nlicense: apache-2.0")
     assert all(f"`{t}`" in text for t in type_names())
@@ -90,3 +90,16 @@ def test_no_upload_without_yes(tmp_path):
         api=api, token="t", ask=lambda q: next(answers), out=io.StringIO(), **stand_in(tmp_path)
     )
     assert not r["uploaded"] and api.calls == []
+
+
+def test_a_model_without_its_output_map_is_not_published(tmp_path):
+    paths = stand_in(tmp_path)
+    (tmp_path / "models" / "run-1" / "final" / "output_map.json").unlink()
+    with pytest.raises(SystemExit, match="output_map.json"):
+        publish.publish(dry_run=True, out=io.StringIO(), ask=lambda q: "", **paths)
+
+
+def test_the_card_shows_users_how_to_apply_the_output_map(tmp_path):
+    publish.publish(dry_run=True, out=io.StringIO(), ask=lambda q: "", **stand_in(tmp_path))
+    text = (tmp_path / "models" / "run-1" / "final" / "README.md").read_text()
+    assert "output_map.json" in text and "np.interp" in text and "answer_confidence" in text

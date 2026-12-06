@@ -2,7 +2,8 @@
 
     python -m imr_training.eval.model --model artifacts/model/run-1/final
 
-Uses the same rows as training and the baselines: both judges answered and agreed on the type.
+Uses the same rows as training and the baselines: complexity on every row both judges answered,
+the type on the rows where they gave the same one.
 Writes artifacts/eval/model.json and prints a table against artifacts/eval/baselines.json.
 """
 
@@ -23,8 +24,8 @@ BASELINES = REPO_ROOT / "artifacts" / "eval" / "baselines.json"
 
 def evaluate(predict, examples: list[data.Example]) -> dict:
     """`predict(texts)` returns dicts with `type` and `complexity`, as model.predict.Predictor does."""
-    examples = data.agreed(examples)
-    if not examples:
+    typed = data.agreed(examples)
+    if not typed:
         raise SystemExit("no test rows with an agreed type")
     t0 = time.perf_counter()
     preds = predict([e.text for e in examples])
@@ -32,9 +33,12 @@ def evaluate(predict, examples: list[data.Example]) -> dict:
     complexity = complexity_metrics([p["complexity"] for p in preds], [e.complexity for e in examples])
     complexity["ms_per_prompt"] = ms
     complexity["per_type"] = per_type_mae(
-        [p["complexity"] for p in preds], [e.complexity for e in examples], [e.type for e in examples]
+        [p["complexity"] for p in preds],
+        [e.complexity for e in examples],
+        [e.type or e.type_hint for e in examples],  # a row whose judges differ goes by the dataset's type
     )
-    types = type_metrics([p["type"] for p in preds], [e.type for e in examples])
+    said = [p["type"] for p, e in zip(preds, examples, strict=True) if e.type]
+    types = type_metrics(said, [e.type for e in typed if e.type])
     types["ms_per_prompt"] = ms
     return {"n": len(examples), "complexity": complexity, "type": types}
 
@@ -70,7 +74,10 @@ def main(argv: list[str] | None = None) -> None:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     base = json.loads(BASELINES.read_text()) if BASELINES.exists() else None
-    print(f"Test split, {report['n']:,} prompts with an agreed type")
+    print(
+        f"Test split: complexity on {report['n']:,} prompts, "
+        f"type on the {report['type']['n']:,} whose judges agreed"
+    )
     print(table(report, base))
     print(f"Report: {args.out}")
 
