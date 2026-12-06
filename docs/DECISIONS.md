@@ -241,3 +241,14 @@ unchanged.
   judge, as before.
 Departs from brief: yes, the brief asks for the batch APIs (SPEC B5, Step 2) and a smoke test with
 the normal API at Gate 2; the owner replaced both. SPEC.md is unchanged.
+
+### The dataset on Hugging Face, private (owner, 2026-12-06)
+- Uploaded to `sherwinvishesh/intelligent-model-router-dataset` as a **private** dataset; it goes public
+  with the model when the libraries ship. One file per split (train, validation, test, gold), each row the
+  prompt with its source, licence, attribution and both judges' labels; the label and bake-off reports
+  and `SOURCES.md` beside them. Licence CC BY-SA 4.0 (Stack Exchange rows require share-alike); every
+  row keeps its own licence and credit.
+- 4 rows from old Stack Exchange posts holding a private key or bearer token (almost certainly examples)
+  are left out of the Hugging Face copy only. `dataset/` and training are unchanged.
+Departs from brief: no (SPEC: weights and dataset live on Hugging Face).
+

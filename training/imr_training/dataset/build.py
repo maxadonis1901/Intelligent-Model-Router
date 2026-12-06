@@ -312,7 +312,8 @@ def readme_markdown(dataset: list[Record], gold: list[Record], s: dict) -> str:
         f"- `questions.jsonl`: {s['total']} prompts (train {s['splits'].get('train', 0)}, validation "
         f"{s['splits'].get('validation', 0)}, test {s['splits'].get('test', 0)}), one JSON object per line.",
         f"- `gold.jsonl`: {s['gold']} held-out prompts for human labelling. No model trains on them.",
-        "- `labels.jsonl` (after labelling): both judges' answers and the averaged labels.",
+        "- `labels.jsonl` (after labelling): both judges' raw answers and the final flattened complexity "
+        "(`docs/LABEL-REPORT.md`).",
         "",
         "Every prompt was written by a person, except "
         f"{n_syn} ({_pct(n_syn, len(dataset))}) marked `synthetic: true`, which public datasets",

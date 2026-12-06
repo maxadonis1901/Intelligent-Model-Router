@@ -4,7 +4,7 @@ Written by `python -m imr_training.dataset.build` from the seed in `project.json
 
 - `questions.jsonl`: 33000 prompts (train 29700, validation 1650, test 1650), one JSON object per line.
 - `gold.jsonl`: 414 held-out prompts for human labelling. No model trains on them.
-- `labels.jsonl` (after labelling): both judges' answers and the averaged labels.
+- `labels.jsonl` (after labelling): both judges' raw answers and the final flattened complexity (`docs/LABEL-REPORT.md`).
 
 Every prompt was written by a person, except 516 (1.6%) marked `synthetic: true`, which public datasets
 generated with a language model. No prompt was written for this project.

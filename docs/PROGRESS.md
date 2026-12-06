@@ -11,8 +11,8 @@ idea and the competition are in `docs/LIBRARY-IDEA.md`.
 ## Steps
 - [x] Step 0. Check in (Gate 0 answered in chat)
 - [x] Step 1. Build the dataset (v2, 2026-11-28)
-- [ ] Step 2. Label with two judges (code done; owner runs `./start_bakeoff.sh`, `./start_labeling.sh`,
-  `./finalize_labeling.sh`)
+- [x] Step 2. Label with two judges (2026-12-06: 33,358 of 33,414 answered, spread PASS, $76.20;
+  dataset private on Hugging Face)
 - [ ] Step 3. Train and evaluate (code done; owner runs `./start_training.sh`)
 - [ ] Step 4. Publish to Hugging Face (code done; owner runs `./publish_model.sh`; ONNX later)
 - [ ] Step 5. The Python library (IMR-47 names checked: free)
@@ -34,9 +34,9 @@ idea and the competition are in `docs/LIBRARY-IDEA.md`.
   labelling, finalize (owner's request)
 
 ## In flight
-Labelling starts from zero (old run folders deleted). Next: the owner runs `./test_labeling.sh`,
-`./start_bakeoff.sh` (nothing is locked yet), `./start_labeling.sh` (rerun it if it stops), then
-`./finalize_labeling.sh`, which pushes the labels. No training runs yet.
+Labels done and pushed (spread PASS); the dataset is private on Hugging Face. Next: the owner clones the
+repo on the M4 Max, runs `./setup.sh`, `./start_training.sh check`, then `./start_training.sh`. The model
+is uploaded private with `./publish_model.sh --private`; model card fixes are made on this laptop.
 
 ## Rulings (decisions made while carrying out the plan)
 Each line: what was decided, why, and what it costs if wrong.
