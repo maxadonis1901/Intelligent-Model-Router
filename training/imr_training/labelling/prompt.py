@@ -1,8 +1,8 @@
 """The judge prompts, with the types read from schema/types.json.
 
 Three versions live side by side so the bake-off can compare them on the same prompts
-(docs/DECISIONS.md, 2026-12-05). They share the type rules word for word and differ only in how
-complexity is asked for and in the reply format:
+(docs/DECISIONS.md, 2026-12-05). They share the type rules word for word (v4 and v4r add one about the
+person's own things) and differ in how complexity is asked for and in the reply format:
 
     v3   one bare number 0-100 with ten anchors. Reply: type,complexity
     v4   five criteria rated 0-4, then an overall 0-100 picked band first. Reply: type,R,S,K,A,M,overall
@@ -70,6 +70,15 @@ When two types fit:
   conversation.
 
 """
+
+# v4 and v4r only (v3 is pinned to the byte): a question about the person's own things needs a lookup.
+# Without it the judges split "what are my upcoming tasks" three ways, and a split row teaches no type.
+_OWN_THINGS = (
+    "- A question about the person's own calendar, tasks, reminders, messages, files or accounts needs\n"
+    '  a lookup, so it is agent_tool_use ("what are my upcoming tasks", "did my landlord reply").\n'
+)
+_GREETINGS = "- Greetings, thanks, personal advice"
+_TYPE_RULES_V4 = _TYPE_RULES.replace(_GREETINGS, _OWN_THINGS + _GREETINGS, 1)
 
 _COMPLEXITY_V3 = """COMPLEXITY: how capable a model must be to do this well, 0 to 100.
 Weigh depth of reasoning, number of steps, specialist knowledge, ambiguity and
@@ -226,7 +235,8 @@ def system_prompt(version: str) -> str:
         f"\n{group}:\n" + "".join(f"{n}: {desc[n]}\n" for n in names.split())
         for group, names in GROUPS.items()
     )
-    types = _HEAD + body + f"\nother: {desc['other']}\n" + _TYPE_RULES
+    rules = _TYPE_RULES if version == "v3" else _TYPE_RULES_V4
+    types = _HEAD + body + f"\nother: {desc['other']}\n" + rules
     return types + _COMPLEXITY[version] + _CONTEXT + _REPLY[version]
 
 

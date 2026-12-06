@@ -418,3 +418,17 @@ def test_a_smoke_folder_moved_aside_still_counts_against_the_caps(tmp_path):
     usage = {"input_tokens": 1_000_000, "output_tokens": 0}
     (old / "claude.jsonl").write_text(json.dumps({"usage": usage, "model": "claude-sonnet-5-5"}) + "\n")
     assert lab.ledger().spent.get("claude", 0) > 0
+
+
+def test_v4_types_a_question_about_the_persons_own_things_as_a_lookup():
+    """'what are my upcoming tasks' needs the person's calendar or task list, so it is agent_tool_use.
+    Without the rule, judges split it between conversation, general_knowledge and agent_tool_use, and a
+    split row teaches no type. v3 stays as it was (its bytes are pinned)."""
+    from imr_training.labelling.prompt import system_prompt
+
+    rule = "A question about the person's own calendar, tasks, reminders, messages, files or accounts"
+    for version in ("v4", "v4r"):
+        sp = system_prompt(version)
+        assert rule in sp and "agent_tool_use" in sp.split(rule)[1].split("\n- ")[0]
+        assert sp.index(rule) < sp.index("- Greetings, thanks")
+    assert rule not in system_prompt("v3")

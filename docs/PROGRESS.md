@@ -236,6 +236,10 @@ Each line: what was decided, why, and what it costs if wrong.
   `git commit -- <files>`, so nothing else staged is swept in; a failed push leaves the commit and
   says to push later. The smoke test's spread warnings no longer stop anything: finalize checks the
   spread itself. A spread FAIL and a NO-GO still stop, and rerunning gives the same answer.
+- Last check of the judge prompts. v4 and v4r add one type rule: a question about the person's own
+  calendar, tasks, messages or files is agent_tool_use. Why: "what are my upcoming tasks" fitted
+  three types, and a row the judges split teaches no type. v3 is unchanged (pinned to the byte).
+  Cost if wrong: such asks lean to agent_tool_use; their complexity is not affected.
 - Two commands. The caps per the owner ("forget about the money"): `LABEL_BUDGET_USD` 300 as a guard,
   no OpenAI default (exit 6 stops an empty account), the bake-off keeps 25. Cost if wrong: a bug
   could spend up to $300 before the guard stops it.
