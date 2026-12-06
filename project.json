@@ -48,5 +48,5 @@
     "score_levels": 5,
     "truncation_margin": 8
   },
-  "labelling": { "prompt_version": null }
+  "labelling": { "prompt_version": "v4" }
 }
