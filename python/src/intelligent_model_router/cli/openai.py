@@ -40,7 +40,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     actions = p.add_subparsers(dest="action", metavar="ACTION")
 
     q = actions.add_parser("show", help="the address, the model ids, and whether the proxy runs")
-    q.add_argument("--json", action="store_true")
+    q.add_argument("--json", action="store_true", help="as JSON, for scripts")
     q.set_defaults(run=show)
 
     q = actions.add_parser(
@@ -77,7 +77,9 @@ def register(sub: argparse._SubParsersAction) -> None:
         description="Start the proxy if needed, then run COMMAND with OPENAI_BASE_URL and OPENAI_API_BASE "
         "pointing at it. Tell the tool to use the model imr.",
     )
-    q.add_argument("command", nargs=argparse.REMAINDER, metavar="COMMAND ...")
+    q.add_argument(
+        "command", nargs=argparse.REMAINDER, metavar="COMMAND ...", help="the tool and its own arguments"
+    )
     q.set_defaults(run=run)
 
     q = actions.add_parser(

@@ -10,6 +10,7 @@ import sys
 import threading
 
 import pytest
+from conftest import posix_only
 
 from intelligent_model_router import DecisionLog, Router, load_config
 from intelligent_model_router.engine import FakeEngine
@@ -49,6 +50,7 @@ def test_the_prompt_is_kept_only_when_asked(tmp_path):
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+@posix_only
 def test_only_you_can_read_it(tmp_path):
     log = DecisionLog(tmp_path / "new" / "folder" / "d.jsonl")
     log.write(route())

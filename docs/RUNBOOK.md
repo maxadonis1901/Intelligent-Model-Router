@@ -204,3 +204,27 @@ ANTHROPIC_BASE_URL=http://127.0.0.1:4747 claude           # in another terminal
 ```
 
 `-v` prints one line per routed prompt (the model and why, never the prompt).
+
+## 10. Release to PyPI (the owner, once per release)
+
+CI (`.github/workflows/ci.yml`) runs on every push to `main` that touches the library: lint, the tests
+on Linux, macOS and Windows with Python 3.11 to 3.13, and a clean install of the built wheel. None of
+it downloads the model or calls a paid API. To check the real model too, open **Actions > CI > Run
+workflow** and tick "Also check the real model"; it needs the secret `HF_TOKEN` while the model is
+private.
+
+The first release:
+
+1. Make the model public on Hugging Face (`sherwinvishesh/intelligent-model-router-engine`).
+2. On pypi.org, under **Your projects > Publishing**, add a pending trusted publisher: project
+   `intelligent-model-router`, owner `sherwinvishesh`, repository `Intelligent-Model-Router`,
+   workflow `release.yml`, environment `pypi`.
+3. On GitHub, **Settings > Environments**: create `pypi` (add yourself as a required reviewer if you
+   want to approve each upload). **Settings > Secrets and variables > Actions > Variables**: add
+   `PYPI_PUBLISH` = `true`.
+4. **Settings > Code security**: turn on private vulnerability reporting (`SECURITY.md` points there).
+5. Create a release with the tag `v` + the version in `python/src/intelligent_model_router/__init__.py`
+   (`v0.1.0`). The release workflow checks the tag matches, builds, and uploads.
+
+Every later release: raise `__version__` and the plugin's version in
+`integrations/claude-code/.claude-plugin/plugin.json` (a test keeps them equal), push, then step 5.

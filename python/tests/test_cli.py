@@ -16,6 +16,7 @@ import threading
 from pathlib import Path
 
 import pytest
+from conftest import posix_only
 
 from intelligent_model_router.cli import EXIT_CODES, main, parser
 from intelligent_model_router.cli.base import FAILED, PROXY, SETTINGS, USAGE, CliError, Ctx
@@ -75,6 +76,8 @@ def imr(env, *argv: str, inp: str = "", cwd: Path | None = None, stdin: io.Strin
 
 
 def fake_claude(env, script: str = 'echo "2.0.0 (Claude Code)"') -> Path:
+    if os.name == "nt":
+        pytest.skip("the stand-in Claude Code is a shell script")
     path = Path(env["PATH"]) / "claude"
     path.write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
@@ -410,6 +413,7 @@ def test_run_dry_run_prints_the_claude_command(env):
     assert line.endswith("'fix the typo'") and "--model" in line
 
 
+@posix_only
 def test_run_with_a_command_template_passes_the_model(env, work):
     script = Path(env["PATH"]) / "tool"
     script.write_text('#!/bin/sh\necho "model=$2 prompt=$4"\n', encoding="utf-8")
@@ -544,6 +548,7 @@ def test_openai_run_refuses_a_tool_already_pointed_elsewhere(env):
     assert r.code == USAGE and "imr openai upstream https://gateway.example/v1" in r.err
 
 
+@posix_only
 def test_openai_run_and_env_point_tools_at_the_proxy(env, tmp_path):
     env = {**env, "PATH": os.pathsep.join([env["PATH"], os.environ.get("PATH", "")]), "IMR_NO_EXEC": "1"}
     marker = tmp_path / "seen.txt"

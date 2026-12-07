@@ -9,7 +9,12 @@ from conftest import RAW_POINTS, ScriptedAgent, WordTokenizer, write_model_folde
 
 from intelligent_model_router.config import type_names
 from intelligent_model_router.engine import FakeEngine, ModelError, Score, engine_kind, load_engine
-from intelligent_model_router.engine.laya_engine import LayaEngine, pick_device
+from intelligent_model_router.engine.laya_engine import (
+    QUIET_LOGGERS,
+    LayaEngine,
+    pick_device,
+    quiet_library_notes,
+)
 from intelligent_model_router.engine.output_map import OutputMap
 
 
@@ -207,3 +212,13 @@ def test_engine_kind_refuses_unknown_values():
 def test_fake_engine_refuses_prompts_that_are_not_text():
     with pytest.raises(TypeError, match="got NoneType"):
         FakeEngine().score_many([None])
+
+
+def test_library_notes_are_quiet_before_the_model_loads():
+    """PyTorch's "Redirects are currently not supported in MacOs" would print above every route."""
+    import logging
+
+    name = QUIET_LOGGERS[0]
+    logging.getLogger(name).setLevel(logging.NOTSET)
+    quiet_library_notes()
+    assert not logging.getLogger(name).isEnabledFor(logging.WARNING)

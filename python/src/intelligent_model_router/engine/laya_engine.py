@@ -7,6 +7,7 @@ complexity), and the complexity goes through the model's output map. The result 
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 from collections.abc import Sequence
@@ -125,7 +126,18 @@ class LayaEngine:
             raise ModelError(f"the model's answer was not in the expected shape ({err!r})") from err
 
 
+# Loggers whose notes mean nothing to a person routing prompts. On macOS, PyTorch warns on import that
+# "Redirects are currently not supported", which would print above every `imr route`.
+QUIET_LOGGERS = ("torch.distributed.elastic.multiprocessing.redirects",)
+
+
+def quiet_library_notes() -> None:
+    for name in QUIET_LOGGERS:
+        logging.getLogger(name).setLevel(logging.ERROR)
+
+
 def _load_agent(folder: Path, device: str) -> Any:
+    quiet_library_notes()
     try:
         import laya
     except ImportError as err:  # pragma: no cover - laya is a dependency

@@ -3,7 +3,7 @@
 #
 #   ./setup.sh            training and upload tools (enough for ./start_training.sh, ./publish_model.sh)
 #   ./setup.sh --label    also the judge SDKs, for the labelling scripts
-#   ./setup.sh --dev      everything plus the test tools (sh scripts/check.sh)
+#   ./setup.sh --dev      everything, the library and the test tools (sh scripts/check.sh)
 set -eu
 cd "$(dirname "$0")"
 
@@ -27,6 +27,10 @@ done
 echo "==> Installing training[$EXTRAS] into .venv"
 .venv/bin/python -m pip install --quiet --upgrade pip
 .venv/bin/python -m pip install --quiet -e "training[$EXTRAS]"
+if [ "${1:-}" = "--dev" ]; then
+  echo "==> Installing the library, python[dev], into .venv"
+  .venv/bin/python -m pip install --quiet -e "python[dev]"
+fi
 
 .venv/bin/python - <<'PY'
 import torch
@@ -37,4 +41,4 @@ if not (mps or cuda):
     print("    No GPU found: training will run on the CPU and take much longer.")
 PY
 [ -f .env ] || { cp .env.example .env 2>/dev/null && echo "==> Created .env from .env.example (fill in only the keys you need)"; } || true
-echo "==> Ready. Next: ./start_training.sh"
+if [ "${1:-}" = "--dev" ]; then echo "==> Ready. Next: sh scripts/check.sh"; else echo "==> Ready. Next: ./start_training.sh"; fi

@@ -580,3 +580,26 @@ Code; here that is `imr claude …`, and `imr run` is one prompt for any tool. `
 - **`imr openai run` refuses an `OPENAI_BASE_URL` that points elsewhere** and says to make it the
   upstream, rather than quietly sending a gateway's traffic to OpenAI. It sets both `OPENAI_BASE_URL`
   and `OPENAI_API_BASE`, since older tools read the second.
+
+### The library: docs, CI and packaging (Phase 9, 2026-12-07)
+- **The code writes the reference docs.** `scripts/gen_docs.py` writes the command reference, every
+  setting and environment variable, the profiles, the model list and the types into the docs, and
+  writes `python/README.md` (the PyPI page) from `README.md` with each relative link made absolute, so
+  links work on PyPI. A test fails when any of it is stale, and another when a link or anchor leads
+  nowhere.
+- **One version, kept in the code.** `__version__` in the package is read by the build; the Claude
+  Code plugin's version must equal it (tested). 0.1.0 for the first release.
+- **The tests never touch the person's own settings.** Every test runs with `IMR_*` cleared and
+  `IMR_CONFIG_HOME` and `IMR_STATE_HOME` in a temporary folder.
+- **Windows runs the same suite**, less the tests whose stand-ins are shell scripts and the checks of
+  POSIX file modes (marked `posix_only`). The code paths they cover are the same on every system.
+- **CI never downloads the model or calls a paid API.** The stand-in engine runs the tests; the real
+  model is checked by a job started by hand (it downloads about 840 MB). The full matrix is 3 systems
+  x 3 Pythons. While the repository is private these minutes are billed (macOS at 10x, Windows at 2x);
+  CI runs only when a push touches the library, and a newer push cancels the older run.
+- **The clean-install job tests the wheel, not the folder.** It builds, runs `twine check --strict`,
+  installs the wheel into a new environment, runs `imr` from an empty folder, then runs the tests
+  against the installed package.
+- **Releases use PyPI trusted publishing**, with no token stored anywhere, from a `pypi` environment.
+  It is off until the owner sets `PYPI_PUBLISH`, and refuses a tag that is not `v` + the version.
+- **Licences:** the code MIT, the model Apache-2.0 (as on its Hugging Face card).

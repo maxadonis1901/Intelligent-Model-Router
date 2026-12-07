@@ -1,0 +1,167 @@
+# The library's checks. Nothing here downloads the scoring model or calls a paid API: the tests use
+# the stand-in engine and fake APIs on 127.0.0.1. The real-model job runs only when started by hand.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "python/**"
+      - "scripts/**"
+      - "schema/**"
+      - "docs/**"
+      - "integrations/**"
+      - "README.md"
+      - "CONTRIBUTING.md"
+      - "SECURITY.md"
+      - "LICENSE"
+      - "project.json"
+      - ".github/workflows/ci.yml"
+  pull_request:
+    paths:
+      - "python/**"
+      - "scripts/**"
+      - "schema/**"
+      - "docs/**"
+      - "integrations/**"
+      - "README.md"
+      - "CONTRIBUTING.md"
+      - "SECURITY.md"
+      - "LICENSE"
+      - "project.json"
+      - ".github/workflows/ci.yml"
+  workflow_dispatch:
+    inputs:
+      real_model:
+        description: "Also check the real model (downloads about 840 MB; needs the HF_TOKEN secret while the model is private)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  IMR_SKIP_MODEL_TESTS: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUTF8: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install "ruff==0.17.6"   # the version check.sh is run with; raise both together
+      - name: ruff
+        run: |
+          ruff check python
+          ruff format --check python
+          ruff check --config python/pyproject.toml scripts
+          ruff format --check --config python/pyproject.toml scripts
+      - name: JSON files parse
+        run: for f in project.json schema/*.json; do python -m json.tool "$f" > /dev/null || exit 1; done
+
+  test:
+    name: test (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: python/pyproject.toml
+      - name: Use the CPU build of PyTorch on Linux
+        if: runner.os == 'Linux'
+        run: echo "PIP_EXTRA_INDEX_URL=https://download.pytorch.org/whl/cpu" >> "$GITHUB_ENV"
+      - name: Install
+        run: python -m pip install -e "python[dev]"
+      - name: Tests
+        working-directory: python
+        run: python -m pytest -q -ra
+
+  wheel:
+    name: clean install of the built wheel
+    runs-on: ubuntu-latest
+    env:
+      PIP_EXTRA_INDEX_URL: https://download.pytorch.org/whl/cpu
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: python/pyproject.toml
+      - name: Build
+        run: |
+          python -m pip install build twine
+          python -m build -o dist python
+          twine check --strict dist/*
+      - name: Install the wheel into a new environment
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/python -m pip install "$(ls dist/*.whl)[dev]"
+      - name: The installed command works from an empty folder
+        working-directory: ${{ runner.temp }}
+        env:
+          IMR_ENGINE: fake
+          IMR_CONFIG_HOME: ${{ runner.temp }}/config
+          IMR_STATE_HOME: ${{ runner.temp }}/state
+        run: |
+          imr=/tmp/clean/bin/imr
+          version=$($imr --version)
+          echo "$version"
+          test "$version" = "imr $(grep -oP '__version__ = "\K[^"]+' "$GITHUB_WORKSPACE/python/src/intelligent_model_router/__init__.py")"
+          $imr types > /dev/null
+          $imr profile list
+          $imr route --json "fix the failing test in the parser" | /tmp/clean/bin/python -c "import json, sys; d = json.load(sys.stdin); assert d['model'], d; print(d['model'], d['reason'])"
+          $imr config show > /dev/null
+      - name: The tests pass against the installed wheel, not the source folder
+        working-directory: python
+        run: |
+          /tmp/clean/bin/python -c "import intelligent_model_router as m, sys; assert 'site-packages' in m.__file__, m.__file__"
+          /tmp/clean/bin/python -m pytest -q -ra
+
+  real-model:
+    name: the real model
+    if: github.event_name == 'workflow_dispatch' && inputs.real_model
+    runs-on: ubuntu-latest
+    env:
+      IMR_SKIP_MODEL_TESTS: ""
+      PIP_EXTRA_INDEX_URL: https://download.pytorch.org/whl/cpu
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: python/pyproject.toml
+      - run: python -m pip install -e "python[dev]"
+      - name: Download the model at its pinned revision
+        run: imr download
+      - name: The saved vectors match on CPU
+        working-directory: python
+        run: |
+          # The vector tests skip when the model is missing; here that would be a failure.
+          python -c "from intelligent_model_router.engine import ModelSource, is_cached; assert is_cached(ModelSource(offline=True)), 'the model is not where the tests look'"
+          python -m pytest -q -ra tests/test_engine_vectors.py
+      - name: Route a prompt with the real model
+        run: |
+          imr route "rename this variable"
+          imr route "Design a sharded, multi-region rate limiter that stays correct under clock skew"

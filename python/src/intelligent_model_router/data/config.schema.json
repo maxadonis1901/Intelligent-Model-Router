@@ -20,7 +20,7 @@
       "enum": ["proxy", "launcher", "shadow"],
       "description": "How `imr claude` routes Claude Code. proxy (default): every prompt you type, through a local proxy. launcher: the first prompt picks the model for the whole session. shadow: the proxy changes nothing and logs what it would have done, for `imr report`."
     },
-    "tiers": { "$ref": "#/$defs/tiers" },
+    "tiers": { "$ref": "#/$defs/tiers", "description": "Which model answers which part of the complexity scale. Set by the profile; `imr tiers set` changes it." },
     "types": {
       "type": "object",
       "description": "Per-type settings. A type follows the tiers unless set here: always one model, at least and/or at most a model, or its own tiers. null removes a setting made by a lower layer.",
@@ -52,6 +52,7 @@
     "unsure": {
       "type": "object",
       "additionalProperties": false,
+      "description": "What happens when the model is not sure how hard a prompt is.",
       "properties": {
         "below_confidence": {
           "type": "number",
@@ -138,7 +139,7 @@
       "additionalProperties": false,
       "description": "The decision log, for `imr why` and `imr report`. Off by default. It keeps the scores, the model and the reason; the prompt text only if `prompts` is true.",
       "properties": {
-        "enabled": { "type": "boolean" },
+        "enabled": { "type": "boolean", "description": "Keep the decision log. `imr config set log.enabled true` turns it on." },
         "prompts": { "type": "boolean", "description": "Also keep each prompt's text. Off by default." },
         "path": { "type": ["string", "null"], "description": "The log file. Default: decisions.jsonl in the state folder (see `imr config path`)." }
       }
@@ -188,8 +189,9 @@
     "model_source": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Where the scoring model comes from. Your own settings only: a project file may not set it.",
       "properties": {
-        "repo": { "type": "string", "pattern": "^[^/\\s]+/[^/\\s]+$" },
+        "repo": { "type": "string", "pattern": "^[^/\\s]+/[^/\\s]+$", "description": "The Hugging Face repository the model is downloaded from, as owner/name." },
         "revision": {
           "type": "string",
           "minLength": 1,

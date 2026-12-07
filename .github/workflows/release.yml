@@ -1,0 +1,55 @@
+# Publishes the library to PyPI when a GitHub release is published, with PyPI's trusted publishing:
+# no token is stored anywhere. It stays off until the owner sets the repository variable
+# PYPI_PUBLISH to "true" (Settings > Secrets and variables > Actions > Variables) after adding this
+# workflow as a trusted publisher on PyPI. docs/RUNBOOK.md has the steps.
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: vars.PYPI_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: The release tag matches the package version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(grep -oP '__version__ = "\K[^"]+' python/src/intelligent_model_router/__init__.py)
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::the release is $TAG but the package says $version; tag it v$version"
+            exit 1
+          fi
+      - name: Build
+        run: |
+          python -m pip install build twine
+          python -m build -o dist python
+          twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/intelligent-model-router/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

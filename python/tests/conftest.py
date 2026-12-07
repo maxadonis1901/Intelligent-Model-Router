@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -12,6 +13,8 @@ from intelligent_model_router.config import type_names
 
 REPO = Path(__file__).resolve().parents[2]
 IN_REPO = (REPO / "project.json").is_file()
+# The fake programs some tests start are shell scripts, and Windows has no owner-only file modes.
+posix_only = pytest.mark.skipif(os.name == "nt", reason="needs a POSIX shell and file modes")
 
 
 class WordTokenizer:
@@ -95,6 +98,10 @@ def model_folder(tmp_path: Path) -> Path:
 
 
 @pytest.fixture(autouse=True)
-def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("IMR_ENGINE", "IMR_DEVICE"):
-        monkeypatch.delenv(name, raising=False)
+def _clean_env(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> None:
+    """No test reads or writes the settings, log or state of the person running the tests."""
+    for name in [n for n in os.environ if n.startswith("IMR_") and n != "IMR_SKIP_MODEL_TESTS"]:
+        monkeypatch.delenv(name)
+    home = tmp_path_factory.mktemp("imr-home")
+    monkeypatch.setenv("IMR_CONFIG_HOME", str(home / "config"))
+    monkeypatch.setenv("IMR_STATE_HOME", str(home / "state"))

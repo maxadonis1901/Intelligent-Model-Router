@@ -83,7 +83,15 @@ phase (the plan is kept locally).
   `imr openai upstream` for another API, `imr doctor` checks it. Chat Completions and Responses, streamed
   or not, fallback before the reply starts; tested against a fake OpenAI API (no paid call). How to use
   it: `docs/OTHER-TOOLS.md`.
-- Next: Phase 9 (docs, CI, packaging).
+- Phase 9 (docs, CI, packaging): done. `README.md` with the two-command start and the honest results;
+  `docs/CONFIG.md`, `CLI.md`, `CLAUDE-CODE.md`, `TYPES.md`, `OTHER-TOOLS.md`, `ROADMAP.md`;
+  `CONTRIBUTING.md`, `SECURITY.md`, `LICENSE` (MIT). The reference parts of the docs and the PyPI
+  readme are written from the code by `scripts/gen_docs.py`; tests fail when they are stale or a link
+  leads nowhere. CI (`.github/workflows/ci.yml`): lint, the tests on Linux, macOS and Windows with
+  Python 3.11 to 3.13 (the stand-in engine, no download), a clean install of the built wheel, and a
+  hand-run job for the real model. `release.yml` publishes to PyPI with trusted publishing, off until
+  `PYPI_PUBLISH` is set. Version 0.1.0.
+- Next: Phase 10 (release), the owner's steps in `docs/RUNBOOK.md` section 10.
 
 ## Rulings (decisions made while carrying out the plan)
 Each line: what was decided, why, and what it costs if wrong.

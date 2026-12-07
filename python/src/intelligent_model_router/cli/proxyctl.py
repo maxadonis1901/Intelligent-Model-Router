@@ -71,13 +71,13 @@ def register(sub: argparse._SubParsersAction) -> None:
     p = sub.add_parser("off", help="pass every request on unchanged, as if the proxy were not there")
     p.set_defaults(run=turn_off)
     p = sub.add_parser("pin", help="send every prompt to one model until `imr unpin`")
-    p.add_argument("model")
+    p.add_argument("model", help="haiku, sonnet, opus, fable, or any model id")
     p.set_defaults(run=pin)
     p = sub.add_parser("unpin", help="route prompts again after `imr pin`")
     p.set_defaults(run=unpin)
 
     p = sub.add_parser("status", help="is the proxy running, and where did the last prompts go")
-    p.add_argument("--json", action="store_true")
+    p.add_argument("--json", action="store_true", help="as JSON, for scripts")
     p.set_defaults(run=status)
 
     p = sub.add_parser("statusline", help="the line for Claude Code's status bar (reads its JSON on stdin)")
@@ -97,7 +97,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     q = ps.add_parser("stop", help="stop it")
     q.set_defaults(run=proxy_stop)
     q = ps.add_parser("status", help="the same as imr status")
-    q.add_argument("--json", action="store_true")
+    q.add_argument("--json", action="store_true", help="as JSON, for scripts")
     q.set_defaults(run=status)
     p.set_defaults(run=status, json=False)
 

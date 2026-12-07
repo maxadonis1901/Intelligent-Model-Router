@@ -49,6 +49,9 @@ if [ -d python ]; then
     run "library: ruff check" "$PY" -m ruff check python
     run "library: ruff format" "$PY" -m ruff format --check python
     run "library: pytest" "$PY" -m pytest -q python/tests
+    # scripts/ holds the docs generator; it follows the library's style.
+    run "scripts: ruff check" "$PY" -m ruff check --config python/pyproject.toml scripts
+    run "scripts: ruff format" "$PY" -m ruff format --check --config python/pyproject.toml scripts
   fi
 fi
 

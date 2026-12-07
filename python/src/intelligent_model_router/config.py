@@ -561,42 +561,40 @@ def scope_path(scope: Scope, *, cwd: str | Path | None = None, env: Mapping[str,
     raise ValueError(f"unknown scope '{scope}'; use 'user' or 'project'")
 
 
+# Environment variables that set one setting each: name -> (the setting's path, how the value is read).
+# "text" as given, "number" a decimal, "whole" an integer, "flag" 1/0, true/false, yes/no or on/off.
+ENV_SETTINGS: dict[str, tuple[tuple[str, ...], str]] = {
+    "IMR_PROFILE": (("profile",), "text"),
+    "IMR_TARGET": (("target",), "text"),
+    "IMR_MODE": (("mode",), "text"),
+    "IMR_DEFAULT_MODEL": (("default_model",), "text"),
+    "IMR_TYPE_MIN_CONFIDENCE": (("type_min_confidence",), "number"),
+    "IMR_UNSURE_BELOW": (("unsure", "below_confidence"), "number"),
+    "IMR_UNSURE_ACTION": (("unsure", "action"), "text"),
+    "IMR_UNSURE_CUT": (("unsure", "cut"), "flag"),
+    "IMR_STEP_DOWN": (("session", "step_down"), "text"),
+    "IMR_FOLLOWUPS": (("session", "followups"), "flag"),
+    "IMR_LOG": (("log", "enabled"), "flag"),
+    "IMR_LOG_PROMPTS": (("log", "prompts"), "flag"),
+    "IMR_LOG_PATH": (("log", "path"), "text"),
+    "IMR_PORT": (("proxy", "port"), "whole"),
+    "IMR_UPSTREAM": (("proxy", "upstream"), "text"),
+    "IMR_PROXY_IDLE": (("proxy", "idle_minutes"), "number"),
+    "IMR_OPENAI_UPSTREAM": (("proxy", "openai", "upstream"), "text"),
+    "IMR_COMMAND": (("command",), "text"),
+    "IMR_MODEL_REPO": (("model_source", "repo"), "text"),
+    "IMR_MODEL_REVISION": (("model_source", "revision"), "text"),
+    "IMR_MODEL_PATH": (("model_source", "path"), "text"),
+    "IMR_DEVICE": (("model_source", "device"), "text"),
+    "IMR_OFFLINE": (("model_source", "offline"), "flag"),
+}
+_TRUE = ("1", "true", "yes", "on")
+_FALSE = ("0", "false", "no", "off", "")
+
+
 def _env_layer(env: Mapping[str, str]) -> tuple[dict, list[str]]:
     data: dict = {}
     problems: list[str] = []
-
-    def number(name):
-        try:
-            return float(env[name])
-        except ValueError:
-            problems.append(f"environment {name}: '{env[name]}' is not a number")
-            return None
-
-    def flag(name):
-        value = env[name].strip().lower()
-        if value in ("1", "true", "yes", "on"):
-            return True
-        if value in ("0", "false", "no", "off", ""):
-            return False
-        problems.append(f"environment {name}: '{env[name]}' should be 1/0 or true/false")
-        return None
-
-    plain = {"IMR_PROFILE": ("profile",), "IMR_TARGET": ("target",), "IMR_DEFAULT_MODEL": ("default_model",)}
-    plain |= {"IMR_MODE": ("mode",)}
-    plain |= {"IMR_COMMAND": ("command",), "IMR_UNSURE_ACTION": ("unsure", "action")}
-    plain |= {f"IMR_MODEL_{k.upper()}": ("model_source", k) for k in ("repo", "revision", "path")}
-    plain |= {"IMR_DEVICE": ("model_source", "device"), "IMR_STEP_DOWN": ("session", "step_down")}
-    plain |= {"IMR_LOG_PATH": ("log", "path")}
-    plain |= {"IMR_UPSTREAM": ("proxy", "upstream"), "IMR_OPENAI_UPSTREAM": ("proxy", "openai", "upstream")}
-    numbers = {
-        "IMR_TYPE_MIN_CONFIDENCE": ("type_min_confidence",),
-        "IMR_UNSURE_BELOW": ("unsure", "below_confidence"),
-        "IMR_PROXY_IDLE": ("proxy", "idle_minutes"),
-    }
-    whole = {"IMR_PORT": ("proxy", "port")}
-    flags = {"IMR_OFFLINE": ("model_source", "offline"), "IMR_UNSURE_CUT": ("unsure", "cut")}
-    flags |= {"IMR_LOG": ("log", "enabled"), "IMR_LOG_PROMPTS": ("log", "prompts")}
-    flags |= {"IMR_FOLLOWUPS": ("session", "followups")}
 
     def put(path, value):
         node = data
@@ -604,21 +602,28 @@ def _env_layer(env: Mapping[str, str]) -> tuple[dict, list[str]]:
             node = node.setdefault(k, {})
         node[path[-1]] = value
 
-    for name, path in plain.items():
-        if name in env:
-            put(path, env[name])
-    for name, path in numbers.items():
-        if name in env and (value := number(name)) is not None:
-            put(path, value)
-    for name, path in whole.items():
-        if name in env:
+    for name, (path, kind) in ENV_SETTINGS.items():
+        if name not in env:
+            continue
+        raw = env[name]
+        if kind == "text":
+            put(path, raw)
+        elif kind == "number":
             try:
-                put(path, int(env[name]))
+                put(path, float(raw))
             except ValueError:
-                problems.append(f"environment {name}: '{env[name]}' is not a whole number")
-    for name, path in flags.items():
-        if name in env and (value := flag(name)) is not None:
-            put(path, value)
+                problems.append(f"environment {name}: '{raw}' is not a number")
+        elif kind == "whole":
+            try:
+                put(path, int(raw))
+            except ValueError:
+                problems.append(f"environment {name}: '{raw}' is not a whole number")
+        elif raw.strip().lower() in _TRUE:
+            put(path, True)
+        elif raw.strip().lower() in _FALSE:
+            put(path, False)
+        else:
+            problems.append(f"environment {name}: '{raw}' should be 1/0 or true/false")
     if "IMR_TIERS" in env:
         try:
             put(("tiers",), parse_tiers(env["IMR_TIERS"]))
