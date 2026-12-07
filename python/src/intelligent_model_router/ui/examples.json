@@ -1,0 +1,33 @@
+{
+  "$comment": "Sample prompts for the settings page: the model scores them when the page opens, and the page shows the ones on each side of a tier line while you drag it. Rules are also tried on them. Ordered roughly from easy to hard, across many types.",
+  "prompts": [
+    "thanks, that works",
+    "what are my upcoming tasks?",
+    "Translate 'Where is the train station?' into Spanish.",
+    "Fix the typo in the README heading.",
+    "Rename the variable `usr` to `user` in this function.",
+    "What does HTTP status 409 mean?",
+    "Summarise this changelog in three bullet points.",
+    "Write a commit message for these changes.",
+    "Add a loading spinner to the submit button.",
+    "List the files in this folder that were changed today.",
+    "Write a SQL query for the ten customers with the most orders last month.",
+    "Explain what this regular expression matches: ^\\d{3}-\\d{4}$",
+    "Add unit tests for the date parsing helper, including leap years.",
+    "Why does this React component render twice on every keystroke?",
+    "Write a GitHub Actions workflow that runs the tests on Linux and macOS.",
+    "Extract every invoice number and amount from this email as JSON.",
+    "Review this pull request for bugs and missing error handling.",
+    "Our Docker build takes twelve minutes; find what makes it slow and fix it.",
+    "Refactor the payment module so each provider is a plugin.",
+    "The integration tests fail only on CI, about one run in five. Find out why.",
+    "Write a short story about a lighthouse keeper who receives letters from the future.",
+    "Explain the trade-offs between optimistic and pessimistic locking for our booking system.",
+    "Migrate the user table to a new schema with zero downtime on a 2 TB Postgres database.",
+    "Audit this OAuth login flow for security problems and explain how each could be exploited.",
+    "Prove that this scheduling heuristic is within a factor of two of optimal.",
+    "Design the architecture for multi-region active-active writes with conflict resolution.",
+    "Find the memory leak in this long-running Go service from these heap profiles and fix it.",
+    "Design a lock-free queue for many producers and one consumer, and prove it correct."
+  ]
+}

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <title>Model routing settings</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#line-heading">Skip to the routing line</a>
+
+  <header class="top">
+    <div class="top-row">
+      <div>
+        <h1>Model routing</h1>
+        <p class="lede">Easy prompts go to cheaper models and hard ones to the strongest. Drag a line to choose where each model takes over.</p>
+      </div>
+      <div class="top-actions">
+        <div class="scope" role="radiogroup" aria-label="Which settings to edit">
+          <button type="button" role="radio" data-scope="user" aria-checked="true">Your settings</button>
+          <button type="button" role="radio" data-scope="project" aria-checked="false">This project</button>
+        </div>
+        <button type="button" class="button quiet" id="close">Close page</button>
+      </div>
+    </div>
+    <p class="file" id="file" aria-live="polite"></p>
+    <p class="notice" id="shadowed" hidden></p>
+  </header>
+
+  <div class="layout">
+    <main id="main">
+      <section aria-labelledby="profiles-heading">
+        <h2 id="profiles-heading">Start from a profile</h2>
+        <div class="profiles" id="profiles" role="radiogroup" aria-labelledby="profiles-heading"></div>
+        <p class="custom" id="custom" hidden></p>
+      </section>
+
+      <section aria-labelledby="line-heading">
+        <h2 id="line-heading" tabindex="-1">Who takes what</h2>
+        <p class="hint">Every prompt gets a score from 0 (trivial) to 1 (expert). Each model takes the prompts in its stretch of the line.</p>
+        <div class="figure" id="figure">
+          <div class="bar" id="bar"></div>
+          <div class="handles" id="handles"></div>
+          <div class="ruler" id="ruler" aria-hidden="true"></div>
+          <div class="dots" id="dots" aria-hidden="true"></div>
+          <div class="tip" id="tip" role="tooltip" hidden></div>
+        </div>
+        <p class="callout" id="callout" aria-live="polite"></p>
+
+        <table class="tiers" id="tiers">
+          <caption class="sr-only">The models on the line, from the easiest prompts to the hardest</caption>
+          <thead>
+            <tr><th scope="col"><span class="sr-only">Colour</span></th><th scope="col">Model</th><th scope="col">Takes scores</th><th scope="col" class="num">Share</th><th scope="col" class="num">Price per million tokens, in and out</th><th scope="col"><span class="sr-only">Remove</span></th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <div class="add-tier">
+          <label for="add-model">Add a model to the line</label>
+          <select id="add-model"></select>
+        </div>
+
+        <div class="mix" id="mix"></div>
+
+        <details class="samples" id="samples">
+          <summary>Sample prompts and where they go</summary>
+          <p class="hint" id="samples-note"></p>
+          <table><thead><tr><th scope="col">Prompt</th><th scope="col" class="num">Score</th><th scope="col">Model</th></tr></thead><tbody></tbody></table>
+        </details>
+      </section>
+
+      <section aria-labelledby="types-heading">
+        <h2 id="types-heading">Prompt types</h2>
+        <p class="hint">Most types follow the line above. Set a type when it always needs one model, or never less than one.</p>
+        <div class="types-tools">
+          <label class="search"><span class="sr-only">Find a type</span><input type="search" id="type-search" placeholder="Find a type" autocomplete="off"></label>
+          <label class="check"><input type="checkbox" id="type-set-only"> Only types with a setting</label>
+        </div>
+        <div id="types"></div>
+      </section>
+
+      <section aria-labelledby="rules-heading">
+        <h2 id="rules-heading">Rules for words in a prompt</h2>
+        <p class="hint">Checked first, from the top. A rule applies when its words appear anywhere in the prompt, in any case. You can write a regular expression, such as <code>migrat(e|ion)</code>.</p>
+        <p class="inherited" id="rules-inherited" hidden></p>
+        <ol class="rules" id="rules"></ol>
+        <button type="button" class="button" id="add-rule">Add a rule</button>
+      </section>
+
+      <section aria-labelledby="fallbacks-heading">
+        <h2 id="fallbacks-heading">When a model can't be used</h2>
+        <p class="hint">If a model is not on your plan, is overloaded or hits a rate limit, the next model in its list takes the prompt. Nothing is tried twice.</p>
+        <div class="fallbacks" id="fallbacks"></div>
+      </section>
+
+      <section aria-labelledby="recent-heading">
+        <h2 id="recent-heading">Your recent prompts</h2>
+        <div id="recent"></div>
+      </section>
+    </main>
+
+    <aside class="try" aria-labelledby="try-heading">
+      <h2 id="try-heading">Try a prompt</h2>
+      <p class="hint">See where a prompt goes with the settings on this page. Nothing is sent to any model.</p>
+      <form id="try-form">
+        <label for="try-text" class="sr-only">Prompt</label>
+        <textarea id="try-text" rows="5" placeholder="Fix the flaky login test"></textarea>
+        <div class="try-row">
+          <button type="submit" class="button primary">Route it</button>
+          <span class="keys" aria-hidden="true">Ctrl+Enter</span>
+        </div>
+      </form>
+      <div id="try-result" aria-live="polite"></div>
+    </aside>
+  </div>
+
+  <div class="savebar" id="savebar" hidden>
+    <div class="savebar-row">
+      <p id="save-status"></p>
+      <div class="savebar-actions">
+        <button type="button" class="button quiet" id="discard">Discard changes</button>
+        <button type="button" class="button primary" id="review">Review and save</button>
+      </div>
+    </div>
+    <ul class="problems" id="problems" hidden></ul>
+  </div>
+
+  <dialog id="review-dialog" aria-labelledby="review-heading">
+    <form method="dialog" class="dialog">
+      <h2 id="review-heading">Save these changes?</h2>
+      <p class="hint" id="review-file"></p>
+      <ul class="changes" id="review-changes"></ul>
+      <p class="error" id="review-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="button quiet" id="review-back">Keep editing</button>
+        <button type="button" class="button quiet" id="review-reload" hidden>Load the file again</button>
+        <button type="button" class="button primary" id="review-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <p id="toast-text"></p>
+    <button type="button" class="button quiet" id="toast-undo" hidden>Undo</button>
+  </div>
+</body>
+</html>

@@ -88,8 +88,19 @@ def test_help_lists_every_command_group_and_exit_code(env):
     text = parser().format_help()
     for code, meaning in EXIT_CODES.items():
         assert f"{code:<4}{meaning}" in text
-    for name in ("setup", "claude", "doctor", "route", "pin", "uninstall-hooks"):
+    for name in ("setup", "claude", "doctor", "route", "pin", "settings", "uninstall-hooks"):
         assert name in text
+
+
+def test_every_command_is_in_exactly_one_help_group():
+    import argparse
+
+    from intelligent_model_router.cli import GROUPS
+
+    sub = next(a for a in parser()._actions if isinstance(a, argparse._SubParsersAction))
+    commands = {p.prog.split()[-1] for p in sub.choices.values()}  # an alias names the command it is for
+    grouped = [name for _, names in GROUPS for name in names]
+    assert sorted(grouped) == sorted(commands) and len(grouped) == len(set(grouped))
 
 
 def test_no_command_points_a_new_user_to_setup(env):
@@ -495,6 +506,63 @@ def test_serve_rejects_bad_requests(served, body, status):
 
 def test_serve_unknown_path_is_404(served):
     assert ask(served, "POST", "/nope", {"prompt": "x"})[0] == 404
+
+
+# ---------------------------------------------------------------------------------- settings page
+
+
+def test_settings_page_on_a_port_in_use_is_a_clear_error(env):
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        r = imr(env, "settings", "--no-open", "--port", str(busy.getsockname()[1]))
+    assert r.code == PROXY
+    assert "cannot listen on 127.0.0.1" in r.err and "--port" in r.err
+
+
+def test_settings_page_serves_until_closed_from_the_page(env, work, monkeypatch):
+    from intelligent_model_router.cli import page
+    from intelligent_model_router.ui import server as ui_server
+
+    started: list = []
+    real_init = ui_server.Server.__init__
+
+    def remember(self, *a, **k):
+        real_init(self, *a, **k)
+        started.append(self)
+
+    monkeypatch.setattr(ui_server.Server, "__init__", remember)
+    opened: list[str] = []
+    monkeypatch.setattr(page, "_open", lambda url: opened.append(url) or True)
+    result: list[Run] = []
+    thread = threading.Thread(target=lambda: result.append(imr(env, "settings", "--project", cwd=work)))
+    thread.start()
+    for _ in range(200):
+        if started and opened:
+            break
+        threading.Event().wait(0.02)
+    srv = started[0]
+    assert opened == [srv.url + "?scope=project"]
+    conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=10)
+    conn.request("POST", f"/{srv.token}/api/quit", body=b"{}", headers={"Content-Type": "application/json"})
+    assert conn.getresponse().status == 200
+    conn.close()
+    thread.join(timeout=10)
+    assert not thread.is_alive()
+    r = result[0]
+    assert r.code == 0 and srv.url in r.out and "Settings page closed." in r.out
+
+
+def test_settings_page_opens_even_when_your_settings_are_broken(env, monkeypatch):
+    from intelligent_model_router.cli import page
+    from intelligent_model_router.ui import server as ui_server
+
+    Path(env["IMR_CONFIG_HOME"]).mkdir(parents=True)
+    (Path(env["IMR_CONFIG_HOME"]) / "config.json").write_text("{ broken")
+    monkeypatch.setattr(ui_server.Server, "serve_forever", lambda self: self.stopped.set())
+    monkeypatch.setattr(page, "_open", lambda url: True)
+    r = imr(env, "settings")
+    assert r.code == 0 and "your settings have problems" in r.err
 
 
 # ---------------------------------------------------------------------------------- setup

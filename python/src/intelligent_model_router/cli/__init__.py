@@ -25,14 +25,14 @@ GROUPS = (
     ("Start", ("setup", "claude", "doctor")),
     ("While you work", ("status", "on", "off", "pin", "unpin", "run")),
     ("Prompts", ("route", "score", "test", "why", "report")),
-    ("Settings", ("config", "profile", "tiers", "types", "rules", "fallback", "models")),
+    ("Settings", ("settings", "config", "profile", "tiers", "types", "rules", "fallback", "models")),
     ("Running parts", ("proxy", "serve", "download", "statusline", "uninstall-hooks")),
 )
 
 
 def parser() -> argparse.ArgumentParser:
     from intelligent_model_router import __version__
-    from intelligent_model_router.cli import doctor, proxyctl, scoring, serve, settings, setup
+    from intelligent_model_router.cli import doctor, page, proxyctl, scoring, serve, settings, setup
 
     p = argparse.ArgumentParser(
         prog="imr",
@@ -42,7 +42,7 @@ def parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--version", action="version", version=f"imr {__version__}")
     sub = p.add_subparsers(dest="command", metavar="COMMAND")
-    for module in (setup, proxyctl, scoring, settings, serve, doctor):
+    for module in (setup, proxyctl, scoring, page, settings, serve, doctor):
         module.register(sub)
     p.usage = "imr COMMAND [options]   (imr COMMAND --help for each)"
     return p

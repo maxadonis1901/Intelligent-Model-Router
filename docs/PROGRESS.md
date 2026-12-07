@@ -64,7 +64,13 @@ phase (the plan is kept locally).
   start/stop/restart`, `serve`, `download`, `statusline`, `uninstall-hooks`. Fixed exit codes. A shadow
   mode that only logs what routing would do. 62 tests drive the command end to end with a fake model
   and a fake `claude`.
-- Next: Phase 6 (the settings page).
+- Phase 6 (the settings page): done. `imr settings` opens a page in the browser for your settings or
+  this project's: choose a profile, drag the lines between models (or move them with the arrow keys)
+  and see where sample prompts land and what a mix of prompts would cost, set prompt types, rules for
+  words and fallbacks, and try any prompt. Nothing is written until Review and save; a file changed by
+  hand meanwhile is never overwritten; Undo after saving. Served on 127.0.0.1 behind a random token.
+  Driven in headless Chromium in both themes and on a phone-sized window (`tests/test_ui_browser.py`).
+- Next: Phase 7 (the plugin with MCP).
 
 ## Rulings (decisions made while carrying out the plan)
 Each line: what was decided, why, and what it costs if wrong.

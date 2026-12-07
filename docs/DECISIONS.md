@@ -478,3 +478,36 @@ Departs from brief: yes, one point: settings layering. Proxy settings skip the p
 Departs from brief: yes, in names only. The brief's `init` is `imr setup` (`imr init` still works) and
 `types clear` is `types reset` (`clear` still works). The brief's `run` passes extra arguments to Claude
 Code; here that is `imr claude …`, and `imr run` is one prompt for any tool. `mcp` comes in Phase 7.
+
+### The library: the settings page (Phase 6, 2026-12-07)
+- **`imr settings` is a page in the browser, served by imr itself.** No web framework and nothing
+  loaded from anywhere else: the standard library's HTTP server, one HTML file, one stylesheet and one
+  script, all in the package. It stops when it is closed from the page or with Ctrl+C.
+- **Only the browser imr opened can use it.** It listens on 127.0.0.1 only; every address starts with
+  a random token made for that run (anything else is 404); a Host other than this machine is refused
+  (DNS rebinding); a change must come from the page itself (same origin, a JSON body, which a plain
+  form on another site cannot send). The Content-Security-Policy allows the page's own files only, and
+  the page sets no inline styles, so it needs no `unsafe-inline`.
+- **What the page shows is what routing does.** Every number on it comes from the same `load_config`
+  and `Policy` that route prompts, run on the draft in memory: the lines, the sample prompts on each
+  side, the cost against sending everything to Opus, a prompt typed in Try, and the last 200 logged
+  prompts routed again. Nothing is written until Review and save, which lists each change first.
+- **A file edited elsewhere is never overwritten.** The page saves with a fingerprint of the file as it
+  read it; if the file changed since (by hand, or `imr config set`), the save is refused and the page
+  offers to load the file again. After a save, Undo writes back what was there.
+- **Edits keep the file small.** A setting moved back to what a lower layer gives (the profile, your
+  own settings under a project's) is removed from the file, not written as a copy; choosing a profile
+  clears the file's own tiers. Values that come from a lower layer are shown with where they come from.
+- **The page opens even when the settings have problems,** so they can be fixed there: it lists them
+  and draws from the layers below. A project file cannot gain `command`, `target`, `model_source`,
+  `proxy` or `log` through the page either; the same check refuses them.
+- **Colours keep to the model, not its position.** Haiku green, Sonnet blue, Opus orange, Fable
+  violet, chosen so neighbouring stretches stay apart for colour-blind readers, with a darker step of
+  each for dark mode. The label on a stretch is white or near-black, whichever reads better; every
+  model's colour reaches 4.5:1 with one of them (a browser test measures it). A stretch too narrow for
+  its name shows none; the table under the line names every model, so colour never carries meaning
+  alone.
+- **The lines work without a mouse.** Each is a slider: arrow keys move it by 0.01, Shift by 0.05,
+  Page Up and Down by 0.10, Home and End to the ends, and each model keeps at least 1% of prompts.
+- **The browser tests are optional.** `pip install 'intelligent-model-router[browser]'` and `playwright
+  install chromium`; without them those tests are skipped and every other test still runs.

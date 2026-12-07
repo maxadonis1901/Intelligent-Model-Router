@@ -176,6 +176,7 @@ imr claude                                  # Claude Code with every typed promp
 
 | When | Command |
 |---|---|
+| Change settings and see what each change does | `imr settings` (a page in your browser; `--project` for this project's) |
 | Is everything right? | `imr doctor` (`--load` also times the model) |
 | Where did the last prompts go? | `imr status`; in Claude Code, the status line |
 | One model for a while | `imr pin opus`, then `imr unpin` |
