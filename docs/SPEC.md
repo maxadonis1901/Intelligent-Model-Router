@@ -421,6 +421,7 @@ Other points:
 - Any number of tiers and any model names, including ones that do not exist yet. Ranges must cover 0 to 1 without gaps, and errors say exactly what is wrong.
 - `command` is the generic adapter: a template such as `my-tool --model {model} {prompt}` so any tool can be launched.
 - **Layering**, lowest to highest: built-in defaults, user config, project config, environment variables, command-line flags.
+  The `proxy` settings (port, upstream address) are the exception: only the user config, environment variables and flags may set them, so a cloned repo cannot send your sign-in elsewhere.
 - **Presets** for Claude Code: balanced, save money, best quality.
 - The default ranges come from the rubric bands. Say in the docs that they are starting points to adjust.
 

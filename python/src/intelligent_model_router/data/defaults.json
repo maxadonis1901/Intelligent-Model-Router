@@ -10,6 +10,7 @@
   "models": {},
   "session": { "step_down": "when_cheaper", "followups": true },
   "log": { "enabled": false, "prompts": false, "path": null },
+  "proxy": { "port": 4747, "upstream": "https://api.anthropic.com", "idle_minutes": 15, "remember_minutes": 60 },
   "command": null,
   "model_source": {
     "repo": "sherwinvishesh/intelligent-model-router-engine",

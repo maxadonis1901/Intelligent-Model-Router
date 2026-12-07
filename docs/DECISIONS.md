@@ -367,3 +367,59 @@ Departs from brief: no.
   `~/Library/Application Support` or `$XDG_STATE_HOME`. A log that cannot be written is reported once and
   never stops routing.
 Departs from brief: yes, one setting: `model_source.variant` became `model_source.device` (SPEC updated).
+
+### The library: the proxy for Claude Code (Phase 4, 2026-12-07)
+- **What is routed: only a prompt the person typed in the main conversation.** The rest of that task
+  (tool results, a compaction, Claude Code retrying the same request) goes to the same model, so a task
+  never changes model halfway and its cache stays warm. These pass on unchanged: background calls (sent
+  without tools, like titles), subagents (Claude Code or the agent file picks their model), token
+  counting, every other path, and every request while the proxy is off. Only `model` and the matching
+  `output_config.effort` are changed; the history is never edited.
+- **Subagents are told apart by the prompt id.** A subagent's conversation starts under the prompt id of
+  the person's prompt that started it, which another conversation already owns. A new prompt id is the
+  person, even when the tools changed (an MCP server added, then `/clear`). Without prompt ids
+  (`claude -p`) a subagent is told apart by its tools, which differ from the main agent's.
+- **After a compaction the task carries on.** Claude Code goes on in a new conversation that starts with
+  the summary, under the same prompt id and with the same tools. It keeps the task's model and the
+  summary is not scored. A subagent shares the prompt id but not the tools, so it is never taken for this.
+- **Fallback only before anything has been streamed.** "Not available" (404, 403) marks the model
+  unavailable for `proxy.remember_minutes` (60), and later prompts skip it. "Busy" (529, an
+  `overloaded_error` event before the first content, or a 429 that is not about money) sends this prompt
+  to the next model only. A spend cap and every other error go back to Claude Code unchanged, since
+  another model would hit them too. The status line then reads `opus (fable busy)` or
+  `opus (fable unavailable)`.
+- **Fail open.** If the proxy's own routing fails, the request goes on unchanged; if the model cannot
+  run, the default model answers (`Router(fail_open=True)`). If the API cannot be reached, Claude Code
+  gets an API-shaped 502, so it shows its usual error and retries.
+- **Proxy settings come only from your own settings file or the environment** (`proxy.port` 4747,
+  `proxy.upstream`, `proxy.idle_minutes` 15, `proxy.remember_minutes` 60; `IMR_PORT`, `IMR_UPSTREAM`,
+  `IMR_PROXY_IDLE`). A project file in a cloned repo could otherwise send your sign-in to someone else's
+  address, so a project file that sets them is refused with a plain message. Routing settings are read
+  again within 2 seconds of a file changing, before the next prompt; settings with problems keep the old
+  ones in use and the status says why.
+- **`imr on`, `off`, `pin` and `unpin` work through a small control file** in the state folder, read at
+  most once a second, so a change applies from the next prompt without a restart. The proxy writes a
+  status file next to it: whether it runs, its port, the profile, each Claude Code session's status
+  line and the last 5 decisions. Neither file ever holds a prompt, a reply or a credential; both are
+  readable by the owner only. The model is unloaded after `idle_minutes` without a prompt and loaded
+  again at the next one.
+- **Python's standard library only for HTTP** (`ThreadingHTTPServer` on HTTP/1.1, and `http.client` with
+  a pool of 8 kept-alive connections). One local user and one upstream need nothing more, and the
+  package adds no dependency beyond PyTorch and laya. Streams are passed on chunk by chunk as they
+  arrive. If this ever needs many more connections, the HTTP side can move to asyncio without changing
+  the routing side (`Proxy`), which knows nothing about HTTP.
+- **Safety limits.** The proxy listens on 127.0.0.1 only. Its own pages (`/_imr/health`,
+  `/_imr/status`) answer only when the Host is this machine and there is no `Origin` header, so a web
+  page cannot read them. Any other request with an `Origin` header is refused (403): Claude Code never
+  sends one and a web page always does, so a page cannot spend your sign-in through the proxy. Requests
+  over 100 MB are refused (413), and a request cut short is never sent on. Sign-in headers pass through
+  as they came and are never stored or logged; `-v` logs one line per routed prompt, without its text.
+- **A changed request is written with ASCII escapes.** It is the same JSON, and a lone surrogate (a tool
+  output cut through an emoji, which Claude Code sends as `\ud83d`) is written back as it came instead
+  of stopping routing for the rest of that conversation.
+- **Start-up skips the host's full-name lookup.** Python's `HTTPServer` looks up the machine's full
+  name when it binds; on this Mac that took 35 seconds. The name is only used for CGI, so it is skipped.
+- **`./test_proxy.sh` is the owner's check with the real Claude Code** (3 prompts, own state folder,
+  the proxy stopped at the end). With the real model the three prompts score 0.02 (haiku), 0.46 (sonnet)
+  and 0.93 (fable) on the balanced profile.
+Departs from brief: yes, one point: settings layering. Proxy settings skip the project file (SPEC updated).

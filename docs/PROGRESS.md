@@ -52,7 +52,13 @@ phase (the plan is kept locally).
   follow-ups keep the task's level, a step down waits until the cache maths says it pays, pin, clear),
   and the decision log (`log.py`, off by default, no prompt text unless asked). `model_source.device`
   replaces `variant`.
-- Next: Phase 4 (the local proxy for Claude Code).
+- Phase 4 (the proxy for Claude Code): done. `python -m intelligent_model_router.proxy` listens on
+  127.0.0.1:4747; Claude Code runs with `ANTHROPIC_BASE_URL` set to it. Each typed prompt is routed, the
+  rest of its task keeps the model, background calls, subagents and other paths pass on unchanged.
+  Fallback before streaming (Fable to Opus), fail open, on/off/pin through a control file, a status
+  file, settings reload. Tested against a fake API (no paid call). The owner's check with the real
+  Claude Code: `./test_proxy.sh` (`docs/RUNBOOK.md`, step 8).
+- Next: Phase 5 (setup and the command line: `imr on/off/pin/status/proxy`).
 
 ## Rulings (decisions made while carrying out the plan)
 Each line: what was decided, why, and what it costs if wrong.

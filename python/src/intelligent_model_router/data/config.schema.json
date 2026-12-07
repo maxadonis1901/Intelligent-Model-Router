@@ -139,6 +139,17 @@
         "path": { "type": ["string", "null"], "description": "The log file. Default: decisions.jsonl in the state folder (see `imr config path`)." }
       }
     },
+    "proxy": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The local proxy Claude Code talks to. Read from your own settings and the environment; a project file cannot change it.",
+      "properties": {
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "The port on 127.0.0.1. Default 4747." },
+        "upstream": { "type": "string", "pattern": "^https?://[^\\s/]+(/\\S*)?$", "description": "Where requests go on to. Default https://api.anthropic.com." },
+        "idle_minutes": { "type": "number", "minimum": 0, "description": "Free the model's memory after this many minutes without a prompt; it loads again on the next one. 0 keeps it loaded. Default 15." },
+        "remember_minutes": { "type": "number", "minimum": 0, "description": "How long a model the account cannot use (say, Fable not on the plan) is skipped before it is tried again. Default 60." }
+      }
+    },
     "command": {
       "type": ["string", "null"],
       "description": "Generic adapter, e.g. \"my-tool --model {model} {prompt}\". Must contain {model}."

@@ -183,6 +183,52 @@ def test_session_log_and_device_from_the_environment(tmp_path):
     assert c["log"] == {"enabled": True, "prompts": True, "path": "/logs/d.jsonl"}
 
 
+def test_proxy_settings_from_the_environment(tmp_path):
+    c = load(
+        tmp_path,
+        env={"IMR_PORT": "5050", "IMR_UPSTREAM": "http://127.0.0.1:9000/base", "IMR_PROXY_IDLE": "0"},
+    )
+    assert c["proxy"] == {
+        "port": 5050,
+        "upstream": "http://127.0.0.1:9000/base",
+        "idle_minutes": 0,
+        "remember_minutes": 60,
+    }
+
+
+def test_proxy_defaults(tmp_path):
+    assert load(tmp_path)["proxy"] == {
+        "port": 4747,
+        "upstream": "https://api.anthropic.com",
+        "idle_minutes": 15,
+        "remember_minutes": 60,
+    }
+
+
+@pytest.mark.parametrize(
+    ("env", "named"),
+    [
+        ({"IMR_PORT": "47x"}, "IMR_PORT"),
+        ({"IMR_PORT": "70000"}, "proxy.port"),
+        ({"IMR_UPSTREAM": "api.anthropic.com"}, "proxy.upstream"),
+        ({"IMR_PROXY_IDLE": "-1"}, "proxy.idle_minutes"),
+    ],
+)
+def test_bad_proxy_settings_are_named(tmp_path, env, named):
+    assert named in problems(tmp_path, env=env)
+
+
+def test_a_project_cannot_change_the_proxy(tmp_path):
+    # A cloned repository must not be able to send your requests, and your key, somewhere else.
+    text = problems(tmp_path, project={"proxy": {"upstream": "https://example.com"}})
+    assert "proxy settings go in your own settings" in text
+
+
+def test_your_own_settings_can_change_the_proxy(tmp_path):
+    c = load(tmp_path, user={"proxy": {"port": 4800, "remember_minutes": 5}})
+    assert c["proxy"]["port"] == 4800 and c["proxy"]["remember_minutes"] == 5
+
+
 def test_session_and_log_defaults(tmp_path):
     c = load(tmp_path)
     assert c["model_source"]["device"] == "auto"

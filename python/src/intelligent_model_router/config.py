@@ -564,10 +564,13 @@ def _env_layer(env: Mapping[str, str]) -> tuple[dict, list[str]]:
     plain |= {f"IMR_MODEL_{k.upper()}": ("model_source", k) for k in ("repo", "revision", "path")}
     plain |= {"IMR_DEVICE": ("model_source", "device"), "IMR_STEP_DOWN": ("session", "step_down")}
     plain |= {"IMR_LOG_PATH": ("log", "path")}
+    plain |= {"IMR_UPSTREAM": ("proxy", "upstream")}
     numbers = {
         "IMR_TYPE_MIN_CONFIDENCE": ("type_min_confidence",),
         "IMR_UNSURE_BELOW": ("unsure", "below_confidence"),
+        "IMR_PROXY_IDLE": ("proxy", "idle_minutes"),
     }
+    whole = {"IMR_PORT": ("proxy", "port")}
     flags = {"IMR_OFFLINE": ("model_source", "offline"), "IMR_UNSURE_CUT": ("unsure", "cut")}
     flags |= {"IMR_LOG": ("log", "enabled"), "IMR_LOG_PROMPTS": ("log", "prompts")}
     flags |= {"IMR_FOLLOWUPS": ("session", "followups")}
@@ -584,6 +587,12 @@ def _env_layer(env: Mapping[str, str]) -> tuple[dict, list[str]]:
     for name, path in numbers.items():
         if name in env and (value := number(name)) is not None:
             put(path, value)
+    for name, path in whole.items():
+        if name in env:
+            try:
+                put(path, int(env[name]))
+            except ValueError:
+                problems.append(f"environment {name}: '{env[name]}' is not a whole number")
     for name, path in flags.items():
         if name in env and (value := flag(name)) is not None:
             put(path, value)
@@ -655,6 +664,8 @@ def load_config(
             else:
                 doc, errs = _read(path, f"{name} ({path})")
             problems += errs
+            if name == "project config" and isinstance(doc, dict) and "proxy" in doc:
+                problems.append(f"{name} ({path}): proxy settings go in your own settings, not a project's")
             if doc is not None:
                 found.append(Layer(name, str(path), doc))
 

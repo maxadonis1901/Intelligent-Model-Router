@@ -1,6 +1,6 @@
-# Runbook: label, train, upload
+# Runbook: label, train, upload, try the proxy
 
-Seven commands, all run by the owner, in this order. Each is safe to stop (Ctrl-C, shutdown, lost
+Eight commands, all run by the owner, in this order. Each is safe to stop (Ctrl-C, shutdown, lost
 network) and is continued by running the same command again. Keys live in `.env` only; never paste
 them anywhere else.
 
@@ -13,6 +13,7 @@ them anywhere else.
 | 5 | `./start_training.sh check` | the M4 Max | free, about 10 minutes |
 | 6 | `./start_training.sh` | the M4 Max | free, hours (the check prints the figure) |
 | 7 | `./publish_model.sh` | the M4 Max | free |
+| 8 | `./test_proxy.sh` | this laptop | nothing extra on a subscription; a few cents on an API key |
 
 ## 1. Is everything ready? (this laptop)
 
@@ -147,3 +148,30 @@ The model goes to `<your HF name>/intelligent-model-router-engine` (`--repo` to 
 `--run run-2` for another run). It refuses a model without its output map. The card is
 `artifacts/model/run-1/final/README.md`. If the repo already exists its visibility is left as it is;
 change it on the Hub.
+
+## 8. Try the proxy with Claude Code: `./test_proxy.sh` (this laptop)
+
+Runs Claude Code through the proxy on 3 prompts (easy, medium, hard) and shows where each went and why.
+
+```sh
+.venv/bin/python -m pip install -e python   # once, if the library is not installed yet
+./test_proxy.sh                             # --port 4800 if 4799 is taken
+```
+
+- It uses your normal Claude Code sign-in. On a subscription this costs nothing extra; on an API key,
+  a few cents. Only `HF_TOKEN` is read from `.env` (the model is private for now); no other key is
+  passed on.
+- The proxy gets its own empty state folder and is stopped at the end; your routing settings are used.
+- PASS means Claude Code answered all 3 and each prompt was routed. With the balanced profile expect
+  easy to haiku, medium to sonnet, hard to fable (opus if fable is not on your plan; the script says
+  when it fell back).
+
+To run the proxy yourself:
+
+```sh
+.venv/bin/python -m intelligent_model_router.proxy -v     # Ctrl-C stops it
+ANTHROPIC_BASE_URL=http://127.0.0.1:4747 claude           # in another terminal
+```
+
+`-v` prints one line per routed prompt (the model and why, never the prompt). The status is at
+`http://127.0.0.1:4747/_imr/status`. The `imr` command (on, off, pin, status) comes in the next phase.
