@@ -266,6 +266,8 @@ class Difficulty:
     lines: list[str]
     beats_length: bool
     beats_random: bool
+    middle: dict[str, float]  # the middle value across benchmarks, per scorer
+    over_length: Gap
 
 
 def _check(asked: Sequence[Outcome], scores: Sequence[float], seed: int) -> Check:
@@ -320,6 +322,8 @@ def difficulty(asked: Sequence[Outcome], scores: Sequence[float], seed: int = 0)
         ],
         beats_length,
         beats_random,
+        {name: check.value(name) for name in (LAYA, LENGTH, RANDOM)},
+        found[(LAYA, LENGTH)],
     )
 
 
@@ -399,6 +403,41 @@ def readable(predict: Callable[[list[str]], list[dict]]) -> list[str]:
 # ------------------------------------------------------------------ the page
 
 
+def real_verdict(n: int, found: Difficulty, half: Routed | None) -> str:
+    """The real-difficulty line at the top of the report, with the numbers that decided it."""
+    m, g = found.middle, found.over_length
+    gap = f"{g.gap:+.3f}, 95% interval {g.low:+.3f} to {g.high:+.3f}"
+    on_random = (
+        f"clearly ahead of random ({m[RANDOM]:.3f})"
+        if found.beats_random
+        else (f"not clearly ahead of random ({m[RANDOM]:.3f})")
+    )
+    order = (
+        f"On {n:,} exam questions it never saw, the model orders them by how many of 112 open models get "
+        f"each one wrong at {m[LAYA]:.3f} (rank correlation)"
+    )
+    if found.beats_length:
+        text = (
+            f"**Real difficulty: PASS.** {order}, clearly ahead of prompt length ({m[LENGTH]:.3f}; gap "
+            f"{gap}) and {on_random}."
+        )
+    else:
+        ahead = "ahead of" if g.gap > 0 else "no better than"
+        text = (
+            "**Real difficulty: FAIL.** The bar, set before training, is a clear win over prompt length. "
+            f"{order}, {ahead} prompt length ({m[LENGTH]:.3f}) and {on_random}, but the gap over length "
+            f"({gap}) is too small to be sure of."
+        )
+    if half is not None:
+        helps = half.laya < min(half.length, half.random)
+        text += (
+            f" {'As a router it still helps' if helps else 'As a router'}: sending half the questions to the "
+            f"cheap model by its score sends ones that {half.laya:.1%} of models get wrong, against "
+            f"{half.length:.1%} by prompt length and {half.random:.1%} at random."
+        )
+    return text
+
+
 def page(
     rows: Sequence[Answered],
     asked: Sequence[Outcome] | None,
@@ -413,13 +452,9 @@ def page(
     _, spread_lines = spread(rows)
     if asked and scores is not None:
         found = difficulty(asked, scores)
-        how = "clearly better than" if found.beats_length else "not clearly better than"
-        real = (
-            f"**Real difficulty: {'PASS' if found.beats_length else 'FAIL'}.** The model orders "
-            f"{len(asked):,} exam questions it never saw by how many models get them wrong {how} "
-            "prompt length does."
-        )
-        real_lines = [*found.lines, *_routing_lines(routing_curve(asked, scores))]
+        curve = routing_curve(asked, scores)
+        real = real_verdict(len(asked), found, next((r for r in curve if abs(r.share - 0.5) < 1e-9), None))
+        real_lines = [*found.lines, *_routing_lines(curve)]
     else:
         real = f"**Real difficulty: NOT CHECKED ({missing or 'no questions'}).**"
         real_lines = [real]

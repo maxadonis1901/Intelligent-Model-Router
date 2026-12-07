@@ -213,3 +213,36 @@ def test_answer_runs_the_predictor_once_over_every_row():
 def test_no_rows_for_an_order_is_refused():
     with pytest.raises(ValueError):
         mr.order([], baselines=None)
+
+
+def run_1(beats_length=False, gap=0.045):
+    from imr_training.labelling.bakeoff.stats import Gap
+
+    return mr.Difficulty(
+        [], beats_length, True, {mr.LAYA: 0.115, mr.LENGTH: 0.070, mr.RANDOM: -0.044},
+        Gap("exam", mr.LAYA, mr.LENGTH, gap, -0.026, 0.177),
+    )  # fmt: skip
+
+
+def test_a_failed_real_difficulty_line_gives_the_bar_the_numbers_and_the_routing_gain():
+    half = mr.Routed(0.5, 0.20, 0.454, 0.506, 0.512)
+    line = mr.real_verdict(1706, run_1(), half)
+    assert line == (
+        "**Real difficulty: FAIL.** The bar, set before training, is a clear win over prompt length. "
+        "On 1,706 exam questions it never saw, the model orders them by how many of 112 open models get "
+        "each one wrong at 0.115 (rank correlation), ahead of prompt length (0.070) and clearly ahead of "
+        "random (-0.044), but the gap over length (+0.045, 95% interval -0.026 to +0.177) is too small to "
+        "be sure of. As a router it still helps: sending half the questions to the cheap model by its "
+        "score sends ones that 45.4% of models get wrong, against 50.6% by prompt length and 51.2% at random."
+    )
+
+
+def test_a_passed_real_difficulty_line_says_clearly_and_needs_no_routing_row():
+    line = mr.real_verdict(1706, run_1(beats_length=True), None)
+    assert line.startswith("**Real difficulty: PASS.**")
+    assert "clearly ahead of prompt length (0.070; gap +0.045" in line and "router" not in line
+
+
+def test_a_router_no_better_than_length_is_not_called_a_help():
+    line = mr.real_verdict(1706, run_1(gap=-0.01), mr.Routed(0.5, 0.2, 0.52, 0.50, 0.51))
+    assert "no better than prompt length" in line and "still helps" not in line

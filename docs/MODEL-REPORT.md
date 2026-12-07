@@ -2,7 +2,7 @@
 
 **Spread: PASS.** Every band must hold 15% to 25% of the scores. The bands hold 17.9% to 22.6% of the model's scores on the 1,467 balanced test prompts, which the output map never saw.
 
-**Real difficulty: FAIL.** The model orders 1,706 exam questions it never saw by how many models get them wrong not clearly better than prompt length does.
+**Real difficulty: FAIL.** The bar, set before training, is a clear win over prompt length. On 1,706 exam questions it never saw, the model orders them by how many of 112 open models get each one wrong at 0.115 (rank correlation), ahead of prompt length (0.070) and clearly ahead of random (-0.044), but the gap over length (+0.045, 95% interval -0.026 to +0.177) is too small to be sure of. As a router it still helps: sending half the questions to the cheap model by its score sends ones that 45.4% of models get wrong, against 50.6% by prompt length and 51.2% at random.
 
 Model `artifacts/model/run-1/final`, 1,647 test prompts. Written by `python -m imr_training.eval.model_report` at 2026-12-07 09:35 UTC.
 

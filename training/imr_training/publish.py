@@ -38,6 +38,63 @@ def verdicts(report: str | None) -> list[str]:
     return [line for line in (report or "").splitlines() if line.startswith("**")]
 
 
+def section(report: str | None, title: str) -> list[str]:
+    """The body of one `## title` section of the model report, without its heading."""
+    body, inside = [], False
+    for line in (report or "").splitlines():
+        if line.startswith("## "):
+            inside = line == f"## {title}"
+        elif inside:
+            body.append(line)
+    return "\n".join(body).strip().splitlines()
+
+
+def routing(report: str | None) -> list[str]:
+    """The routing paragraph and table from the report's real-difficulty section."""
+    body = section(report, "5. Real difficulty")
+    start = next((i for i, line in enumerate(body) if line.startswith("Routing:")), len(body))
+    return [line.replace("laya", "this model") for line in body[start:]]
+
+
+def judges_agree(report: str | None) -> str | None:
+    for line in (report or "").splitlines():
+        if line.startswith("| judge A against judge B |"):
+            return line.split("|")[2].strip()
+    return None
+
+
+def _best(found: dict, key: str) -> tuple[str, dict] | None:
+    scored = [(name, m) for name, m in found.items() if m.get(key) is not None]
+    return max(scored, key=lambda nm: nm[1][key]) if scored else None
+
+
+def glance(model_eval: dict, baselines: dict | None, report: str | None) -> list[str]:
+    """The headline numbers next to the best simple model for each."""
+    c, t = model_eval["complexity"], model_eval["type"]
+    bc = _best((baselines or {}).get("complexity", {}), "spearman")
+    bt = _best((baselines or {}).get("type", {}), "accuracy")
+    rows = [
+        "| | this model | best simple baseline |",
+        "|---|---:|---:|",
+        f"| complexity order (rank correlation with the labels) | **{_f(c['spearman'])}** |"
+        + (f" {_f(bc[1]['spearman'])} ({bc[0]}) |" if bc else " |"),
+        f"| complexity mean error (0 to 1) | **{_f(c['mae'])}** |"
+        + (f" {_f(bc[1]['mae'])} |" if bc else " |"),
+        f"| type accuracy (24 types) | **{t['accuracy']:.1%}** |"
+        + (f" {bt[1]['accuracy']:.1%} ({bt[0]}) |" if bt else " |"),
+    ]
+    lines = [f"On {model_eval['n']:,} held-out test prompts:", "", *rows, ""]
+    agree = judges_agree(report)
+    if agree:
+        lines += [
+            f"The two judges that wrote the labels agree with each other at {agree}; the model, at"
+            f" {_f(c['spearman'])}, follows their combined order about as closely as one judge follows the"
+            " other.",
+            "",
+        ]
+    return lines
+
+
 def card(
     repo_id: str,
     run_dir: Path,
@@ -70,7 +127,15 @@ def card(
         "",
         f"Code: {cfg['github_remote']}. Dataset and labels: {dataset}",
         "",
+    ]
+    if model_eval:
+        lines += ["## At a glance", "", *glance(model_eval, baselines, report)]
+    lines += [
         "## Use",
+        "",
+        "```",
+        "pip install laya==0.5.4 huggingface_hub numpy",
+        "```",
         "",
         "```python",
         "import json, laya, numpy as np",
@@ -94,6 +159,11 @@ def card(
         "Prompts longer than the model's window are best cut keeping the start and the end"
         " (see `truncation.json` and `imr_training/model/truncate.py`), as in training.",
         "",
+    ]
+    examples = section(report, "6. Twenty prompts to read")
+    if examples:
+        lines += ["## Example scores", "", *examples, ""]
+    lines += [
         "## Types",
         "",
         "| type | meaning |",
@@ -122,10 +192,8 @@ def card(
             "",
         ]
     lines += ["## Results on the test split", ""]
-    if verdicts(report):
-        for line in verdicts(report):
-            lines += [line, ""]
-        lines += ["Full results, with charts: `MODEL-REPORT.md` in this repository.", ""]
+    for line in verdicts(report):
+        lines += [line, ""]
     if model_eval:
         c, t = model_eval["complexity"], model_eval["type"]
         typed = t.get("n")
@@ -146,14 +214,18 @@ def card(
             lines.append(f"| baseline {name} | | | | {_f(m['accuracy'])} | {_f(m['macro_f1'])} |")
     else:
         lines.append("Not measured yet (run `python -m imr_training.eval.model`).")
+    if routing(report):
+        lines += ["", "### Routing on real outcomes", "", *routing(report)]
+    if report:
+        lines += ["", "Every check, with charts: `MODEL-REPORT.md` in this repository."]
     lines += [
         "",
         "## Limits",
         "",
         "- English prompts; other languages were rare in training.",
-        "- Labels come from LLM judges, not people: the model learns their view of complexity. On exam"
-        " questions, its order follows how often models really fail them only weakly (see"
-        " `MODEL-REPORT.md`, real difficulty).",
+        "- Labels come from LLM judges, not people: the model learns their view of how demanding a prompt"
+        " looks. A short question that is secretly hard, like a one-line exam question most models miss,"
+        " can score low. Send prompts near a threshold up a tier.",
         "- Complexity is relative: it ranks a prompt against a balanced mix, it is not a chance of failure.",
         "- Only the first and last part of a very long prompt is read.",
         "",

@@ -127,3 +127,50 @@ def test_the_card_shows_users_how_to_apply_the_output_map(tmp_path):
     publish.publish(dry_run=True, out=io.StringIO(), ask=lambda q: "", **stand_in(tmp_path))
     text = (tmp_path / "models" / "run-1" / "final" / "README.md").read_text()
     assert "output_map.json" in text and "np.interp" in text and "answer_confidence" in text
+
+
+REPORT_WITH_SECTIONS = """# Model report
+
+**Spread: PASS.** Bands hold 18% to 23%.
+
+## 2. Order
+
+| scorer | rank correlation | mean error | band right |
+|---|---|---|---|
+| judge A against judge B | 0.893 |  |  |
+
+## 5. Real difficulty
+
+| benchmark | questions |
+|---|---|
+
+Routing: send every question under a threshold to the cheap model.
+
+| sent to the cheap model | laya threshold | laya |
+|---|---|---|
+| 50% | 0.20 | 45.4% |
+
+## 6. Twenty prompts to read
+
+| # | complexity | prompt |
+|---|---|---|
+| 1 | 0.00 | hi |
+"""
+
+
+def test_the_card_leads_with_the_numbers_and_shows_examples_and_routing(tmp_path):
+    report = tmp_path / "MODEL-REPORT.md"
+    report.write_text(REPORT_WITH_SECTIONS)
+    publish.publish(dry_run=True, out=io.StringIO(), **{**stand_in(tmp_path), "report": report})
+    text = (tmp_path / "models" / "run-1" / "final" / "README.md").read_text()
+    assert text.index("## At a glance") < text.index("## Use") < text.index("## Example scores")
+    assert "| complexity order (rank correlation with the labels) | **0.800** | 0.800 (length_only) |" in text
+    assert "agree with each other at 0.893" in text
+    assert (
+        "| 1 | 0.00 | hi |" in text
+        and "### Routing on real outcomes" in text
+        and "| 50% | 0.20 | 45.4% |" in text
+    )
+    assert "| sent to the cheap model | this model threshold | this model |" in text
+    assert "| benchmark | questions |" not in text  # only the routing part of section 5
+    assert "pip install laya==0.5.4" in text
