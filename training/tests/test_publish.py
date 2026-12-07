@@ -29,7 +29,7 @@ def stand_in(tmp_path, with_eval=True):
         (ev / "baselines.json").write_text(
             json.dumps({"complexity": {"length_only": m}, "type": {"majority": t}})
         )
-    return dict(models=tmp_path / "models", eval_dir=ev)
+    return dict(models=tmp_path / "models", eval_dir=ev, report=tmp_path / "no-report.md")
 
 
 class FakeApi:
@@ -97,6 +97,30 @@ def test_a_model_without_its_output_map_is_not_published(tmp_path):
     (tmp_path / "models" / "run-1" / "final" / "output_map.json").unlink()
     with pytest.raises(SystemExit, match="output_map.json"):
         publish.publish(dry_run=True, out=io.StringIO(), ask=lambda q: "", **paths)
+
+
+def test_the_card_describes_the_labels_as_they_are_now(tmp_path):
+    publish.publish(dry_run=True, out=io.StringIO(), **stand_in(tmp_path))
+    text = (tmp_path / "models" / "run-1" / "final" / "README.md").read_text()
+    assert "average of their scores" not in text and "left out of training" not in text
+    assert "complexity only" in text and "33,000" in text
+    assert "huggingface.co/datasets/<your-hf-name>/intelligent-model-router-dataset" in text
+    assert "1,200 held-out test prompts" in text
+
+
+def test_the_card_carries_the_model_report_verdicts_and_ships_the_report(tmp_path):
+    report = tmp_path / "MODEL-REPORT.md"
+    report.write_text(
+        "# Model report\n\n**Spread: PASS.** Bands hold 18% to 23%.\n\n"
+        "**Real difficulty: FAIL.** Not clearly better than prompt length.\n\nModel x.\n\n## 1. Spread\n"
+    )
+    publish.publish(dry_run=True, out=io.StringIO(), **{**stand_in(tmp_path), "report": report})
+    final = tmp_path / "models" / "run-1" / "final"
+    text = (final / "README.md").read_text()
+    assert "**Spread: PASS.** Bands hold 18% to 23%." in text
+    assert "**Real difficulty: FAIL.** Not clearly better than prompt length." in text
+    assert "Model x." not in text and "MODEL-REPORT.md" in text
+    assert (final / "MODEL-REPORT.md").read_text() == report.read_text()
 
 
 def test_the_card_shows_users_how_to_apply_the_output_map(tmp_path):

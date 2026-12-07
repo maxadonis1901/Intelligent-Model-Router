@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -20,6 +21,7 @@ from imr_training.shared import REPO_ROOT, load_env, project, type_descriptions
 
 MODELS = REPO_ROOT / "artifacts" / "model"
 EVAL = REPO_ROOT / "artifacts" / "eval"
+REPORT = REPO_ROOT / "docs" / "MODEL-REPORT.md"
 REQUIRED = ("model.safetensors", "rl_agent_config.json", "questions.json", "output_map.json")
 
 
@@ -31,8 +33,21 @@ def _f(x) -> str:
     return "n/a" if x is None else f"{x:.3f}"
 
 
-def card(repo_id: str, run_dir: Path, model_eval: dict | None, baselines: dict | None) -> str:
+def verdicts(report: str | None) -> list[str]:
+    """The bold verdict lines at the top of docs/MODEL-REPORT.md (spread, real difficulty)."""
+    return [line for line in (report or "").splitlines() if line.startswith("**")]
+
+
+def card(
+    repo_id: str,
+    run_dir: Path,
+    model_eval: dict | None,
+    baselines: dict | None,
+    report: str | None = None,
+) -> str:
     cfg = project()
+    owner = repo_id.split("/")[0]
+    dataset = f"https://huggingface.co/datasets/{owner}/{cfg['names']['hf_dataset_repo']}"
     train = _read(run_dir / "train_report.json") or {}
     bands = cfg["complexity_bands"]
     lo = 0.0
@@ -53,7 +68,7 @@ def card(repo_id: str, run_dir: Path, model_eval: dict | None, baselines: dict |
         f" [{cfg['model']['base']}](https://huggingface.co/{cfg['model']['base']})"
         " (ModernBERT-large, 512 tokens).",
         "",
-        f"Code, dataset and labels: {cfg['github_remote']}",
+        f"Code: {cfg['github_remote']}. Dataset and labels: {dataset}",
         "",
         "## Use",
         "",
@@ -93,10 +108,11 @@ def card(repo_id: str, run_dir: Path, model_eval: dict | None, baselines: dict |
         "",
         "## Training data",
         "",
-        "30,000 real prompts (human-written first) from public datasets, listed with their licences"
-        " in the GitHub repository (`dataset/README.md`). Each prompt was labelled by two LLM judges;"
-        " complexity is the average of their scores, and prompts where the judges gave different"
-        " types were left out of training.",
+        f"33,000 real prompts from public datasets, each with its licence and credit ({dataset})."
+        " Two LLM judges (one Claude, one OpenAI model) rated each prompt independently. Their scores"
+        " are used only to put the prompts in order: a prompt's complexity is its place in the combined"
+        " order of both judges, so on the balanced part of the data a fifth of the prompts sits in each"
+        " band. Where the judges gave different types, the prompt teaches complexity only.",
         "",
     ]
     if all(isinstance(train.get(k), int) for k in ("train_items", "validation_items", "updates")):
@@ -106,10 +122,16 @@ def card(repo_id: str, run_dir: Path, model_eval: dict | None, baselines: dict |
             "",
         ]
     lines += ["## Results on the test split", ""]
+    if verdicts(report):
+        for line in verdicts(report):
+            lines += [line, ""]
+        lines += ["Full results, with charts: `MODEL-REPORT.md` in this repository.", ""]
     if model_eval:
         c, t = model_eval["complexity"], model_eval["type"]
+        typed = t.get("n")
         lines += [
-            f"{model_eval['n']:,} held-out prompts with an agreed type.",
+            f"{model_eval['n']:,} held-out test prompts"
+            + (f"; type on the {typed:,} whose judges gave the same one." if typed else "."),
             "",
             "| model | complexity spearman | complexity MAE | band accuracy | type accuracy | type F1 |",
             "|---|---:|---:|---:|---:|---:|",
@@ -129,7 +151,10 @@ def card(repo_id: str, run_dir: Path, model_eval: dict | None, baselines: dict |
         "## Limits",
         "",
         "- English prompts; other languages were rare in training.",
-        "- Labels come from LLM judges, not people: the model learns their view of complexity.",
+        "- Labels come from LLM judges, not people: the model learns their view of complexity. On exam"
+        " questions, its order follows how often models really fail them only weakly (see"
+        " `MODEL-REPORT.md`, real difficulty).",
+        "- Complexity is relative: it ranks a prompt against a balanced mix, it is not a chance of failure.",
         "- Only the first and last part of a very long prompt is read.",
         "",
     ]
@@ -165,6 +190,7 @@ def publish(
     out=sys.stdout,
     models: Path = MODELS,
     eval_dir: Path = EVAL,
+    report: Path = REPORT,
 ) -> dict:
     run_dir = models / run
     final = run_dir / "final"
@@ -189,7 +215,13 @@ def publish(
             api = HfApi()
         repo_id = repo or f"{api.whoami(token=token)['name']}/{name}"
     model_eval = _read(eval_dir / "model.json")
-    (final / "README.md").write_text(card(repo_id, run_dir, model_eval, _read(eval_dir / "baselines.json")))
+    text = None
+    if report.exists():
+        shutil.copyfile(report, final / "MODEL-REPORT.md")
+        text = report.read_text()
+    (final / "README.md").write_text(
+        card(repo_id, run_dir, model_eval, _read(eval_dir / "baselines.json"), text)
+    )
     listing = files(final)
     total = sum(s for _, s in listing)
     print(f"Model folder: {final}", file=out)
