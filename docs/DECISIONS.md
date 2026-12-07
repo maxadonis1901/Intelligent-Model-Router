@@ -252,3 +252,22 @@ the normal API at Gate 2; the owner replaced both. SPEC.md is unchanged.
   are left out of the Hugging Face copy only. `dataset/` and training are unchanged.
 Departs from brief: no (SPEC: weights and dataset live on Hugging Face).
 
+
+### The library: pip only, PyTorch, a local proxy, Fable with Opus as fallback (owner, 2026-12-07)
+- **Python only.** The npm library (SPEC Step 7), its shared test vectors and parity checks are
+  dropped.
+- **PyTorch through laya** is the default engine. ONNX comes later only if speed or install size
+  calls for it.
+- **Fable is the top tier**; when it is not available on the account or is overloaded, the request
+  goes to **Opus**. Fallback chains are configurable; with none set, the error is passed through.
+- **A local proxy is the main Claude Code integration**, because hooks cannot switch the model and a
+  launcher picks once per session. It fails open, routes only typed prompts, and keeps the model
+  within a task for the prompt cache. The launcher and shadow mode stay as options.
+- **Hassle-free setup**: `pip install intelligent-model-router`, then `imr setup` (at most three
+  questions). No install script.
+- **Profiles** (Best quality, Balanced, Save money, Max savings) and **Custom**, with a local settings
+  page as the main way to customise, plus a terminal wizard and one-line commands.
+- **Complexity confidence** is kept only if the test split shows it flags wrong scores.
+Full plan: `docs/LIBRARY-PLAN.md`.
+Departs from brief: yes (SPEC Steps 5 to 8: npm, ONNX default, presets, hooks and launcher only).
+SPEC.md is unchanged.

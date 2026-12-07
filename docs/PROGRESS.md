@@ -13,11 +13,11 @@ idea and the competition are in `docs/LIBRARY-IDEA.md`.
 - [x] Step 1. Build the dataset (v2, 2026-11-28)
 - [x] Step 2. Label with two judges (2026-12-06: 33,358 of 33,414 answered, spread PASS, $76.20;
   dataset private on Hugging Face)
-- [ ] Step 3. Train and evaluate (code done; owner runs `./start_training.sh`)
-- [ ] Step 4. Publish to Hugging Face (code done; owner runs `./publish_model.sh`; ONNX later)
-- [ ] Step 5. The Python library (IMR-47 names checked: free)
-- [ ] Step 6. Claude Code integration
-- [ ] Step 7. The npm library
+- [x] Step 3. Train and evaluate (run-1 on the M4 Max; `docs/MODEL-REPORT.md`)
+- [x] Step 4. Publish to Hugging Face (private until the library ships; card fixed from this laptop)
+- [ ] Step 5. The Python library (IMR-47 names checked: free); plan in `docs/LIBRARY-PLAN.md`
+- [ ] Step 6. Claude Code integration (the proxy, launcher, plugin; same plan)
+- [~] Step 7. The npm library: dropped by the owner on 2026-12-07 (`docs/DECISIONS.md`)
 - [ ] Step 8. CI/CD, docs and wrap-up
 
 ## Rework parts (plan approved 2026-12-05)
@@ -34,9 +34,8 @@ idea and the competition are in `docs/LIBRARY-IDEA.md`.
   labelling, finalize (owner's request)
 
 ## In flight
-Labels done and pushed (spread PASS); the dataset is private on Hugging Face. Next: the owner clones the
-repo on the M4 Max, runs `./setup.sh`, `./start_training.sh check`, then `./start_training.sh`. The model
-is uploaded private with `./publish_model.sh --private`; model card fixes are made on this laptop.
+The model (run-1) is on Hugging Face, private, with its card. Next: the pip library, planned in
+`docs/LIBRARY-PLAN.md`; Phase 0 (checks) starts on the owner's go.
 
 ## Rulings (decisions made while carrying out the plan)
 Each line: what was decided, why, and what it costs if wrong.
