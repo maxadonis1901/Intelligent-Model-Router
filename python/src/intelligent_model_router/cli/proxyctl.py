@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from intelligent_model_router.cli.base import FAILED, PROXY, USAGE, CliError, Ctx
-from intelligent_model_router.cli.output import shorten, table
+from intelligent_model_router.cli.output import command_line, shorten, table
 
 if TYPE_CHECKING:
     from intelligent_model_router.config import LoadedConfig
@@ -680,7 +680,7 @@ def run_command(ctx: Ctx, args: argparse.Namespace) -> int:
         argv, stdin_text = [_claude_binary(ctx), "--model", route.model_id, prompt], None
     ctx.note(ctx.estyle.dim(f"imr: {route.model} ({route.reason})"))
     if args.dry_run:
-        ctx.say(shlex.join(argv))
+        ctx.say(command_line(argv))
         return 0
     try:
         if stdin_text is None:

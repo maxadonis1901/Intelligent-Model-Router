@@ -413,6 +413,16 @@ def test_run_dry_run_prints_the_claude_command(env):
     assert line.endswith("'fix the typo'") and "--model" in line
 
 
+def test_commands_to_type_are_quoted_for_the_shell_here():
+    from intelligent_model_router.cli.output import command_line
+
+    argv = ["claude", "--marketplace", r"C:\Users\me\My Repo", "it's"]
+    assert command_line(argv, windows=False) == "claude --marketplace 'C:\\Users\\me\\My Repo' 'it'\"'\"'s'"
+    assert command_line(argv, windows=True) == 'claude --marketplace "C:\\Users\\me\\My Repo" it\'s'
+    plain = ["claude", "--marketplace", r"C:\Users\me\checkout"]
+    assert command_line(plain, windows=True) == r"claude --marketplace C:\Users\me\checkout"
+
+
 @posix_only
 def test_run_with_a_command_template_passes_the_model(env, work):
     script = Path(env["PATH"]) / "tool"

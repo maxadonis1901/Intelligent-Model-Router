@@ -15,10 +15,11 @@ import json
 import os
 import signal
 from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from typing import TYPE_CHECKING, Any
 
 from intelligent_model_router.cli.base import PROXY, CliError, Ctx
+from intelligent_model_router.localserver import LocalServer
 
 if TYPE_CHECKING:
     from intelligent_model_router.router import Router
@@ -41,9 +42,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     p.set_defaults(run=serve)
 
 
-class Server(ThreadingHTTPServer):
-    daemon_threads = True
-
+class Server(LocalServer):
     def __init__(self, router: Router, port: int):
         self.router = router
         super().__init__(("127.0.0.1", port), Handler)

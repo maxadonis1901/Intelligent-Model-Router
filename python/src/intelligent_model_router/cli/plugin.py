@@ -15,6 +15,7 @@ import subprocess
 from pathlib import Path
 
 from intelligent_model_router.cli.base import FAILED, OK, USAGE, CliError, Ctx
+from intelligent_model_router.cli.output import command_line
 
 PLUGIN = "intelligent-model-router"
 MARKETPLACE = "sherwinvishesh/Intelligent-Model-Router"
@@ -73,7 +74,7 @@ def plugin(ctx: Ctx, args: argparse.Namespace) -> int:
     else:
         command = ["claude", "plugin", "uninstall", PLUGIN, "--scope", scope]
     if args.print:
-        ctx.say(" ".join(_quote(c) for c in command))
+        ctx.say(command_line(command))
         return OK
 
     claude = shutil.which("claude", path=ctx.env.get("PATH"))
@@ -120,9 +121,3 @@ def _source(ctx: Ctx, source: str) -> str:
             )
         return str(folder.resolve())
     return source
-
-
-def _quote(word: str) -> str:
-    import shlex
-
-    return shlex.quote(word)

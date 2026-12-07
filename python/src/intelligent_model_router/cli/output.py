@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
+import subprocess
 import unicodedata
 from collections.abc import Mapping, Sequence
 from typing import TextIO
@@ -35,6 +37,14 @@ def wants_colour(stream: TextIO, env: Mapping[str, str] | None = None) -> bool:
         return False
     isatty = getattr(stream, "isatty", None)
     return bool(isatty and isatty())
+
+
+def command_line(argv: Sequence[str], *, windows: bool | None = None) -> str:
+    """A command as a person types it here: Windows quoting on Windows (cmd and PowerShell take it),
+    POSIX shell quoting elsewhere."""
+    if os.name == "nt" if windows is None else windows:
+        return subprocess.list2cmdline(list(argv))
+    return shlex.join(argv)
 
 
 class Style:

@@ -603,3 +603,11 @@ Code; here that is `imr claude …`, and `imr run` is one prompt for any tool. `
 - **Releases use PyPI trusted publishing**, with no token stored anywhere, from a `pypi` environment.
   It is off until the owner sets `PYPI_PUBLISH`, and refuses a tag that is not `v` + the version.
 - **Licences:** the code MIT, the model Apache-2.0 (as on its Hugging Face card).
+- **The release workflow pins every action to a commit** and keeps no git credentials after checkout,
+  since it is the one workflow that can publish.
+- **What CI found on Windows, fixed for everyone there:** a command `imr` prints for you to type is
+  quoted for the shell of that system (Windows quoting on Windows), and the proxy, `imr serve` and the
+  settings page take their port exclusively, so a second `imr proxy run` is told the port is busy
+  instead of quietly sharing it.
+- **The proxy records what a reply cost before the reply's last event reaches the tool**, so the next
+  request, sent the moment a reply ends, is routed knowing the conversation's size and cache.

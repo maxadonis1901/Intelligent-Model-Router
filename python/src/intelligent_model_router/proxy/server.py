@@ -26,19 +26,19 @@ import http.client
 import json
 import logging
 import os
-import socketserver
 import ssl
 import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import unquote, urlsplit
 
 from intelligent_model_router.config import ConfigError, find_project_config, user_config_path
+from intelligent_model_router.localserver import LocalServer
 from intelligent_model_router.proxy import anthropic, openai
 from intelligent_model_router.proxy.fallback import Reason, describe, reason_for
 from intelligent_model_router.proxy.openai_routing import DEFAULT_UPSTREAM, NoModels, OpenAIRouting
@@ -624,7 +624,7 @@ class Handler(BaseHTTPRequestHandler):
             logger.warning("the routed request could not be written, so it goes on unchanged")
             self._pass(side, self.path, raw)
             return
-        sent = self._send(
+        self._send(
             side,
             self.path,
             body,
@@ -632,9 +632,8 @@ class Handler(BaseHTTPRequestHandler):
             fall_back=not (plan.action == "shadow" or proxy.shadow),  # shadow changes nothing at all
             body_for=lambda model: self._body_for(proxy, request, model),
             show_model=plan.changes,
+            answered=lambda model, usage, fallback: proxy.answered(plan, model, usage, fallback),
         )
-        if sent is not None:
-            proxy.answered(plan, *sent)
 
     @staticmethod
     def _body_for(proxy: Proxy, request: anthropic.Request, model: str) -> bytes | None:
@@ -656,10 +655,15 @@ class Handler(BaseHTTPRequestHandler):
         fall_back: bool,
         body_for: Callable[[str], bytes | None],
         show_model: bool,
-    ) -> tuple[str, Any, str | None] | None:
+        answered: Callable[[str, Any, str | None], None],
+    ) -> None:
         """POST `body` for `model`; on "not available" or "overloaded" before anything was passed back, the
-        next model in its fallback chain answers instead. Returns (the model that answered, its usage, what
-        happened to the one asked for), or None if the upstream could not be reached (the tool was told)."""
+        next model in its fallback chain answers instead.
+
+        `answered(model, usage, fallback)` is told the model that answered, its usage and what happened
+        to the one asked for, before the reply's last event reaches the tool: a tool that sends its next
+        request the moment a reply ends finds the conversation already knows what this one cost. It is
+        not called if the upstream could not be reached (the tool was told)."""
         headers = forward_headers(self.headers.items(), side.target, identity=True)
         tried: list[str] = []
         fallback: str | None = None
@@ -668,13 +672,13 @@ class Handler(BaseHTTPRequestHandler):
                 conn, reply = side.upstream.request("POST", path, body, headers)
             except (OSError, http.client.HTTPException) as err:
                 self._unreachable(side.target, err)
-                return None
+                return
             try:
                 reason, held, reader, usage = self._first_look(conn, reply, side)
             except (OSError, http.client.HTTPException, ValueError) as err:
                 conn.close()  # nothing has been passed back yet, so the tool gets a clear error
                 self._unreachable(side.target, err)
-                return None
+                return
             nxt = side.next_model(model, tried, reason) if reason and fall_back else None
             next_body = body_for(nxt) if reason and nxt else None
             if reason and nxt and next_body is not None:
@@ -688,8 +692,18 @@ class Handler(BaseHTTPRequestHandler):
             if reason:
                 side.mark(model, reason)
             extra = [("x-imr-model", model)] if show_model else []
-            self._relay(side.upstream, conn, reply, held=held, reader=reader, usage=usage, extra=extra)
-            return model, usage, fallback
+            answer = (model, usage, fallback)
+            self._relay(
+                side.upstream,
+                conn,
+                reply,
+                held=held,
+                reader=reader,
+                usage=usage,
+                extra=extra,
+                finish=lambda answer=answer: answered(*answer),
+            )
+            return
 
     def _first_look(
         self, conn: http.client.HTTPConnection, reply: http.client.HTTPResponse, side: Side
@@ -727,8 +741,22 @@ class Handler(BaseHTTPRequestHandler):
         reader: EventReader | None,
         usage: Any,
         extra: list[tuple[str, str]] | None = None,
+        finish: Callable[[], None] | None = None,
     ) -> bool:
-        """Pass `reply` back, starting with the bytes already `held`. True if it was passed back whole."""
+        """Pass `reply` back, starting with the bytes already `held`. True if it was passed back whole.
+
+        `finish` runs once, as soon as the reply's usage is known: before a whole reply is written, before
+        the chunk that ends a stream, else when the upstream stops sending. Not if the tool went away.
+        """
+        pending = [finish] if finish is not None else []
+
+        def done() -> None:
+            while pending:
+                try:
+                    pending.pop()()
+                except Exception:  # what a reply cost is bookkeeping; it never breaks the reply
+                    logger.warning("could not record what the reply cost", exc_info=True)
+
         headers = reply_headers(reply.getheaders()) + (extra or [])
         no_body = self.command == "HEAD" or reply.status in (204, 304) or 100 <= reply.status < 200
         length = reply.getheader("Content-Length")
@@ -738,6 +766,7 @@ class Handler(BaseHTTPRequestHandler):
                     reply.status, reply.reason, headers, length=None if length is None else int(length)
                 )
                 reply.read()
+                done()
                 upstream.give_back(conn, reply)
                 return True
             streaming = "text/event-stream" in (reply.getheader("Content-Type") or "")
@@ -745,6 +774,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = held + reply.read()
                 if usage is not None and reply.status == 200:
                     usage.see_reply(_json(data))
+                done()
                 self._start(reply.status, reply.reason, headers, length=len(data))
                 self._write(data)
                 upstream.give_back(conn, reply)  # only now: a connection in the pool is not ours
@@ -759,7 +789,10 @@ class Handler(BaseHTTPRequestHandler):
                 if reader is not None and usage is not None:
                     for event in reader.feed(chunk):
                         usage.see(event)
+                    if usage.done:
+                        done()
                 self._chunk(chunk)
+            done()
             self._write(b"0\r\n\r\n")
             upstream.give_back(conn, reply)
             return True
@@ -771,6 +804,7 @@ class Handler(BaseHTTPRequestHandler):
             # connection; it sees an incomplete reply and retries as it would without the proxy.
             conn.close()
             self.close_connection = True
+            done()
             return False
 
     # ------------------------------------------------------------------------------- OpenAI-style
@@ -821,7 +855,7 @@ class Handler(BaseHTTPRequestHandler):
             logger.warning("the routed request could not be written, so it goes on unchanged")
             self._pass(routing.side, path, raw)
             return
-        sent = self._send(
+        self._send(
             routing.side,
             path,
             body,
@@ -829,9 +863,8 @@ class Handler(BaseHTTPRequestHandler):
             fall_back=not (plan.action == "shadow" or proxy.shadow),
             body_for=lambda model: routing.body_for(request, model),
             show_model=plan.changes,
+            answered=lambda model, usage, fallback: routing.answered(plan, model, usage, fallback),
         )
-        if sent is not None:
-            routing.answered(plan, *sent)
 
     def _openai_models(self, routing: OpenAIRouting, path: str) -> None:
         """The upstream's model list, with `imr` and the short names that have an id added to it."""
@@ -939,23 +972,13 @@ def _json(data: bytes) -> Any:
         return None
 
 
-class ProxyServer(ThreadingHTTPServer):
+class ProxyServer(LocalServer):
     """The HTTP server, on 127.0.0.1 only. `serve_forever()` runs it; `shutdown()` stops it."""
-
-    daemon_threads = True
-    allow_reuse_address = True
 
     def __init__(self, proxy: Proxy, port: int, host: str = HOST):
         self.proxy = proxy
         self._ticker = threading.Event()
         super().__init__((host, port), Handler)
-
-    def server_bind(self) -> None:
-        # HTTPServer.server_bind looks up the host's full name (socket.getfqdn), a reverse-DNS query that
-        # can take 30 s or more on a Mac. The name is only used in CGI variables, so it is skipped.
-        socketserver.TCPServer.server_bind(self)
-        self.server_name = HOST
-        self.server_port = self.server_address[1]
 
     @property
     def port(self) -> int:

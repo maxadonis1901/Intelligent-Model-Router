@@ -21,13 +21,14 @@ import json
 import secrets
 import threading
 from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from importlib import resources
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from intelligent_model_router.config import ConfigError
 from intelligent_model_router.engine.source import ModelError
+from intelligent_model_router.localserver import LocalServer
 from intelligent_model_router.ui.app import Conflict, DraftError, Settings
 
 MAX_BODY = 1024 * 1024
@@ -52,9 +53,7 @@ SECURITY_HEADERS = {
 }
 
 
-class Server(ThreadingHTTPServer):
-    daemon_threads = True
-
+class Server(LocalServer):
     def __init__(self, settings: Settings, port: int = 0, token: str | None = None):
         self.settings = settings
         self.token = token or secrets.token_urlsafe(24)
