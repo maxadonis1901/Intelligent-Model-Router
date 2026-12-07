@@ -268,6 +268,6 @@ Departs from brief: no (SPEC: weights and dataset live on Hugging Face).
 - **Profiles** (Best quality, Balanced, Save money, Max savings) and **Custom**, with a local settings
   page as the main way to customise, plus a terminal wizard and one-line commands.
 - **Complexity confidence** is kept only if the test split shows it flags wrong scores.
-Full plan: `docs/LIBRARY-PLAN.md`.
+The full plan is kept locally by the owner, not in the repository.
 Departs from brief: yes (SPEC Steps 5 to 8: npm, ONNX default, presets, hooks and launcher only).
 SPEC.md is unchanged.

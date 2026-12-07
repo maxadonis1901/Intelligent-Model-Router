@@ -15,7 +15,7 @@ idea and the competition are in `docs/LIBRARY-IDEA.md`.
   dataset private on Hugging Face)
 - [x] Step 3. Train and evaluate (run-1 on the M4 Max; `docs/MODEL-REPORT.md`)
 - [x] Step 4. Publish to Hugging Face (private until the library ships; card fixed from this laptop)
-- [ ] Step 5. The Python library (IMR-47 names checked: free); plan in `docs/LIBRARY-PLAN.md`
+- [ ] Step 5. The Python library (IMR-47 names checked: free); the plan is kept locally by the owner
 - [ ] Step 6. Claude Code integration (the proxy, launcher, plugin; same plan)
 - [~] Step 7. The npm library: dropped by the owner on 2026-12-07 (`docs/DECISIONS.md`)
 - [ ] Step 8. CI/CD, docs and wrap-up
@@ -34,8 +34,8 @@ idea and the competition are in `docs/LIBRARY-IDEA.md`.
   labelling, finalize (owner's request)
 
 ## In flight
-The model (run-1) is on Hugging Face, private, with its card. Next: the pip library, planned in
-`docs/LIBRARY-PLAN.md`; Phase 0 (checks) starts on the owner's go.
+The model (run-1) is on Hugging Face, private, with its card. Next: the pip library (the plan is kept
+locally); Phase 0 (checks) is under way.
 
 ## Rulings (decisions made while carrying out the plan)
 Each line: what was decided, why, and what it costs if wrong.

@@ -39,3 +39,6 @@ coverage/
 .coverage
 .ipynb_checkpoints/
 .DS_Store
+
+# local planning notes, kept off GitHub
+docs/LIBRARY-PLAN.md
