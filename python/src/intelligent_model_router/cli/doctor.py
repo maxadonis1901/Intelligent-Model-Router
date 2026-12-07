@@ -1,0 +1,316 @@
+"""`imr doctor`: check everything the router needs, and say what to do about each problem.
+`imr download`: fetch the model now (it is about 840 MB, once).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from intelligent_model_router.cli.base import FAILED, MODEL, CliError, Ctx
+
+OK, WARN, BAD, INFO = "ok", "warn", "bad", "info"
+
+
+def register(sub: argparse._SubParsersAction) -> None:
+    p = sub.add_parser("doctor", help="check the setup and say how to fix each problem")
+    p.add_argument("--load", action="store_true", help="also load the model and time one prompt")
+    p.add_argument("--json", action="store_true", help="the checks as JSON")
+    p.set_defaults(run=doctor)
+    p = sub.add_parser("download", help="download the model now, so the first prompt does not wait")
+    p.set_defaults(run=download)
+
+
+@dataclass
+class Check:
+    name: str
+    state: str
+    detail: str
+    fix: str | None = None
+
+
+def doctor(ctx: Ctx, args: argparse.Namespace) -> int:
+    """Exit 1 when any check fails (✗); warnings (!) do not fail it."""
+    checks: list[Check] = []
+    for step in _steps(args.load):
+        try:
+            found = step(ctx)
+        except Exception as err:  # noqa: BLE001 - one broken check must not hide the others
+            found = [Check(step.__name__.strip("_").replace("_", " "), BAD, f"{type(err).__name__}: {err}")]
+        checks += found
+        if not args.json:
+            for c in found:
+                _show(ctx, c)
+    if args.json:
+        ctx.say(json.dumps([c.__dict__ for c in checks], ensure_ascii=False))
+    failed = [c for c in checks if c.state == BAD]
+    warned = [c for c in checks if c.state == WARN]
+    if not args.json:
+        ctx.say()
+        if failed:
+            ctx.say(
+                ctx.style.bad(f"{len(failed)} problem{'s' * (len(failed) != 1)} to fix")
+                + (f", {len(warned)} warning{'s' * (len(warned) != 1)}" if warned else "")
+            )
+        elif warned:
+            ctx.say(ctx.style.warn(f"Ready, with {len(warned)} warning{'s' * (len(warned) != 1)}."))
+        else:
+            ctx.say(ctx.style.ok("All good."))
+    return FAILED if failed else 0
+
+
+def _show(ctx: Ctx, c: Check) -> None:
+    s = ctx.style
+    mark = {OK: s.ok("✓"), WARN: s.warn("!"), BAD: s.bad("✗"), INFO: s.dim("·")}[c.state]
+    ctx.say(f"{mark} {s.bold(c.name)}  {c.detail}")
+    if c.fix:
+        ctx.say(f"    {s.dim('→')} {c.fix}")
+
+
+def _steps(load: bool) -> list[Callable[[Ctx], list[Check]]]:
+    steps = [_python, _settings, _model, _claude_code, _proxy, _status_line, _storage]
+    if load:
+        steps.insert(3, _load)
+    return steps
+
+
+# ---------------------------------------------------------------------------------- the checks
+
+
+def _python(ctx: Ctx) -> list[Check]:
+    from intelligent_model_router import __version__
+
+    v = sys.version_info
+    text = f"{v.major}.{v.minor}.{v.micro}, intelligent-model-router {__version__}"
+    if v < (3, 11):
+        return [Check("python", BAD, text, "Python 3.11 or newer is needed")]
+    return [Check("python", OK, text)]
+
+
+def _settings(ctx: Ctx) -> list[Check]:
+    from intelligent_model_router.config import ConfigError, find_project_config, user_config_path
+
+    user = user_config_path(ctx.env)
+    project = find_project_config(ctx.cwd)
+    try:
+        config = ctx.config()
+    except ConfigError as err:
+        listed = "; ".join(err.problems[:3]) + (" …" if len(err.problems) > 3 else "")
+        return [Check("settings", BAD, listed, "fix them, or see each with: imr config show")]
+    from intelligent_model_router.config import profiles
+
+    files = [str(p) for p in (user if user.exists() else None, project) if p]
+    where = ", ".join(files) if files else "no settings files yet (the defaults apply)"
+    own = " (changed)" if config.own_changes() else ""
+    out = [
+        Check(
+            "settings",
+            OK,
+            f"profile {profiles()[config.profile].label}{own}, mode {config.get('mode')}; {where}",
+        )
+    ]
+    if config.get("mode") == "shadow":
+        out.append(
+            Check("mode", INFO, "shadow: nothing is changed; see what routing would do with: imr report")
+        )
+    return out
+
+
+def _model(ctx: Ctx) -> list[Check]:
+    from intelligent_model_router.config import ConfigError
+    from intelligent_model_router.engine import ModelSource, engine_kind, is_cached
+
+    if engine_kind() == "fake":
+        return [
+            Check(
+                "model",
+                WARN,
+                "IMR_ENGINE=fake: a stand-in that guesses from words, for tests only",
+                "unset IMR_ENGINE to use the real model",
+            )
+        ]
+    try:
+        source = ModelSource.from_config(ctx.config()["model_source"])
+    except ConfigError:
+        source = ModelSource()
+    folder = is_cached(source)
+    if folder is None:
+        fix = "download it now: imr download" + (
+            "" if source.path else " (it is private for now: `hf auth login` or HF_TOKEN first)"
+        )
+        return [Check("model", WARN, f"not downloaded yet ({source.label})", fix)]
+    return [Check("model", OK, f"{source.label} in {folder}")]
+
+
+def _load(ctx: Ctx) -> list[Check]:
+    from intelligent_model_router.engine import ModelError
+
+    try:
+        router = ctx.router(fail_open=False, log=False)
+    except Exception as err:  # noqa: BLE001
+        return [Check("model load", BAD, str(err))]
+    try:
+        start = time.perf_counter()
+        router.warm_up()
+        loaded = time.perf_counter() - start
+        start = time.perf_counter()
+        route = router.route("Fix the typo in the README heading.")
+        first = (time.perf_counter() - start) * 1000
+        start = time.perf_counter()
+        router.route("Design a lock-free queue for many producers and one consumer, and prove it correct.")
+        second = (time.perf_counter() - start) * 1000
+        device = router.engine.device
+    except ModelError as err:
+        return [Check("model load", BAD, str(err), "see: imr download")]
+    finally:
+        router.unload()
+    where = f" on {device}" if device else ""
+    detail = f"loaded in {loaded:.1f}s{where}; a prompt takes {second:.0f} ms (first {first:.0f} ms)"
+    state = OK if second < 500 else WARN
+    fix = None if state == OK else "slow here; IMR_DEVICE=cpu or a GPU may help"
+    return [Check("model load", state, detail + f"; an easy prompt went to {route.model}", fix)]
+
+
+def _claude_code(ctx: Ctx) -> list[Check]:
+    found = shutil.which("claude", path=ctx.env.get("PATH"))
+    if not found:
+        return [
+            Check(
+                "claude code",
+                WARN,
+                "not on PATH; `imr claude` needs it",
+                "install it: https://docs.claude.com/en/docs/claude-code",
+            )
+        ]
+    try:
+        version = subprocess.run(  # noqa: S603
+            [found, "--version"], capture_output=True, text=True, timeout=10, env=dict(ctx.env)
+        ).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        version = ""
+    out = [Check("claude code", OK, f"{version or 'found'} ({found})")]
+    for flag in ("CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
+        if ctx.env.get(flag) and ctx.env.get(flag) != "0":
+            out.append(
+                Check(
+                    "api",
+                    BAD,
+                    f"{flag} is set; the proxy only routes the Anthropic API",
+                    "use `imr route` to choose models by hand, or unset it",
+                )
+            )
+    base = ctx.env.get("ANTHROPIC_BASE_URL")
+    if base:
+        out.append(
+            Check(
+                "api",
+                WARN,
+                f"ANTHROPIC_BASE_URL is set to {base}",
+                f"if that is a gateway you use: imr config set proxy.upstream {base}",
+            )
+        )
+    return out
+
+
+def _proxy(ctx: Ctx) -> list[Check]:
+    from intelligent_model_router.cli.proxyctl import _control, _port, health
+
+    port = _port(ctx)
+    live = health(port)
+    _, control = _control(ctx)
+    out = []
+    if live is not None:
+        out.append(Check("proxy", OK, f"running on {live.url} (pid {live.pid}), sending to {live.upstream}"))
+    else:
+        import socket
+
+        with socket.socket() as s:
+            busy = s.connect_ex(("127.0.0.1", port)) == 0
+        if busy:
+            out.append(
+                Check(
+                    "proxy",
+                    BAD,
+                    f"port {port} is used by another program",
+                    "choose a free one: imr config set proxy.port 4750",
+                )
+            )
+        else:
+            out.append(Check("proxy", INFO, f"not running; `imr claude` starts it on port {port}"))
+    if not control.enabled:
+        out.append(Check("routing", WARN, "off: requests pass through unchanged", "imr on"))
+    elif control.pin:
+        out.append(Check("routing", WARN, f"pinned to {control.pin}", "imr unpin"))
+    return out
+
+
+def _status_line(ctx: Ctx) -> list[Check]:
+    from intelligent_model_router.cli.setup import claude_settings_path, is_our_status_line
+
+    path = claude_settings_path(ctx.env)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        data = {}
+    except (OSError, ValueError):
+        return [Check("status line", WARN, f"{path} cannot be read")]
+    line = data.get("statusLine") if isinstance(data, dict) else None
+    if is_our_status_line(line):
+        return [Check("status line", OK, "Claude Code shows the model each prompt went to")]
+    if line:
+        return [Check("status line", INFO, "you have your own; add `imr statusline` to it to see routing")]
+    return [Check("status line", INFO, "not set; `imr setup` can add one showing where each prompt went")]
+
+
+def _storage(ctx: Ctx) -> list[Check]:
+    from intelligent_model_router.config import state_dir
+
+    folder = state_dir(ctx.env)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        probe = folder / f".write-test-{os.getpid()}"
+        probe.write_text("", encoding="utf-8")
+        probe.unlink()
+    except OSError as err:
+        return [
+            Check(
+                "state folder",
+                BAD,
+                f"{folder} cannot be written ({err.strerror or err})",
+                "set IMR_STATE_HOME to a folder you can write",
+            )
+        ]
+    return [Check("state folder", OK, str(folder))]
+
+
+# ---------------------------------------------------------------------------------- download
+
+
+def download(ctx: Ctx, args: argparse.Namespace) -> int:
+    from intelligent_model_router.engine import ModelSource, engine_kind, is_cached, resolve
+
+    if engine_kind() == "fake":
+        ctx.say("IMR_ENGINE=fake: there is nothing to download.")
+        return 0
+    source = ModelSource.from_config(ctx.config()["model_source"])
+    folder = is_cached(source)
+    if folder is not None:
+        ctx.say(f"The model is already here: {folder}")
+        return 0
+    if source.offline:
+        raise CliError(
+            "model_source.offline is on, so nothing can be downloaded",
+            MODEL,
+            hint="turn it off: imr config set model_source.offline false",
+        )
+    ctx.note(f"Downloading {source.label} (about 840 MB, once; it then works offline)…")
+    folder = resolve(source, progress=True)
+    ctx.say(f"Downloaded: {folder}")
+    return 0

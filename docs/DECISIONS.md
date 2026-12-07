@@ -423,3 +423,53 @@ Departs from brief: yes, one setting: `model_source.variant` became `model_sourc
   the proxy stopped at the end). With the real model the three prompts score 0.02 (haiku), 0.46 (sonnet)
   and 0.93 (fable) on the balanced profile.
 Departs from brief: yes, one point: settings layering. Proxy settings skip the project file (SPEC updated).
+
+### The library: setup and the `imr` command (Phase 5, 2026-12-07)
+- **One command, `imr`, grouped by what a person is doing:** start (`setup`, `claude`, `doctor`), while
+  working (`status`, `on`, `off`, `pin`, `unpin`, `run`), prompts (`route`, `score`, `test`, `why`,
+  `report`), settings (`config`, `profile`, `tiers`, `types`, `rules`, `fallback`, `models`) and the
+  running parts (`proxy`, `serve`, `download`, `statusline`, `uninstall-hooks`). `imr` alone tells a new
+  person to run `imr setup`, and everyone else the three commands they use most.
+- **Fixed exit codes, listed in `imr --help`:** 0 fine, 1 failed, 2 wrong usage, 3 settings have
+  problems, 4 the model cannot be had, 5 the proxy is not running or cannot start, 130 Ctrl+C. Every
+  error is one plain line and an arrow with what to do next. `imr status` exits 5 when the proxy is
+  stopped, so a script can test it.
+- **`imr setup` takes about a minute:** profile, mode, the model download, a test on five prompts with
+  the new settings, then the status line and the alias. Every question has a flag, so `imr setup --yes
+  --profile balanced` runs unattended; without a terminal and without `--yes` it stops and says so
+  instead of hanging. Answers can be piped in. Switching profile asks before it clears your own tiers
+  or type settings. `--custom` adds tiers, a floor for security prompts, the default model and the log.
+- **Three modes.** `proxy` (the default) routes every typed prompt. `shadow` changes nothing: the proxy
+  logs what it would have done, and `imr report` shows what that would have saved, so a person can
+  trust it before letting it decide. `launcher` routes only the first prompt and starts Claude Code
+  with `--model`, for people who do not want a proxy at all.
+- **Claude Code's files are touched only with consent, and never someone's own setting.** The status
+  line is added to Claude Code's `settings.json` only when the person says yes; a status line they
+  already have is never replaced (setup says how to call `imr statusline` from theirs). The first
+  change keeps a copy, `settings.json.before-imr`. The `claude` alias goes in a marked block in the
+  shell's startup file (zsh, bash, fish), added once. `imr uninstall-hooks` takes out exactly those two
+  and leaves the settings, the log and the model. Both run imr by its full path, so they work when
+  imr's folder is not on Claude Code's PATH.
+- **`imr statusline` never fails.** Claude Code runs it after every reply; it prints one line and exits
+  0 whatever it is given, with this session's model and level.
+- **No account-models check.** The proxy does not ask the API which models an account has. A model the
+  account cannot use answers 404 or 403 on its first prompt; the proxy falls back (Fable to Opus) and
+  remembers it for an hour. One call saved per start, and nothing extra sent with the person's sign-in.
+- **`imr proxy stop` only stops a process the proxy itself named.** A pid read from the status file alone
+  may by now belong to another program, so in that case it says which pid and how to stop it by hand.
+- **`imr claude` passes everything after `claude` to Claude Code**, options included (`imr claude -p
+  "fix it"`, `imr claude --resume`). Claude Code's own subcommands (`mcp`, `config`, `update` …) and
+  `--help` go straight through, unrouted.
+- **`imr run` works with any tool** through the `command` setting (`aider --model {model} --message
+  {prompt}`). The template is split into arguments first and filled in after, so a prompt is always one
+  argument and never read by a shell; without `{prompt}` the prompt goes to the tool's stdin.
+- **`imr serve` gives other languages the router over HTTP** on 127.0.0.1 (`POST /route`, `POST
+  /score`, `GET /health`). A request with an `Origin` header or a foreign `Host` is refused, so no web
+  page can use it.
+- **`imr models update` fetches a newer model list** (ids and prices) from the repo. It is used only if
+  it checks out (every model the profiles use, an id and numeric prices for each) and is newer than the
+  one in the package; a package upgrade always wins over an older download. Until the repo is public
+  this gets a 404, which it says plainly.
+Departs from brief: yes, in names only. The brief's `init` is `imr setup` (`imr init` still works) and
+`types clear` is `types reset` (`clear` still works). The brief's `run` passes extra arguments to Claude
+Code; here that is `imr claude …`, and `imr run` is one prompt for any tool. `mcp` comes in Phase 7.

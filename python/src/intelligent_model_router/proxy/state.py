@@ -123,7 +123,8 @@ def _stamp(path: Path) -> tuple[int, int] | None:
 def status_line(route: Mapping[str, Any] | None, *, enabled: bool = True) -> str:
     """The line Claude Code's status bar shows: `imr · opus · hard 0.71 · debugging`.
 
-    After a fallback the model reads `opus (fable unavailable)` or `opus (fable busy)`.
+    After a fallback the model reads `opus (fable unavailable)` or `opus (fable busy)`. In shadow mode
+    the line starts `imr shadow` and names the model routing would have used.
     """
     if not enabled:
         return "imr off"
@@ -134,7 +135,7 @@ def status_line(route: Mapping[str, Any] | None, *, enabled: bool = True) -> str
         model = f"{model} ({route['fallback']})"
     elif route.get("pinned"):
         model = f"{model} (pinned)"
-    parts = ["imr", model]
+    parts = ["imr shadow" if route.get("shadow") else "imr", model]
     if route.get("level") is not None and route.get("score") is not None:
         parts.append(f"{route['level']} {route['score']:.2f}")
     if route.get("type"):

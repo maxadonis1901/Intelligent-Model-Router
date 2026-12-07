@@ -455,7 +455,10 @@ def check(cfg: Mapping, origin=lambda _key: "config") -> list[str]:
     if command is not None and "{model}" not in command:
         out.append(f"{origin('command')}: command: must contain {{model}}")
     if cfg.get("target") == "command" and not command:
-        out.append(f"{origin('target')}: target is 'command' but no command template is set")
+        out.append(
+            f"{origin('target')}: target is 'command' but no command template is set; set it first, "
+            'e.g. command: "aider --model {model} --message {prompt}"'
+        )
     return out
 
 
@@ -560,6 +563,7 @@ def _env_layer(env: Mapping[str, str]) -> tuple[dict, list[str]]:
         return None
 
     plain = {"IMR_PROFILE": ("profile",), "IMR_TARGET": ("target",), "IMR_DEFAULT_MODEL": ("default_model",)}
+    plain |= {"IMR_MODE": ("mode",)}
     plain |= {"IMR_COMMAND": ("command",), "IMR_UNSURE_ACTION": ("unsure", "action")}
     plain |= {f"IMR_MODEL_{k.upper()}": ("model_source", k) for k in ("repo", "revision", "path")}
     plain |= {"IMR_DEVICE": ("model_source", "device"), "IMR_STEP_DOWN": ("session", "step_down")}

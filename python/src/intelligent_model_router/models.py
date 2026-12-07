@@ -11,20 +11,104 @@ model that is not is placed among them by its rank in the list. A model with nei
 from __future__ import annotations
 
 import json
+import os
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from functools import cache
 from importlib import resources
+from pathlib import Path
 from typing import Any
 
 PRICE_FIELDS = ("input", "output", "cache_read", "cache_write")
 
 
+UPDATE_FILE = "models.json"  # in the state folder, written by `imr models update`
+
+
 @cache
-def shipped() -> dict[str, Any]:
-    """The shipped model list file, parsed once."""
+def bundled() -> dict[str, Any]:
+    """The model list that came with the package, parsed once."""
     text = resources.files("intelligent_model_router").joinpath("data", "models.json").read_text("utf-8")
     return json.loads(text)
+
+
+def shipped(env: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """The model list in use: a fetched one (`imr models update`) if it is newer and usable, else bundled.
+
+    A fetched list that is broken or older than the package's is ignored, so upgrading the package
+    always wins over a stale download and a bad download can never stop the router.
+    """
+    path = update_path(env)
+    try:
+        stamp = path.stat().st_mtime_ns
+    except OSError:
+        return bundled()
+    fetched = _read_update(str(path), stamp)
+    if fetched is not None and fetched["updated"] > bundled()["updated"]:
+        return fetched
+    return bundled()
+
+
+def update_path(env: Mapping[str, str] | None = None) -> Path:
+    from intelligent_model_router.config import state_dir  # config imports this module
+
+    return state_dir(env) / UPDATE_FILE
+
+
+@cache
+def _read_update(path: str, _stamp: int) -> dict[str, Any] | None:
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if not list_problems(data) else None
+
+
+def list_problems(data: Any) -> list[str]:
+    """Why a fetched model list cannot be used; empty when it can."""
+    if not isinstance(data, dict):
+        return ["not a JSON object"]
+    out = []
+    updated = data.get("updated")
+    if not isinstance(updated, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", updated):
+        out.append("'updated' must be a date like 2026-12-07")
+    models = data.get("models")
+    if not isinstance(models, dict) or not models:
+        return [*out, "'models' must be a non-empty object"]
+    for name in bundled()["models"]:
+        if name not in models:
+            out.append(f"it drops '{name}', which the profiles use")
+    for name, entry in models.items():
+        if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or not entry["id"]:
+            out.append(f"models.{name}: needs an 'id'")
+            continue
+        price = entry.get("price")
+        if price is not None and not (
+            isinstance(price, dict) and all(_num(price.get(k)) is not None for k in ("input", "output"))
+        ):
+            out.append(f"models.{name}.price: needs numbers for 'input' and 'output'")
+        if entry.get("rank") is not None and _num(entry["rank"]) is None:
+            out.append(f"models.{name}.rank: must be a number")
+    return out
+
+
+def install_update(data: Any, env: Mapping[str, str] | None = None) -> bool:
+    """Save a fetched list if it is usable and newer than the one in use. True when it was saved.
+
+    Raises ValueError naming what is wrong with an unusable list.
+    """
+    problems = list_problems(data)
+    if problems:
+        raise ValueError("; ".join(problems))
+    if data["updated"] <= shipped(env)["updated"]:
+        return False
+    path = update_path(env)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+    return True
 
 
 @dataclass(frozen=True)

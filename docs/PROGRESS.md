@@ -58,7 +58,13 @@ phase (the plan is kept locally).
   Fallback before streaming (Fable to Opus), fail open, on/off/pin through a control file, a status
   file, settings reload. Tested against a fake API (no paid call). The owner's check with the real
   Claude Code: `./test_proxy.sh` (`docs/RUNBOOK.md`, step 8).
-- Next: Phase 5 (setup and the command line: `imr on/off/pin/status/proxy`).
+- Phase 5 (setup and the command line): done. `imr setup` (profile, mode, download, a five-prompt
+  test, status line and alias only with consent), `imr claude`, `imr doctor`, `imr status`, `on`, `off`,
+  `pin`, `unpin`, `run`, `route`, `score`, `test`, `why`, `report`, the settings commands, `proxy
+  start/stop/restart`, `serve`, `download`, `statusline`, `uninstall-hooks`. Fixed exit codes. A shadow
+  mode that only logs what routing would do. 62 tests drive the command end to end with a fake model
+  and a fake `claude`.
+- Next: Phase 6 (the settings page).
 
 ## Rulings (decisions made while carrying out the plan)
 Each line: what was decided, why, and what it costs if wrong.

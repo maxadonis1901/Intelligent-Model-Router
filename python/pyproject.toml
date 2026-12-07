@@ -14,6 +14,9 @@ dependencies = [
   "huggingface_hub>=0.30",
 ]
 
+[project.scripts]
+imr = "intelligent_model_router.cli:console"
+
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.8"]
 

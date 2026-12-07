@@ -2,6 +2,7 @@
   "version": 1,
   "profile": "balanced",
   "target": "claude-code",
+  "mode": "proxy",
   "types": {},
   "type_min_confidence": 0.6,
   "unsure": { "below_confidence": 0.2, "action": "escalate", "cut": false },

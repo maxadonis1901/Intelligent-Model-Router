@@ -11,6 +11,7 @@ import copy
 import http.client
 import json
 import logging
+import os
 import socket
 import socketserver
 import threading
@@ -636,6 +637,70 @@ def test_other_errors_are_passed_back_as_they_are(api, client):
     assert api.models() == ["claude-haiku-5-5"]
 
 
+# ---------------------------------------------------------------------------------- shadow mode
+
+
+@pytest.fixture
+def shadow(api, env, engine, tmp_path):
+    router = Router({"mode": "shadow"}, engine=engine, fail_open=True, env=env)
+    server = start(port=0, upstream=api.url, router=router, env=env, cwd=tmp_path)
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+def _records(env) -> list[dict]:
+    from pathlib import Path
+
+    path = Path(env["IMR_STATE_HOME"]) / "decisions.jsonl"
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+
+def test_shadow_mode_sends_every_request_unchanged_and_logs_what_it_would_do(api, shadow, env):
+    client = Client(shadow.url)
+    first = conversation(HARD)
+    raw = json.dumps(body(first)).encode()
+    reply, _ = client.send(raw)
+    client.send(body(tool_turn(first)))
+    assert reply.status == 200 and reply.getheader("x-imr-model") is None
+    assert api.requests[0]["raw"] == raw  # the very bytes Claude Code sent
+    assert api.models() == ["claude-opus-5-5", "claude-opus-5-5"]
+    line = shadow.proxy.status.snapshot()["sessions"]["s-1"]["line"]
+    assert line.startswith("imr shadow · fable")
+    decision, usage, *_ = _records(env)
+    assert decision["model"] == "fable"
+    assert usage["kind"] == "usage" and usage["decision"] == decision["id"]
+    assert usage["shadow"] is True and usage["asked"] == "opus" and usage["model"] == "opus"
+
+
+def test_shadow_mode_keeps_the_model_routing_would_use_for_the_next_prompt(api, shadow):
+    client = Client(shadow.url)
+    first = conversation(HARD)
+    client.send(body(first))
+    client.send(body(typed(first, HARD + " again")), prompt="p-2")
+    (conv,) = shadow.proxy._conversations.values()
+    assert conv.session.model == "fable"  # not opus, which answered
+
+
+def test_shadow_mode_never_falls_back(api, shadow):
+    api.refuse["claude-opus-5-5"] = (529, api_error("overloaded_error", "Overloaded"))
+    reply, _ = Client(shadow.url).send(body(conversation(HARD)))
+    assert reply.status == 529
+    assert api.models() == ["claude-opus-5-5"]
+
+
+def test_the_usage_record_names_the_model_claude_code_asked_for(api, env, engine, tmp_path):
+    router = Router({"log": {"enabled": True}}, engine=engine, fail_open=True, env=env)
+    server = start(port=0, upstream=api.url, router=router, env=env, cwd=tmp_path)
+    try:
+        Client(server.url).send(body(conversation(EASY)))
+    finally:
+        server.shutdown()
+        server.server_close()
+    usage = [r for r in _records(env) if r.get("kind") == "usage"]
+    assert usage[0]["asked"] == "opus" and usage[0]["model"] == "haiku" and "shadow" not in usage[0]
+
+
 # ---------------------------------------------------------------------------------- failing open
 
 
@@ -721,7 +786,7 @@ def test_status_keeps_the_last_five(api, client, proxy):
     assert len(proxy.proxy.status.snapshot()["recent"]) == 5
 
 
-def test_status_page_is_for_this_machine_only(client, proxy):
+def test_status_page_is_for_this_machine_only(api, client, proxy):
     reply, content = client.send(b"", method="GET", path="/_imr/status")
     assert reply.status == 200
     data = json.loads(content)
@@ -729,7 +794,9 @@ def test_status_page_is_for_this_machine_only(client, proxy):
     reply, _ = client.send(b"", method="GET", path="/_imr/status", extra={"Origin": "https://example.com"})
     assert reply.status == 403
     reply, content = client.send(b"", method="GET", path="/_imr/health")
-    assert json.loads(content) == {"ok": True}
+    health = json.loads(content)
+    assert health["ok"] is True and health["service"] == "imr-proxy" and health["pid"] == os.getpid()
+    assert health["upstream"] == api.url
 
 
 def test_stopping_marks_the_status_file(api, env, tmp_path):
@@ -856,13 +923,13 @@ def test_the_proxys_own_pages_keep_a_kept_alive_connection_usable(proxy):
     conn = http.client.HTTPConnection("127.0.0.1", proxy.port, timeout=5)
     conn.request("POST", "/_imr/health", body=b"stray body")
     first = conn.getresponse()
-    assert first.status == 200 and json.loads(first.read()) == {"ok": True}
+    assert first.status == 200 and json.loads(first.read())["ok"] is True
     conn.request("HEAD", "/_imr/health")
     head = conn.getresponse()
     assert head.status == 200 and head.read() == b""
     conn.request("GET", "/_imr/health")
     last = conn.getresponse()
-    assert last.status == 200 and json.loads(last.read()) == {"ok": True}
+    assert last.status == 200 and json.loads(last.read())["ok"] is True
     conn.close()
 
 

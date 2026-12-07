@@ -184,7 +184,8 @@ class Router:
             self.log: DecisionLog | None = choice
         elif choice is False:
             self.log = None
-        elif choice is True:
+        elif choice is True or config.get("mode") == "shadow":
+            # Shadow mode exists to show what routing would do (`imr report`), so it always keeps the log.
             self.log = DecisionLog.from_config(_log_on(config), self._sources["env"])
         else:
             self.log = DecisionLog.from_config(config, self._sources["env"])

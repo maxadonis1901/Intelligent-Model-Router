@@ -166,12 +166,38 @@ Runs Claude Code through the proxy on 3 prompts (easy, medium, hard) and shows w
   easy to haiku, medium to sonnet, hard to fable (opus if fable is not on your plan; the script says
   when it fell back).
 
-To run the proxy yourself:
+## 9. Use it every day: the `imr` command (any machine)
 
 ```sh
-.venv/bin/python -m intelligent_model_router.proxy -v     # Ctrl-C stops it
+.venv/bin/python -m pip install -e python   # once; puts `imr` in .venv/bin
+imr setup                                   # about a minute: profile, mode, model, status line, alias
+imr claude                                  # Claude Code with every typed prompt routed
+```
+
+| When | Command |
+|---|---|
+| Is everything right? | `imr doctor` (`--load` also times the model) |
+| Where did the last prompts go? | `imr status`; in Claude Code, the status line |
+| One model for a while | `imr pin opus`, then `imr unpin` |
+| Routing off, then on | `imr off`, `imr on` (from the next prompt, no restart) |
+| Where would this prompt go, and why? | `imr route "…"` (`--json`, `-v`) |
+| Why did that prompt go there? | `imr why` (needs the log: `imr config set log.enabled true`) |
+| What did routing save? | `imr report` (`--days 30`) |
+| Try it without letting it decide | `imr config set mode shadow`, then `imr report` after a few sessions |
+| Change how much goes where | `imr profile use save-money`, `imr tiers set 'haiku 30%, sonnet 50%, opus 20%'` |
+| Never below Opus for security | `imr types set security --min opus` |
+| Terraform always on Opus | `imr rules add 'terraform' --min opus` |
+| Another tool than Claude Code | `imr config set command 'aider --model {model} --message {prompt}'`, `imr config set target command`, then `imr run "…"` |
+| From another language | `imr serve`, then `POST http://127.0.0.1:4748/route {"prompt": "…"}` |
+| Take out the status line and alias | `imr uninstall-hooks` |
+
+Exit codes: 0 fine, 1 failed, 2 wrong usage, 3 settings have problems, 4 the model, 5 the proxy.
+
+To run the proxy by hand instead:
+
+```sh
+imr proxy run                                             # Ctrl-C stops it
 ANTHROPIC_BASE_URL=http://127.0.0.1:4747 claude           # in another terminal
 ```
 
-`-v` prints one line per routed prompt (the model and why, never the prompt). The status is at
-`http://127.0.0.1:4747/_imr/status`. The `imr` command (on, off, pin, status) comes in the next phase.
+`-v` prints one line per routed prompt (the model and why, never the prompt).

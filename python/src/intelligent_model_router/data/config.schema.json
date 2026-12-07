@@ -16,6 +16,10 @@
       "enum": ["claude-code", "command"],
       "description": "What `imr run` launches: Claude Code, or the `command` template."
     },
+    "mode": {
+      "enum": ["proxy", "launcher", "shadow"],
+      "description": "How `imr claude` routes Claude Code. proxy (default): every prompt you type, through a local proxy. launcher: the first prompt picks the model for the whole session. shadow: the proxy changes nothing and logs what it would have done, for `imr report`."
+    },
     "tiers": { "$ref": "#/$defs/tiers" },
     "types": {
       "type": "object",

@@ -56,6 +56,7 @@ MAX_CLIENTS = 256  # Claude Code sessions remembered (for telling subagents apar
 CONVERSATION_IDLE = 24 * 3600.0
 CONFIG_CHECK_SECONDS = 2.0
 MESSAGES_PATH = "/v1/messages"
+SERVICE = "imr-proxy"
 
 
 # ----------------------------------------------------------------------------------- what to do
@@ -84,12 +85,19 @@ class _Client:
 class Plan:
     """What to send for one Messages request."""
 
-    action: str  # "route" (a typed prompt), "follow" (the rest of its task) or "pass" (unchanged)
+    action: str  # "route" (a typed prompt), "follow" (the rest of its task), "pass" or "shadow"
     why: str
     model: str | None = None  # the short name the request goes to (the request's own when passed)
     body: dict | None = None  # the body to send; None sends the request's own bytes
     conversation: _Conversation | None = None
     route: Route | None = None
+    asked: str | None = None  # the short name of the model Claude Code asked for
+    shadowed: str | None = None  # in shadow mode, the action routing would have taken
+
+    @property
+    def changes(self) -> bool:
+        """Whether this plan may change the request (routing, or a fallback after an error)."""
+        return self.action in ("route", "follow")
 
 
 def _bounded_put(store: OrderedDict, key: Any, value: Any, limit: int = 512) -> None:
@@ -136,8 +144,30 @@ class Proxy:
 
     # ------------------------------------------------------------------------------- planning
 
+    @property
+    def shadow(self) -> bool:
+        """Shadow mode: decide as usual, but send every request on unchanged (`imr report` shows the rest)."""
+        return self.router.config.get("mode") == "shadow"
+
     def plan(self, request: anthropic.Request, control: Control) -> Plan:
         """Decide what to send for one Messages request. May raise; the caller then fails open."""
+        plan = self._plan(request, control)
+        plan.asked = self._name(request.model)
+        if self.shadow and plan.action != "pass":
+            # The conversation still keeps the model routing would use, so the decisions logged are the
+            # ones the proxy would make; only the request goes on as it came.
+            return Plan(
+                "shadow",
+                f"shadow mode, would send to {plan.model}: {plan.why}",
+                model=plan.asked,
+                conversation=plan.conversation,
+                route=plan.route,
+                asked=plan.asked,
+                shadowed=plan.action,
+            )
+        return plan
+
+    def _plan(self, request: anthropic.Request, control: Control) -> Plan:
         key = (request.session_id, request.first)
         with self._lock:
             self._forget_old()
@@ -325,12 +355,18 @@ class Proxy:
     def answered(self, plan: Plan, model: str, usage: Usage, fallback: str | None) -> None:
         """Tell the conversation what the reply cost, so the cache maths knows what is cached."""
         conversation = plan.conversation
+        shadow = plan.action == "shadow"
         if conversation is not None and usage:
-            conversation.session.observe(usage.counts, model=model)
+            # In shadow mode the reply came from Claude Code's own model; the conversation keeps the one
+            # routing would use, so its later decisions stay the ones the proxy would make.
+            conversation.session.observe(usage.counts, model=None if shadow else model)
         log = self.router.log
         route = plan.route
         if log is not None and route is not None and usage:
-            log.add({"v": 1, "kind": "usage", "decision": route.id, "model": model, **usage.counts})
+            record = {"v": 1, "kind": "usage", "decision": route.id, "model": model, "asked": plan.asked}
+            if shadow:
+                record["shadow"] = True
+            log.add({**record, **usage.counts})
         if fallback and conversation is not None and route is not None:
             self._publish(conversation, route, model=model, fallback=fallback)
 
@@ -357,6 +393,8 @@ class Proxy:
             "reason": route.reason,
             "fallback": fallback or (f"{route.fell_back_from} unavailable" if route.fell_back_from else None),
         }
+        if self.shadow:
+            summary["shadow"] = True
         self.status.decided(conversation.client, summary)
 
     # ------------------------------------------------------------------------------- upkeep
@@ -529,7 +567,9 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         proxy = self.proxy
         if path == "/_imr/health":
-            self._json(200, {"ok": True})
+            # `service` and `pid` let `imr` tell its own proxy from another program on the port.
+            health = {"ok": True, "service": SERVICE, "pid": os.getpid(), "upstream": str(proxy.target)}
+            self._json(200, health)
         elif path == "/_imr/status":
             control = proxy.control.get()
             data = proxy.status.snapshot() if proxy.status else {}
@@ -573,6 +613,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if plan.action == "route":
             logger.info("a prompt goes to %s: %s", plan.model, plan.why)  # never the prompt itself
+        elif plan.shadowed == "route":
+            logger.info("%s", plan.why)
         try:
             body = raw if plan.body is None else anthropic.encode(plan.body)
         except (ValueError, UnicodeEncodeError):
@@ -582,6 +624,7 @@ class Handler(BaseHTTPRequestHandler):
 
         headers = forward_headers(self.headers.items(), proxy.target, identity=True)
         model = plan.model or request.model
+        shadow = plan.action == "shadow" or proxy.shadow  # changes nothing, not even a fallback
         tried: list[str] = []
         fallback: str | None = None
         while True:
@@ -596,7 +639,7 @@ class Handler(BaseHTTPRequestHandler):
                 conn.close()  # nothing has been sent to Claude Code yet, so it gets a clear error
                 self._unreachable(proxy, err)
                 return
-            nxt = proxy.next_model(model, tried) if reason else None
+            nxt = proxy.next_model(model, tried) if reason and not shadow else None
             next_body = self._body_for(proxy, request, nxt) if reason and nxt else None
             if reason and nxt and next_body is not None:
                 conn.close()
@@ -608,7 +651,7 @@ class Handler(BaseHTTPRequestHandler):
                 continue
             if reason:
                 proxy.mark(model, reason)
-            extra = [("x-imr-model", model)] if plan.action != "pass" else []
+            extra = [("x-imr-model", model)] if plan.changes else []
             self._relay(proxy, conn, reply, held=held, reader=reader, usage=usage, extra=extra)
             proxy.answered(plan, model, usage, fallback)
             return
