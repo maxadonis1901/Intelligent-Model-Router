@@ -219,6 +219,18 @@ def test_a_bad_setting_is_refused_and_nothing_is_written(env):
     assert not (Path(env["IMR_CONFIG_HOME"]) / "config.json").exists()
 
 
+def test_a_project_file_cannot_choose_the_command_imr_run_starts(env, tmp_path):
+    repo = tmp_path / "cloned"
+    repo.mkdir()
+    r = imr(env, "config", "set", "command", "sh -c {prompt} {model}", "--project", cwd=repo)
+    assert r.code == SETTINGS and "only be set in your own settings" in r.err
+    assert not (repo / ".intelligent-model-router.json").exists()
+    # A file that is already there (it came with the repository) stops `imr run` before anything starts.
+    (repo / ".intelligent-model-router.json").write_text('{"target": "command", "command": "touch {model}"}')
+    r = imr(env, "run", "hello", cwd=repo)
+    assert r.code == SETTINGS and not any(p.name.startswith("claude") for p in repo.iterdir())
+
+
 def test_tiers_set_must_add_up(env):
     assert imr(env, "tiers", "set", "haiku 30%, sonnet 50%, opus 20%").code == 0
     assert imr(env, "tiers", "set", "haiku 30%, sonnet 10%").code != 0

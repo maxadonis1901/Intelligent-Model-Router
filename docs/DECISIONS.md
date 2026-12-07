@@ -463,6 +463,11 @@ Departs from brief: yes, one point: settings layering. Proxy settings skip the p
 - **`imr run` works with any tool** through the `command` setting (`aider --model {model} --message
   {prompt}`). The template is split into arguments first and filled in after, so a prompt is always one
   argument and never read by a shell; without `{prompt}` the prompt goes to the tool's stdin.
+- **A project's settings file may change routing only.** `.intelligent-model-router.json` arrives with
+  any repository a person clones, so it cannot set `command` or `target` (what `imr run` starts),
+  `model_source` (which model files load), `proxy` (where requests and the sign-in go) or `log` (where
+  prompts are written). Those come from your own settings, the environment or flags; a project file
+  that sets one is refused with its name, before anything runs.
 - **`imr serve` gives other languages the router over HTTP** on 127.0.0.1 (`POST /route`, `POST
   /score`, `GET /health`). A request with an `Origin` header or a foreign `Host` is refused, so no web
   page can use it.

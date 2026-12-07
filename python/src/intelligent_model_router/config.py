@@ -35,6 +35,11 @@ APP = "intelligent-model-router"
 PROJECT_FILE = ".intelligent-model-router.json"
 SCHEMA_URL = "https://github.com/sherwinvishesh/Intelligent-Model-Router/schema/config.schema.json"
 
+# A project file (in a repository someone may have cloned) may change how prompts are routed, nothing
+# else: not what runs (`command`, `target`), which model files load (`model_source`), where requests and
+# your key go (`proxy`), or where your prompts are written (`log`).
+USER_ONLY_KEYS = ("proxy", "command", "target", "model_source", "log")
+
 # The settings a profile provides. Switching profile clears a file's own values for these.
 PROFILE_KEYS = ("tiers", "types", "default_model", "unsure")
 # In these, each key is its own setting: null removes it, and a lower layer's other keys stay.
@@ -668,8 +673,12 @@ def load_config(
             else:
                 doc, errs = _read(path, f"{name} ({path})")
             problems += errs
-            if name == "project config" and isinstance(doc, dict) and "proxy" in doc:
-                problems.append(f"{name} ({path}): proxy settings go in your own settings, not a project's")
+            if name == "project config" and isinstance(doc, dict):
+                problems += [
+                    f"{name} ({path}): '{key}' can only be set in your own settings, not a project's"
+                    for key in USER_ONLY_KEYS
+                    if key in doc
+                ]
             if doc is not None:
                 found.append(Layer(name, str(path), doc))
 
