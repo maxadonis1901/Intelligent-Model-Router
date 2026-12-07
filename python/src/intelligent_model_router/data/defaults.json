@@ -15,7 +15,7 @@
   "command": null,
   "model_source": {
     "repo": "sherwinvishesh/intelligent-model-router-engine",
-    "revision": "main",
+    "revision": "pinned",
     "variant": "auto",
     "path": null,
     "offline": false

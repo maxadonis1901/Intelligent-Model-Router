@@ -83,7 +83,11 @@
       "additionalProperties": false,
       "properties": {
         "repo": { "type": "string", "pattern": "^[^/\\s]+/[^/\\s]+$" },
-        "revision": { "type": "string", "minLength": 1 },
+        "revision": {
+          "type": "string",
+          "minLength": 1,
+          "description": "\"pinned\" (default): the model this library version was tested with. Or a branch, tag or commit."
+        },
         "variant": { "enum": ["auto", "full", "quantized"] },
         "path": { "type": ["string", "null"], "description": "A local model directory; skips the download." },
         "offline": { "type": "boolean", "description": "Never contact the network; use the cache or path only." }

@@ -39,5 +39,18 @@ if [ -d training ]; then
   fi
 fi
 
+# python/ (the library): lint, format, tests. Needs: .venv/bin/pip install -e "python[dev]"
+# The real-model tests run only where the pinned model is downloaded; IMR_SKIP_MODEL_TESTS=1 skips them.
+if [ -d python ]; then
+  if [ ! -x "$PY" ]; then echo "python/ exists but .venv is missing: create it (run ./setup.sh)"; fail=1
+  elif ! "$PY" -c "import intelligent_model_router" 2>/dev/null; then
+    echo "the library is not installed in .venv: .venv/bin/pip install -e \"python[dev]\""; fail=1
+  else
+    run "library: ruff check" "$PY" -m ruff check python
+    run "library: ruff format" "$PY" -m ruff format --check python
+    run "library: pytest" "$PY" -m pytest -q python/tests
+  fi
+fi
+
 if [ "$fail" -ne 0 ]; then echo "checks FAILED"; exit 1; fi
 echo "all checks passed"

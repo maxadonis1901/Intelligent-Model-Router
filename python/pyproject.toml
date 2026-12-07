@@ -5,7 +5,14 @@ description = "Route each prompt to the right model by type and complexity, scor
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
-dependencies = ["jsonschema>=4.18"]
+# laya is pinned: the engine is tested against this exact version (python/tests/vectors/).
+dependencies = [
+  "jsonschema>=4.18",
+  "laya==0.5.4",
+  "torch>=2.2",
+  "transformers>=4.48",
+  "huggingface_hub>=0.30",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.8"]

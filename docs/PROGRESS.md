@@ -34,8 +34,16 @@ idea and the competition are in `docs/LIBRARY-IDEA.md`.
   labelling, finalize (owner's request)
 
 ## In flight
-The model (run-1) is on Hugging Face, private, with its card. Next: the pip library (the plan is kept
-locally); Phase 0 (checks) is under way.
+The model (run-1) is on Hugging Face, private, with its card. The pip library is being built phase by
+phase (the plan is kept locally).
+- Phase 0 (checks): done; findings in `docs/DECISIONS.md`.
+- Phase 1 (engine): done. `intelligent_model_router.engine` downloads the model once at a pinned
+  revision (or reads a local folder), falls back to the cache when offline, and explains a private model,
+  a missing token or an offline miss in plain words. Cutting, output map and bands are the training ones;
+  200 test vectors from the training `Predictor` match on the Mac GPU and on CPU (same type unless the
+  model rates two types equal, complexity within 0.01). `IMR_ENGINE=fake` gives a stand-in engine, so
+  tests and CI never download. The default `model_source.revision` is now `pinned`, not `main`.
+- Next: Phase 2 (routing rules and profiles).
 
 ## Rulings (decisions made while carrying out the plan)
 Each line: what was decided, why, and what it costs if wrong.
