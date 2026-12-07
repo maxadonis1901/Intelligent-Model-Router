@@ -271,3 +271,29 @@ Departs from brief: no (SPEC: weights and dataset live on Hugging Face).
 The full plan is kept locally by the owner, not in the repository.
 Departs from brief: yes (SPEC Steps 5 to 8: npm, ONNX default, presets, hooks and launcher only).
 SPEC.md is unchanged.
+
+### The library: what the checks found (Phase 0, 2026-12-07)
+- **Speed on this laptop (M2 Pro)**: the model loads in about 5 s and scores a prompt in about 66 ms on
+  the Mac GPU (about 180 ms on CPU), using about 2.5 GB of memory. So the proxy keeps the model loaded
+  and frees it after a quiet spell.
+- **Python 3.11 to 3.13**: the PyTorch and transformers releases laya needs no longer support 3.10.
+- **Claude Code talks to the proxy** through `ANTHROPIC_BASE_URL`, set in the shell or in a settings
+  file's `env` key (both checked against a local stand-in server; nothing reached Anthropic). It sends
+  `POST /v1/messages?beta=true` after a `HEAD /api/hello`, with the sign-in as a bearer token and
+  `oauth-2025-04-20` in `anthropic-beta`; the proxy passes both through untouched and never stores them.
+- **One body for every model**: Claude Code sends adaptive thinking to Haiku, Sonnet, Opus and Fable
+  alike and only changes the effort (Haiku medium, Sonnet and Opus high, Fable xhigh). A routed request
+  changes `model` and sets the effort Claude Code would have sent for that model; nothing else.
+- **A new typed prompt** is found from the body: the last user message holds text and no tool result.
+  `x-claude-code-prompt-id` is used when present but `claude -p` does not send it.
+  `x-claude-code-session-id` groups the requests of one session.
+- **History is never edited.** Changing earlier messages, the system prompt or the tools breaks the
+  thinking check (a 400 on Fable). Changing only the model is allowed: thinking another model cannot
+  read is left out by the API without error or charge. So a step down loses that reasoning, and the
+  prompt cache is per model; both are why the model is kept within a task.
+- **Fallback is on errors before anything is streamed**: model not found or not allowed for the
+  account (404, 403), overloaded (529) and rate limited (429, but not a spend cap) go to the next model
+  in the chain (Fable to Opus by default). The reply's headers are held until the first event arrives,
+  so a fallback is still possible; once streaming has started, an error is passed through.
+- **Which models the account has** comes from `GET /v1/models` with the user's own sign-in.
+Departs from brief: no.
