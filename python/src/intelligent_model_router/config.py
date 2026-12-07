@@ -497,6 +497,23 @@ def user_config_path(env: Mapping[str, str] | None = None) -> Path:
     return base / APP / "config.json"
 
 
+def state_dir(env: Mapping[str, str] | None = None) -> Path:
+    """Where the library keeps what it writes as it runs (the decision log, the proxy's state).
+
+    IMR_STATE_HOME if set; else %LOCALAPPDATA% on Windows, ~/Library/Application Support on macOS and
+    $XDG_STATE_HOME (default ~/.local/state) elsewhere, each with an intelligent-model-router folder.
+    """
+    env = os.environ if env is None else env
+    if env.get("IMR_STATE_HOME"):
+        return Path(env["IMR_STATE_HOME"])
+    if sys.platform == "win32" and env.get("LOCALAPPDATA"):
+        return Path(env["LOCALAPPDATA"]) / APP
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / APP
+    base = Path(env["XDG_STATE_HOME"]) if env.get("XDG_STATE_HOME") else Path.home() / ".local" / "state"
+    return base / APP
+
+
 def find_project_config(cwd: str | Path | None = None) -> Path | None:
     """The nearest .intelligent-model-router.json in `cwd` or a parent directory."""
     here = Path(cwd or Path.cwd()).resolve()
@@ -544,12 +561,16 @@ def _env_layer(env: Mapping[str, str]) -> tuple[dict, list[str]]:
 
     plain = {"IMR_PROFILE": ("profile",), "IMR_TARGET": ("target",), "IMR_DEFAULT_MODEL": ("default_model",)}
     plain |= {"IMR_COMMAND": ("command",), "IMR_UNSURE_ACTION": ("unsure", "action")}
-    plain |= {f"IMR_MODEL_{k.upper()}": ("model_source", k) for k in ("repo", "revision", "variant", "path")}
+    plain |= {f"IMR_MODEL_{k.upper()}": ("model_source", k) for k in ("repo", "revision", "path")}
+    plain |= {"IMR_DEVICE": ("model_source", "device"), "IMR_STEP_DOWN": ("session", "step_down")}
+    plain |= {"IMR_LOG_PATH": ("log", "path")}
     numbers = {
         "IMR_TYPE_MIN_CONFIDENCE": ("type_min_confidence",),
         "IMR_UNSURE_BELOW": ("unsure", "below_confidence"),
     }
     flags = {"IMR_OFFLINE": ("model_source", "offline"), "IMR_UNSURE_CUT": ("unsure", "cut")}
+    flags |= {"IMR_LOG": ("log", "enabled"), "IMR_LOG_PROMPTS": ("log", "prompts")}
+    flags |= {"IMR_FOLLOWUPS": ("session", "followups")}
 
     def put(path, value):
         node = data

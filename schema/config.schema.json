@@ -114,6 +114,31 @@
         ]
       }
     },
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How a conversation keeps its model from one prompt to the next.",
+      "properties": {
+        "step_down": {
+          "enum": ["when_cheaper", "never", "always"],
+          "description": "Moving to a weaker model during a conversation. when_cheaper (default): only when it saves money even after the prompt cache is paid for again; never: keep the stronger model until the conversation ends or is cleared; always: route every prompt on its own. Moving up is always allowed."
+        },
+        "followups": {
+          "type": "boolean",
+          "description": "Short follow-ups such as \"continue\" or \"now add tests\" keep the level of the task they follow, instead of being scored as trivial on their own."
+        }
+      }
+    },
+    "log": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The decision log, for `imr why` and `imr report`. Off by default. It keeps the scores, the model and the reason; the prompt text only if `prompts` is true.",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "prompts": { "type": "boolean", "description": "Also keep each prompt's text. Off by default." },
+        "path": { "type": ["string", "null"], "description": "The log file. Default: decisions.jsonl in the state folder (see `imr config path`)." }
+      }
+    },
     "command": {
       "type": ["string", "null"],
       "description": "Generic adapter, e.g. \"my-tool --model {model} {prompt}\". Must contain {model}."
@@ -128,7 +153,11 @@
           "minLength": 1,
           "description": "\"pinned\" (default): the model this library version was tested with. Or a branch, tag or commit."
         },
-        "variant": { "enum": ["auto", "full", "quantized"] },
+        "device": {
+          "type": "string",
+          "pattern": "^(auto|cpu|mps|cuda(:[0-9]+)?)$",
+          "description": "Where the model runs: auto (default: an NVIDIA GPU, then the Mac GPU, then the CPU), cpu, mps (Mac GPU), cuda or cuda:N."
+        },
         "path": { "type": ["string", "null"], "description": "A local model directory; skips the download." },
         "offline": { "type": "boolean", "description": "Never contact the network; use the cache or path only." }
       }

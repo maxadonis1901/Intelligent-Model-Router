@@ -8,11 +8,13 @@
   "rules": [],
   "fallbacks": { "fable": ["opus"] },
   "models": {},
+  "session": { "step_down": "when_cheaper", "followups": true },
+  "log": { "enabled": false, "prompts": false, "path": null },
   "command": null,
   "model_source": {
     "repo": "sherwinvishesh/intelligent-model-router-engine",
     "revision": "pinned",
-    "variant": "auto",
+    "device": "auto",
     "path": null,
     "offline": false
   }

@@ -331,3 +331,39 @@ Departs from brief: no.
 - **Saving** writes only the user's own file or the project file, checks the whole config before
   writing, and writes atomically; a new file gets a `$schema` line for editor checks.
 Departs from brief: no.
+
+### The library: the Python API, conversations and the log (Phase 3, 2026-12-07)
+- **`Router` is the one object people use**: `route`, `route_many`, `score`, `score_many`, `session()`,
+  `warm_up`, `unload`, `reload`. The model is loaded on first use under a lock, so many threads share
+  one copy. Settings given in code are used on their own (with the defaults and the profile they name),
+  so `Router({"profile": "save-money"})` behaves the same on every machine; `Router()` reads the files
+  and `IMR_*` variables. The decision maker is now `policy.Policy` (`policy.py`); `router.py` is the API.
+- **`Route` is the answer**: model, model id, effort, reason, type, score, level, confidences, and
+  flags for follow-up, kept, pinned and fallback, plus an id. `Route.as_dict()` is the JSON that
+  `imr route --json` and the log use; its keys are a stable contract.
+- **Fail open is opt-in** (`fail_open=True`): when the model cannot run, the default model is used, rules
+  still apply, the reason and `error` say why, and loading is not tried again for 60 seconds. Off by
+  default so library users see the error; the proxy turns it on so a coding session never stops.
+- **Follow-ups keep the task's level.** "continue", "now add tests", "that didn't work" score as trivial
+  on their own and would drop a hard task to the weakest model halfway. A follow-up is a message of at
+  most 12 words that opens with a word pointing back (or has no words, like "👍"); it only ever lifts a
+  prompt to the level of the last prompt that was not a follow-up, never lowers one.
+- **Moving up is always allowed; moving down waits until it pays.** A conversation is cached for the
+  model in use, so staying reads it at a tenth of the input price; a weaker model has to write it in full.
+  A step down happens when answering the next prompt on the weaker model, plus writing the stronger
+  model's cache again if the conversation steps back up, costs less than staying. A prompt is assumed to
+  take 6 requests of 2,000 new tokens and 600 output tokens each until the session sees real usage. With
+  today's prices and the cache warm, Opus to Haiku pays up to about 36,000 tokens of conversation, Opus
+  to Sonnet and Fable to Opus up to about 10,000; after 5 minutes idle the cache has expired, and a step
+  down pays again. `session.step_down` can be "never" or
+  "always" instead. A rule or a type's limit is never overridden by staying.
+- **`model_source.variant` is replaced by `device`** ("auto", "cpu", "mps", "cuda", "cuda:N"; also
+  `IMR_DEVICE`). There was only one variant, so the setting did nothing; the device is what people need
+  to set on a shared GPU machine.
+- **The decision log is off by default** (`log.enabled`, `IMR_LOG=1`). One JSON line per decision with
+  its id, time, model, reason and scores, and the prompt's length; the prompt itself only with
+  `log.prompts`. The file is readable by its owner only (0600, folder 0700), moved aside at 20 MB (so at
+  most about 40 MB), and kept in the state folder: `IMR_STATE_HOME`, else `%LOCALAPPDATA%`,
+  `~/Library/Application Support` or `$XDG_STATE_HOME`. A log that cannot be written is reported once and
+  never stops routing.
+Departs from brief: yes, one setting: `model_source.variant` became `model_source.device` (SPEC updated).

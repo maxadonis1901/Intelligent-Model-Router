@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,7 @@ from intelligent_model_router.config import (
     merge,
     parse_tiers,
     project_config_path,
+    state_dir,
     user_config_path,
 )
 
@@ -162,6 +164,51 @@ def test_environment_settings(tmp_path):
     assert c["tiers"] == [{"upto": 0.3, "model": "haiku"}, {"upto": 1.0, "model": "sonnet"}]
     assert c["model_source"]["offline"] is True and c["model_source"]["path"] == "/models/m"
     assert c["unsure"]["action"] == "none"
+
+
+def test_session_log_and_device_from_the_environment(tmp_path):
+    c = load(
+        tmp_path,
+        env={
+            "IMR_DEVICE": "cuda:1",
+            "IMR_STEP_DOWN": "never",
+            "IMR_FOLLOWUPS": "0",
+            "IMR_LOG": "1",
+            "IMR_LOG_PROMPTS": "true",
+            "IMR_LOG_PATH": "/logs/d.jsonl",
+        },
+    )
+    assert c["model_source"]["device"] == "cuda:1"
+    assert c["session"] == {"step_down": "never", "followups": False}
+    assert c["log"] == {"enabled": True, "prompts": True, "path": "/logs/d.jsonl"}
+
+
+def test_session_and_log_defaults(tmp_path):
+    c = load(tmp_path)
+    assert c["model_source"]["device"] == "auto"
+    assert c["session"] == {"step_down": "when_cheaper", "followups": True}
+    assert c["log"] == {"enabled": False, "prompts": False, "path": None}
+
+
+def test_bad_device_and_step_down_are_named(tmp_path):
+    text = problems(tmp_path, env={"IMR_DEVICE": "gpu", "IMR_STEP_DOWN": "sometimes"})
+    assert "model_source.device" in text
+    assert "session.step_down" in text
+
+
+@pytest.mark.parametrize(
+    ("platform", "env", "expected"),
+    [
+        ("linux", {"IMR_STATE_HOME": "/s"}, Path("/s")),
+        ("linux", {"XDG_STATE_HOME": "/xdg"}, Path("/xdg/intelligent-model-router")),
+        ("linux", {}, Path.home() / ".local" / "state" / "intelligent-model-router"),
+        ("darwin", {}, Path.home() / "Library" / "Application Support" / "intelligent-model-router"),
+        ("win32", {"LOCALAPPDATA": "C:/AppData"}, Path("C:/AppData") / "intelligent-model-router"),
+    ],
+)
+def test_state_dir(monkeypatch, platform, env, expected):
+    monkeypatch.setattr(sys, "platform", platform)
+    assert state_dir(env) == expected
 
 
 def test_bad_environment_values_are_named(tmp_path):

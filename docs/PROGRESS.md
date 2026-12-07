@@ -45,10 +45,14 @@ phase (the plan is kept locally).
   tests and CI never download. The default `model_source.revision` is now `pinned`, not `main`.
 - Phase 2 (config and decisions): done. Four profiles (`data/profiles.json`) with tiers as shares;
   per-type "always", "at least", "at most" or own tiers; rules; fallbacks (Fable to Opus by default);
-  a model list with ids, prices, context sizes and effort (`data/models.json`). `router.Policy` makes
+  a model list with ids, prices, context sizes and effort (`data/models.json`). `policy.Policy` makes
   each decision with a one-line reason; complexity confidence is kept (numbers in `docs/DECISIONS.md`).
   Settings are saved to the user or project file only after the whole config checks out.
-- Next: Phase 3 (the Python API: `Router`, sessions, the log).
+- Phase 3 (the Python API): done. `Router` and `Route` (`router.py`), conversations (`session.py`:
+  follow-ups keep the task's level, a step down waits until the cache maths says it pays, pin, clear),
+  and the decision log (`log.py`, off by default, no prompt text unless asked). `model_source.device`
+  replaces `variant`.
+- Next: Phase 4 (the local proxy for Claude Code).
 
 ## Rulings (decisions made while carrying out the plan)
 Each line: what was decided, why, and what it costs if wrong.
@@ -281,6 +285,24 @@ Each line: what was decided, why, and what it costs if wrong.
   fails. Cost if wrong: a capped type can reach a dearer model on a huge request.
 - Library Phase 2. With no score (the engine failed to load), the default model is used and rules
   still apply. Why: the proxy must never stop the user's work. Cost if wrong: none; the reason says so.
+- Library Phase 3. `router.py` (the decision maker) was renamed `policy.py`, and `router.py` is now the
+  user-facing API. Why: people import `Router` from `router`; the plan names it so. Cost: none, nothing
+  was released.
+- Library Phase 3. A step down is charged a "return ticket": writing the current model's cache again
+  for the whole conversation. Why: without it, a conversation that alternates easy and hard prompts
+  rewrites the dear model's cache each time. Cost if wrong: a long conversation stays on the stronger
+  model through a run of easy prompts it could have moved down for; `step_down: "always"` turns it off.
+- Library Phase 3. The workload estimate (6 requests, 2,000 new and 600 output tokens each) is a guess
+  for a coding agent's prompt, refined from `observe()`. Why: no usage data exists yet; the proxy feeds
+  real usage. Cost if wrong: a step down a little early or late in the first prompts of a session.
+- Library Phase 3. When either model has no price, the session stays on the current model. Why: a step
+  down cannot be shown to pay. Cost if wrong: a custom unpriced model is held for a conversation; the
+  reason says so and `step_down: "always"` turns it off.
+- Library Phase 3. Fail open is off by default in the Python API. Why: a library user should see a
+  failure rather than routing that quietly ignores the prompt. Cost: the proxy must turn it on.
+- Library Phase 3. A follow-up's `Route.score` is the task's score, not its own; the reason gives its
+  own. Why: the score shown should be the one the decision used. Cost if wrong: a reader of the log sees
+  the task's level against a short prompt; `followup` is true on those lines.
 
 ## Deferred minors (found in the final review, not fixed)
 - A crash between a paid smoke or retry reply and its save pays for that one reply again.

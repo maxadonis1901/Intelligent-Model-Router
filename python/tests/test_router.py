@@ -1,282 +1,319 @@
-"""Decisions: which model each prompt goes to, in which order the settings apply, and the reasons."""
+"""The Python API: `Router`, `Route` and how settings, the engine and the log come together."""
 
 from __future__ import annotations
 
+import json
+import logging
+import threading
+
 import pytest
 
-from intelligent_model_router.config import ConfigError
-from intelligent_model_router.engine import BAND_NAMES, FakeEngine, Score, band_for
-from intelligent_model_router.router import Policy
+from intelligent_model_router import ConfigError, DecisionLog, Route, Router
+from intelligent_model_router.engine import FakeEngine, Score
+from intelligent_model_router.router import new_id
 
-SURE = (0.02, 0.02, 0.92, 0.02, 0.02)  # complexity confidence about 0.76
-UNSURE = (0.2, 0.2, 0.2, 0.2, 0.2)  # complexity confidence 0
+ANSWERS = {
+    "design the payment service": ("architecture_planning", 0.95),
+    "refactor the auth module": ("backend_logic", 0.75),
+    "fix the navbar overlap": ("frontend_ui", 0.31),
+    "what does ls do": ("devops_shell", 0.1),
+}
+ROUTE_KEYS = {
+    "id", "model", "model_id", "effort", "reason", "decided_by", "type", "type_confidence", "score", "level",
+    "complexity_confidence", "cut", "unsure", "followup", "kept", "pinned", "rule", "fell_back_from",
+    "session", "elapsed_ms", "error", "steps",
+}  # fmt: skip
 
 
-def score(kind="debugging", complexity=0.5, type_confidence=0.9, probs=SURE, cut=False) -> Score:
-    return Score(kind, type_confidence, complexity, complexity, band_for(complexity), cut, probs)
+def router(settings: dict | None = None, **kw) -> Router:
+    return Router(settings or {}, engine=kw.pop("engine", None) or FakeEngine(ANSWERS), **kw)
 
 
-def policy(**settings) -> Policy:
-    return Policy.from_settings(settings)
+class Broken:
+    """An engine that cannot run, as when the model cannot be downloaded."""
 
+    device = "broken"
 
-BALANCED = policy()  # haiku to 0.2, sonnet to 0.6, opus to 0.9, fable above
+    def __init__(self) -> None:
+        self.calls = 0
 
+    def score(self, text: str) -> Score:
+        return self.score_many([text])[0]
 
-# ---- the tiers ----------------------------------------------------------------------------------
+    def score_many(self, texts, batch_size: int = 32) -> list[Score]:
+        del texts, batch_size
+        self.calls += 1
+        raise RuntimeError("no model")
 
+    def warm_up(self) -> None:
+        raise RuntimeError("no model")
 
-@pytest.mark.parametrize(
-    ("complexity", "model"),
-    [
-        (0.0, "haiku"),
-        (0.2, "haiku"),
-        (0.21, "sonnet"),
-        (0.6, "sonnet"),
-        (0.61, "opus"),
-        (0.9, "opus"),
-        (0.91, "fable"),
-        (1.0, "fable"),
-    ],
-)
-def test_the_balanced_tiers(complexity, model):
-    assert BALANCED.decide(score(complexity=complexity)).model == model
 
+# ---- route -------------------------------------------------------------------------------------
 
-def test_the_reason_reads_as_a_sentence():
-    d = BALANCED.decide(score("debugging", 0.71))
-    assert d.reason == "debugging, 0.71 hard: between your 0.60 and 0.90 lines, so opus"
-    assert (d.model, d.model_id, d.decided_by) == ("opus", "claude-opus-5-5", "tiers")
-    assert BALANCED.decide(score(complexity=0.1)).reason.endswith("up to your 0.20 line, so haiku")
-    assert BALANCED.decide(score(complexity=0.95)).reason.endswith("above your 0.90 line, so fable")
 
+def test_route():
+    r = router().route("fix the navbar overlap")
+    assert isinstance(r, Route)
+    assert (r.model, r.type, r.level, r.decided_by) == ("sonnet", "frontend_ui", "simple", "tiers")
+    assert r.score == pytest.approx(0.31)
+    assert r.model_id.startswith("claude-")
+    assert r.reason.startswith("frontend ui, 0.31 simple")
+    assert str(r) == f"sonnet: {r.reason}"
+    assert len(r.id) == 12
+    assert r.details is not None and r.details.type == "frontend_ui"
+    assert (r.followup, r.kept, r.pinned, r.session, r.error) == (False, False, False, None, None)
 
-def test_every_score_the_engine_can_give_gets_a_model():
-    for c in [i / 100 for i in range(101)]:
-        assert BALANCED.decide(score(complexity=c)).model in ("haiku", "sonnet", "opus", "fable")
 
+def test_the_dict_is_a_stable_contract():
+    d = router().route("design the payment service").as_dict()
+    assert set(d) == ROUTE_KEYS
+    assert json.loads(json.dumps(d)) == d
+    assert d["steps"][0] == {"stage": "tiers", "model": "fable", "why": d["steps"][0]["why"], "changed": True}
 
-def test_tiers_written_as_lines():
-    p = policy(tiers=[{"upto": 0.5, "model": "haiku"}, {"upto": 1, "model": "opus"}])
-    assert [p.decide(score(complexity=c)).model for c in (0.5, 0.51)] == ["haiku", "opus"]
 
+def test_effort_comes_from_the_model_list():
+    r = router({"models": {"sonnet": {"effort": "high"}}}).route("fix the navbar overlap")
+    assert r.effort == "high"
 
-def test_one_tier_for_everything():
-    d = policy(tiers=[{"share": 1, "model": "sonnet"}], types={}).decide(score(complexity=0.99))
-    assert d.model == "sonnet" and "one tier for every level" in d.reason
 
+@pytest.mark.parametrize("bad", ["", "   \n"])
+def test_an_empty_prompt_is_refused(bad):
+    with pytest.raises(ValueError, match="empty"):
+        router().route(bad)
 
-# ---- types --------------------------------------------------------------------------------------
 
+def test_a_prompt_must_be_text():
+    with pytest.raises(TypeError, match="must be text"):
+        router().route(None)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="list of prompts"):
+        router().route_many("one prompt")
 
-def test_a_type_that_is_always_one_model():
-    p = policy(types={"creative": {"model": "haiku"}})
-    d = p.decide(score("creative", 0.95))
-    assert d.model == "haiku" and d.decided_by == "type"
-    assert d.reason == "creative (0.90 sure): always haiku"
 
+def test_route_many_scores_in_one_batch():
+    engine = FakeEngine(ANSWERS)
+    routes = router(engine=engine).route_many(list(ANSWERS))
+    assert [r.model for r in routes] == ["fable", "opus", "sonnet", "haiku"]
+    assert engine.calls == [list(ANSWERS)]
+    assert len({r.id for r in routes}) == 4
 
-def test_at_least_lifts_and_at_most_caps():
-    assert BALANCED.decide(score("security", 0.1)).model == "sonnet"  # the profile: security at least sonnet
-    d = BALANCED.decide(score("security", 0.1))
-    assert d.reason.endswith("security: never below sonnet, so sonnet") and d.decided_by == "type"
-    p = policy(types={"conversation": {"max_model": "sonnet"}})
-    assert p.decide(score("conversation", 0.99)).model == "sonnet"
-    assert p.decide(score("conversation", 0.1)).model == "haiku"
 
+def test_score_and_score_many():
+    r = router()
+    assert r.score("what does ls do").complexity == pytest.approx(0.1)
+    assert [s.type for s in r.score_many(["fix the navbar overlap", "what does ls do"])] == [
+        "frontend_ui",
+        "devops_shell",
+    ]
 
-def test_a_types_own_tiers():
-    p = policy(
-        types={"math_quant": {"tiers": [{"share": 0.5, "model": "sonnet"}, {"share": 0.5, "model": "fable"}]}}
-    )
-    d = p.decide(score("math_quant", 0.55))
-    assert d.model == "fable" and "(its own tiers)" in d.reason
 
+def test_pin():
+    r = router().route("design the payment service", pin="haiku")
+    assert (r.model, r.pinned, r.decided_by) == ("haiku", True, "pin")
 
-def test_a_type_setting_needs_the_model_to_be_sure_of_the_type():
-    p = policy(types={"creative": {"model": "haiku"}}, type_min_confidence=0.6)
-    d = p.decide(score("creative", 0.95, type_confidence=0.5))
-    assert d.model == "fable" and d.decided_by == "tiers"
-    note = [s for s in d.steps if not s.changed][0]
-    assert note.why == "creative is only 0.50 sure, below your 0.60, so its own setting is not used"
-    assert p.decide(score("creative", 0.95, type_confidence=0.6)).model == "haiku"
 
+def test_settings_in_code_are_used_as_given(monkeypatch):
+    monkeypatch.setenv("IMR_PROFILE", "best-quality")
+    assert router({"profile": "save-money"}).config.profile == "save-money"
+    assert router().config.profile == "balanced"  # the environment is not read
 
-# ---- unsure -------------------------------------------------------------------------------------
 
+def test_files_and_environment_when_asked(tmp_path):
+    env = {"IMR_CONFIG_HOME": str(tmp_path / "home"), "IMR_PROFILE": "save-money"}
+    r = Router(engine=FakeEngine(), cwd=tmp_path, env=env)
+    assert r.config.profile == "save-money"
 
-def test_unsure_goes_one_tier_up():
-    d = BALANCED.decide(score(complexity=0.5, probs=UNSURE))
-    assert d.model == "opus" and d.unsure and d.decided_by == "unsure"
-    assert d.reason.endswith("unsure of the level (0.00, below your 0.20), so one tier up: opus")
 
+def test_settings_and_a_config_are_exclusive():
+    r = router()
+    with pytest.raises(TypeError, match="not both"):
+        Router({}, config=r.config)
 
-def test_unsure_in_the_top_tier_stays():
-    d = BALANCED.decide(score(complexity=0.95, probs=UNSURE))
-    assert d.model == "fable" and d.unsure and "already in the top tier" in d.steps[-1].why
 
+def test_an_invalid_setting_is_refused():
+    with pytest.raises(ConfigError, match="profile"):
+        router({"profile": "cheapest-ever"})
 
-def test_unsure_can_use_the_default_model_or_do_nothing():
-    p = policy(unsure={"action": "default"}, default_model="opus")
-    assert p.decide(score(complexity=0.1, probs=UNSURE)).model == "opus"
-    p = policy(unsure={"action": "none"})
-    d = p.decide(score(complexity=0.1, probs=UNSURE))
-    assert d.model == "haiku" and d.unsure
 
+# ---- models that cannot be used ----------------------------------------------------------------
 
-def test_sure_enough_is_not_unsure():
-    assert not BALANCED.decide(score(complexity=0.5)).unsure
-    # the fake engine's answers are sure enough not to count as unsure
-    assert not BALANCED.decide(FakeEngine().score("fix the navbar")).unsure
 
+def test_unavailable_models_fall_back():
+    r = router(unavailable=["fable"]).route("design the payment service")
+    assert (r.model, r.fell_back_from) == ("opus", "fable")
 
-def test_unsure_with_no_probabilities_is_never_triggered():
-    assert not BALANCED.decide(score(complexity=0.5, probs=())).unsure
 
+def test_mark_unavailable_and_available():
+    rt = router()
+    rt.mark_unavailable("claude-fable-5-2")  # an id works as well as a short name
+    assert rt.unavailable == {"fable"}
+    assert rt.route("design the payment service").model == "opus"
+    rt.mark_available("fable")
+    assert rt.route("design the payment service").model == "fable"
 
-def test_cut_prompts_go_up_only_when_asked():
-    long = score(complexity=0.5, cut=True)
-    assert BALANCED.decide(long).model == "sonnet"
-    d = policy(unsure={"cut": True}).decide(long)
-    assert d.model == "opus" and d.decided_by == "cut" and "too long to read whole" in d.reason
 
+def test_unavailable_for_one_prompt():
+    rt = router()
+    assert rt.route("design the payment service", unavailable=["fable"]).model == "opus"
+    assert rt.route("design the payment service").model == "fable"
 
-def test_unsure_then_the_type_cap_still_holds():
-    p = policy(types={"conversation": {"max_model": "sonnet"}})
-    assert p.decide(score("conversation", 0.5, probs=UNSURE)).model == "sonnet"
 
+# ---- the engine --------------------------------------------------------------------------------
 
-# ---- rules --------------------------------------------------------------------------------------
 
+def test_the_engine_loads_on_first_use(monkeypatch):
+    monkeypatch.setenv("IMR_ENGINE", "fake")
+    rt = Router({})
+    assert not rt.engine_loaded
+    assert "engine not loaded" in repr(rt)
+    rt.route("hello there")
+    assert rt.engine_loaded
+    assert "engine on fake" in repr(rt)
+    rt.unload()
+    assert not rt.engine_loaded
 
-def test_a_rule_that_always_picks_a_model_wins_over_everything():
-    p = policy(
-        rules=[{"match": r"\bprod(uction)?\b", "model": "fable"}], types={"creative": {"model": "haiku"}}
-    )
-    d = p.decide(score("creative", 0.1), "deploy to Production now")
-    assert d.model == "fable" and d.rule == 0 and d.decided_by == "rule"
-    assert d.reason == "rule 1 ('\\bprod(uction)?\\b') matched: always fable"
 
+def test_an_engine_passed_in_is_kept():
+    engine = FakeEngine()
+    rt = router(engine=engine)
+    rt.unload()
+    assert rt.engine is engine
 
-def test_the_first_matching_rule_applies():
-    p = policy(rules=[{"match": "deploy", "model": "opus"}, {"match": "deploy", "model": "haiku"}])
-    assert p.decide(score(), "deploy").rule == 0
 
+def test_the_engine_loads_once_across_threads(monkeypatch):
+    import intelligent_model_router.router as module
 
-def test_a_rule_limit_beats_the_type_limit():
-    p = policy(types={"security": {"min_model": "opus"}}, rules=[{"match": "readme", "max_model": "sonnet"}])
-    d = p.decide(score("security", 0.1), "fix the README typo")
-    assert d.model == "sonnet" and d.decided_by == "rule"
-    assert [s.stage for s in d.steps if s.changed] == ["tiers", "type", "rule"]
+    loads: list[int] = []
 
+    def load(*_a, **_k):
+        loads.append(1)
+        return FakeEngine()
 
-def test_rules_need_text_and_apply_without_a_score():
-    p = policy(rules=[{"match": "deploy", "min_model": "opus"}])
-    assert p.decide(score(complexity=0.1)).model == "haiku"
-    d = p.decide(None, "deploy it")
-    assert d.model == "opus" and [s.stage for s in d.steps] == ["default", "rule"]
+    monkeypatch.setattr(module, "load_engine", load)
+    rt = Router({})
+    threads = [threading.Thread(target=rt.route, args=("hello",)) for _ in range(16)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(loads) == 1
 
 
-def test_no_score_uses_the_default_model():
-    d = BALANCED.decide(None)
-    assert d.model == "sonnet" and d.decided_by == "default" and d.score is None
-    assert "the engine did not run" in d.reason
+def test_the_device_setting_reaches_the_engine(monkeypatch):
+    import intelligent_model_router.router as module
 
+    seen: dict = {}
 
-# ---- context and fallback -----------------------------------------------------------------------
+    def load(source, *, device, progress):
+        seen.update(device=device, progress=progress, revision=source.revision)
+        return FakeEngine()
 
+    monkeypatch.setattr(module, "load_engine", load)
+    Router({}).warm_up()
+    assert seen["device"] is None  # "auto": the engine picks, and IMR_DEVICE still works
+    Router({"model_source": {"device": "cpu"}}).warm_up()
+    assert (seen["device"], seen["progress"]) == ("cpu", False)
 
-def test_a_request_too_big_for_the_model_goes_to_one_that_fits():
-    p = policy(models={"haiku": {"context": 200_000}})
-    d = p.decide(score(complexity=0.1), context_tokens=300_000)
-    assert d.model == "sonnet" and d.decided_by == "context"
-    assert "300,000 tokens do not fit haiku's 200,000, so sonnet" in d.reason
-    assert p.decide(score(complexity=0.1), context_tokens=200_000).model == "haiku"
 
+def test_an_engine_error_is_raised_by_default():
+    with pytest.raises(RuntimeError, match="no model"):
+        router(engine=Broken()).route("hello")
 
-def test_when_nothing_is_larger_the_request_is_sent_anyway():
-    only_opus = {
-        "tiers": [{"share": 1, "model": "opus"}],
-        "types": {"security": None},
-        "default_model": "opus",
-    }
-    p = policy(**only_opus, models={"opus": {"context": 1000}})
-    assert p.ladder == ("opus",)
-    d = p.decide(score(), context_tokens=5000)
-    assert d.model == "opus" and "sending it anyway" in d.steps[-1].why
 
+def test_fail_open_routes_to_the_default_model(caplog):
+    engine = Broken()
+    rt = router(engine=engine, fail_open=True)
+    with caplog.at_level(logging.WARNING, logger="intelligent_model_router"):
+        first = rt.route("hello")
+        second = rt.route("hello again")
+    assert first.model == rt.config["default_model"]
+    assert (first.score, first.type, first.level) == (None, None, None)
+    assert first.error == "RuntimeError: no model"
+    assert second.error == first.error
+    assert engine.calls == 1  # not tried again straight away
+    assert len([r for r in caplog.records if "cannot run" in r.message]) == 1
 
-def test_a_smaller_model_that_fits_is_used_when_no_larger_one_does():
-    p = policy(models={"fable": {"context": 1000}, "opus": {"context": 1000}})
-    d = p.decide(score(complexity=0.95), context_tokens=5000)
-    assert d.model == "sonnet" and "5,000 tokens do not fit fable's 1,000, so sonnet" in d.reason
 
+def test_fail_open_still_applies_rules():
+    rt = router({"rules": [{"match": "deploy", "model": "opus"}]}, engine=Broken(), fail_open=True)
+    assert rt.route("deploy it").model == "opus"
 
-def test_fable_falls_back_to_opus_when_it_is_not_available():
-    d = BALANCED.decide(score(complexity=0.95), unavailable={"fable"})
-    assert (d.model, d.fell_back_from, d.decided_by) == ("opus", "fable", "fallback")
-    assert d.reason.endswith("fable is not available, so opus")
 
+def test_fail_open_route_many():
+    routes = router(engine=Broken(), fail_open=True).route_many(["a", "b"])
+    assert [r.error for r in routes] == ["RuntimeError: no model"] * 2
 
-def test_unavailable_can_be_given_as_an_api_id():
-    assert BALANCED.decide(score(complexity=0.95), unavailable={"claude-fable-5-2"}).model == "opus"
 
+def test_score_raises_even_with_fail_open():
+    with pytest.raises(RuntimeError):
+        router(engine=Broken(), fail_open=True).score("hello")
 
-def test_fallbacks_follow_the_fallbacks_own_fallbacks():
-    p = policy(fallbacks={"opus": ["sonnet"]})
-    assert p.decide(score(complexity=0.95), unavailable={"fable", "opus"}).model == "sonnet"
-    assert p.next_fallback("fable") == "opus"
-    assert p.next_fallback("fable", tried=["opus"]) == "sonnet"
-    assert p.next_fallback("fable", tried=["opus", "sonnet"]) is None
 
+# ---- reload ------------------------------------------------------------------------------------
 
-def test_fallback_loops_end():
-    p = policy(fallbacks={"opus": ["fable"], "fable": ["opus"]})
-    assert p.next_fallback("fable", tried=["opus"]) is None
 
+def test_reload_picks_up_a_changed_file(tmp_path):
+    project = tmp_path / ".intelligent-model-router.json"
+    project.write_text('{"profile": "save-money"}')
+    env = {"IMR_CONFIG_HOME": str(tmp_path / "home")}
+    rt = Router(engine=FakeEngine({"write the importer": ("backend_logic", 0.5)}), cwd=tmp_path, env=env)
+    assert rt.config.profile == "save-money"
+    assert rt.route("write the importer").model == "sonnet"
+    assert rt.reload() is False
 
-def test_no_fallback_keeps_the_model_so_the_error_is_passed_on():
-    p = policy(fallbacks={"fable": []})
-    d = p.decide(score(complexity=0.95), unavailable={"fable"})
-    assert d.model == "fable" and d.fell_back_from is None
-    assert "has no fallback that is" in d.steps[-1].why
+    project.write_text('{"profile": "best-quality"}')
+    assert rt.reload() is True
+    assert rt.config.profile == "best-quality"
+    assert rt.route("write the importer").model == "opus"  # the new policy is in use
 
-
-def test_a_model_that_is_available_is_not_moved():
-    assert BALANCED.decide(score(complexity=0.95), unavailable={"opus"}).model == "fable"
-
-
-# ---- the policy as a whole ----------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("profile", ["best-quality", "balanced", "save-money", "max-savings"])
-def test_every_profile_routes_every_type_and_band(profile):
-    p = policy(profile=profile)
-    for kind in ("security", "creative", "debugging", "architecture_planning"):
-        for c, band in zip((0.1, 0.3, 0.5, 0.7, 0.9), BAND_NAMES, strict=True):
-            d = p.decide(score(kind, c))
-            assert d.model in p.ladder and d.reason, (profile, kind, band)
-
-
-def test_best_quality_keeps_security_and_architecture_on_opus_or_above():
-    p = policy(profile="best-quality")
-    assert p.decide(score("architecture_planning", 0.05)).model == "opus"
-    assert p.decide(score("security", 0.05)).model == "opus"
-    assert p.decide(score("debugging", 0.05)).model == "sonnet"
-
-
-def test_save_money_never_uses_fable():
-    p = policy(profile="save-money")
-    assert all(p.decide(score(complexity=c / 20)).model != "fable" for c in range(21))
-
-
-def test_invalid_settings_are_refused():
+    project.write_text('{"profile": "nonsense"}')
     with pytest.raises(ConfigError):
-        policy(tiers=[{"share": 0.5, "model": "haiku"}])
+        rt.reload()
+    assert rt.config.profile == "best-quality"  # the last good settings stay
 
 
-def test_the_decision_as_plain_data():
-    d = BALANCED.decide(score("debugging", 0.71), unavailable=())
-    out = d.as_dict()
-    assert out["model"] == "opus" and out["score"]["complexity_confidence"] == pytest.approx(0.7579, abs=1e-3)
-    assert out["steps"][0] == {"stage": "tiers", "model": "opus", "why": d.reason, "changed": True}
+def test_reload_does_not_reread_a_given_config():
+    base = router()
+    rt = Router(config=base.config, engine=FakeEngine())
+    assert rt.reload() is False
+
+
+def test_use_switches_the_config():
+    rt = router()
+    rt.use(router({"profile": "max-savings"}).config)
+    assert rt.config.profile == "max-savings"
+
+
+# ---- the log -----------------------------------------------------------------------------------
+
+
+def test_the_log_is_off_by_default():
+    assert router().log is None
+
+
+def test_routes_are_logged_without_the_prompt(tmp_path):
+    log = DecisionLog(tmp_path / "d.jsonl")
+    rt = router(log=log)
+    r = rt.route("fix the navbar overlap")
+    [record] = list(log.records())
+    assert record["id"] == r.id
+    assert record["model"] == "sonnet"
+    assert record["prompt_chars"] == len("fix the navbar overlap")
+    assert "prompt" not in record
+    assert "navbar" not in (tmp_path / "d.jsonl").read_text()
+
+
+def test_the_log_from_settings(tmp_path):
+    rt = router({"log": {"enabled": True, "path": str(tmp_path / "x.jsonl")}})
+    assert rt.log is not None and rt.log.path == tmp_path / "x.jsonl"
+    assert router({"log": {"enabled": True}}, log=False).log is None
+
+
+def test_log_true_turns_it_on(tmp_path, monkeypatch):
+    monkeypatch.setenv("IMR_STATE_HOME", str(tmp_path))
+    rt = router(log=True)
+    assert rt.log is not None and rt.log.path == tmp_path / "decisions.jsonl"
+
+
+def test_ids_are_unique():
+    assert len({new_id() for _ in range(1000)}) == 1000

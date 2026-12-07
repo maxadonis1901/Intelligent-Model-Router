@@ -1,351 +1,403 @@
-"""The decision: which model a prompt goes to, and why, in one line a person can read.
+"""The Python API: score a prompt, pick its model, and keep a conversation on the right one.
 
-    policy = Policy(load_config())
-    d = policy.decide(engine.score(text), text)
-    d.model, d.model_id, d.reason
-    # 'opus', 'claude-opus-5-5', 'debugging, 0.71 hard: above your 0.60 line, so opus'
+    from intelligent_model_router import Router
 
-The order, each step working on the result of the one before:
+    router = Router()                         # your settings: files, then environment (see docs/CONFIG.md)
+    r = router.route("fix the navbar overlap")
+    r.model, r.model_id, r.reason             # 'sonnet', 'claude-sonnet-5-5', 'frontend ui, 0.31 simple: ...'
+    r.type, r.type_confidence, r.score, r.level, r.cut
 
-1. A rule that says "always" a model decides at once (only context fit and fallback can still move it).
-2. With no score (the engine was not available), the default model.
-3. A type setting, if the model is sure enough of the type: "always" a model decides at once; its own
-   tiers replace the global ones.
-4. The tiers: the complexity picks a tier.
-5. Unsure: when the model is unsure of the level (or the prompt was cut and `unsure.cut` is on), one
-   tier up, or the default model, or nothing, as `unsure.action` says.
-6. The type's "at least" and "at most".
-7. The rule's "at least" and "at most". A rule is your own explicit word, so it wins over the type.
-8. Context fit: a model whose context the request does not fit is swapped for the next one up that fits.
-9. Fallback: a model that is not available is swapped for its fallbacks, in order.
+    router.score("what is 2 + 2")             # the type and complexity only, no routing
+    router.route_many(["...", "..."])         # many prompts, scored in batches
 
-Nothing here does I/O: a Policy is built once from the config and `decide` is pure and fast.
+    with router.session() as s:               # a conversation: follow-ups keep the task's level, and
+        s.route("refactor the auth module")   # the model is kept while its cache is worth more
+        s.route("continue")
+
+Settings given in code are used on their own, on top of the built-in defaults and the profile they
+name: `Router({"profile": "save-money"})` behaves the same on every machine. Pass `use_files=True` to put
+them on top of the user's files and environment instead.
+
+The model that reads prompts is loaded on first use (or by `warm_up()`) and stays loaded.
 """
 
 from __future__ import annotations
 
-import re
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+import secrets
+import threading
+import time
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
-from intelligent_model_router.config import (
-    ConfigError,
-    LoadedConfig,
-    ladder,
-    lines,
-    load_config,
-    model_table,
-)
-from intelligent_model_router.engine.score import Score
-from intelligent_model_router.models import ModelTable
+from intelligent_model_router.config import LoadedConfig, load_config
+from intelligent_model_router.engine import Engine, ModelSource, Score, load_engine
+from intelligent_model_router.log import DecisionLog, logger
+from intelligent_model_router.policy import Decision, Policy, Step
+from intelligent_model_router.session import Session, Workload
 
-STAGES = ("rule", "default", "type", "tiers", "unsure", "cut", "context", "fallback")
+# After the engine fails to load, wait this long before trying again (a failed download is slow).
+RETRY_ENGINE_SECONDS = 60.0
 
 
-@dataclass(frozen=True)
-class Step:
-    """One step of a decision. `changed` is False for a note that did not move the model."""
-
-    stage: str
-    model: str
-    why: str
-    changed: bool = True
+def new_id() -> str:
+    """A short random id for a decision or a session: 12 hex characters."""
+    return secrets.token_hex(6)
 
 
 @dataclass(frozen=True)
-class Decision:
-    """Where a prompt goes and why. `model` is the short name, `model_id` what is sent to the API."""
+class Route:
+    """Where one prompt goes and why.
 
+    `score` is the complexity from 0 to 1 and `level` its band (trivial, simple, moderate, hard, expert).
+    The score fields are None when the engine could not run; `error` then says why, and the model is
+    your default one (only with `fail_open`; otherwise the error is raised).
+    """
+
+    id: str
     model: str
     model_id: str
+    effort: str | None
     reason: str
     decided_by: str
-    steps: tuple[Step, ...]
-    score: Score | None = None
-    rule: int | None = None
-    fell_back_from: str | None = None
-    unsure: bool = False
+    type: str | None
+    type_confidence: float | None
+    score: float | None
+    level: str | None
+    complexity_confidence: float | None
+    cut: bool
+    unsure: bool
+    followup: bool
+    kept: bool
+    pinned: bool
+    rule: int | None
+    fell_back_from: str | None
+    session: str | None
+    elapsed_ms: float
+    error: str | None
+    decision: Decision
+
+    @property
+    def steps(self) -> tuple[Step, ...]:
+        return self.decision.steps
+
+    @property
+    def details(self) -> Score | None:
+        """Everything the engine said, including the probability of each level."""
+        return self.decision.score
 
     def as_dict(self) -> dict[str, Any]:
+        """A JSON-ready dict. `imr route --json` prints this; its keys are a stable contract."""
         return {
+            "id": self.id,
             "model": self.model,
             "model_id": self.model_id,
+            "effort": self.effort,
             "reason": self.reason,
             "decided_by": self.decided_by,
+            "type": self.type,
+            "type_confidence": self.type_confidence,
+            "score": self.score,
+            "level": self.level,
+            "complexity_confidence": self.complexity_confidence,
+            "cut": self.cut,
+            "unsure": self.unsure,
+            "followup": self.followup,
+            "kept": self.kept,
+            "pinned": self.pinned,
             "rule": self.rule,
             "fell_back_from": self.fell_back_from,
-            "unsure": self.unsure,
-            "score": self.score.as_dict() if self.score else None,
+            "session": self.session,
+            "elapsed_ms": self.elapsed_ms,
+            "error": self.error,
             "steps": [
                 {"stage": s.stage, "model": s.model, "why": s.why, "changed": s.changed} for s in self.steps
             ],
         }
 
-
-@dataclass(frozen=True)
-class _Setting:
-    """A type's or a rule's setting: always `model`, or between `low` and `high`, or own tiers."""
-
-    model: str | None = None
-    low: str | None = None
-    high: str | None = None
-    tiers: tuple[tuple[float, str], ...] = ()
-
-    @classmethod
-    def read(cls, data: Mapping[str, Any]) -> _Setting:
-        return cls(
-            model=data.get("model"),
-            low=data.get("min_model"),
-            high=data.get("max_model"),
-            tiers=tuple(lines(data["tiers"])) if data.get("tiers") else (),
-        )
+    def __str__(self) -> str:
+        return f"{self.model}: {self.reason}"
 
 
-@dataclass(frozen=True)
-class _Rule:
-    index: int
-    match: str
-    pattern: re.Pattern[str]
-    setting: _Setting
+class Router:
+    """Settings, the engine and the decision log, in one object. Safe to share between threads."""
+
+    def __init__(
+        self,
+        settings: Mapping[str, Any] | None = None,
+        *,
+        config: LoadedConfig | None = None,
+        engine: Engine | None = None,
+        use_files: bool | None = None,
+        cwd: str | Path | None = None,
+        env: Mapping[str, str] | None = None,
+        fail_open: bool = False,
+        unavailable: Iterable[str] = (),
+        log: DecisionLog | bool | None = None,
+    ):
+        """
+        settings: settings in code, as in a config file (`{"profile": "save-money", "types": {...}}`).
+        config: an already loaded config, used as it is.
+        engine: the engine to score with; by default the model is loaded (or IMR_ENGINE=fake's stand-in).
+        use_files: read the user's and the project's config files and IMR_* variables. Default: only
+            when no settings are given.
+        fail_open: when the engine cannot run, route to the default model instead of raising.
+        unavailable: models this account cannot use (say, Fable when it is not on the plan).
+        log: True or False to force the decision log on or off, or a DecisionLog to write to; by default
+            the config decides.
+        """
+        if config is not None and settings is not None:
+            raise TypeError("give settings or a loaded config, not both")
+        if use_files is None:
+            use_files = settings is None and config is None
+        self._sources = {"settings": dict(settings or {}), "use_files": use_files, "cwd": cwd, "env": env}
+        self._given = config is not None
+        self._log_choice = log
+        self.fail_open = fail_open
+        self._blocked = {*unavailable}
+        self._engine = engine
+        self._given_engine = engine
+        self._engine_error: tuple[float, str] | None = None
+        self._lock = threading.Lock()
+        self._apply(config or self._load())
+
+    # ------------------------------------------------------------------------------- settings
+
+    def _load(self) -> LoadedConfig:
+        src = self._sources
+        if src["use_files"]:
+            return load_config(cwd=src["cwd"], env=src["env"], flags=src["settings"] or None)
+        return load_config(use_files=False, env={}, flags=src["settings"] or None)
+
+    def _apply(self, config: LoadedConfig) -> None:
+        old = getattr(self, "config", None)
+        policy = Policy(config)
+        if old is not None and old["model_source"] != config["model_source"]:
+            with self._lock:
+                self._engine, self._engine_error = self._given_engine, None
+        self.config = config
+        self.policy = policy
+        self._blocked = {policy.table.get(m).name for m in self._blocked}
+        choice = self._log_choice
+        if isinstance(choice, DecisionLog):
+            self.log: DecisionLog | None = choice
+        elif choice is False:
+            self.log = None
+        elif choice is True:
+            self.log = DecisionLog.from_config(_log_on(config), self._sources["env"])
+        else:
+            self.log = DecisionLog.from_config(config, self._sources["env"])
+
+    def reload(self) -> bool:
+        """Read the settings again from where they came from. True if anything changed.
+
+        Raises ConfigError, and keeps the current settings, if the new ones are invalid. A loaded config
+        given to the constructor is not re-read; use `use(config)` for that.
+        """
+        if self._given:
+            return False
+        config = self._load()
+        changed = config.data != self.config.data
+        if changed:
+            self._apply(config)
+        return changed
+
+    def use(self, config: LoadedConfig) -> None:
+        """Switch to another loaded config from the next prompt on."""
+        self._apply(config)
 
     @property
-    def label(self) -> str:
-        return f"rule {self.index + 1} ('{self.match}')"
+    def unavailable(self) -> frozenset[str]:
+        return frozenset(self._blocked)
 
+    def mark_unavailable(self, model: str) -> None:
+        """Route around `model` from now on, through its fallbacks (say, after the API refused it)."""
+        self._blocked.add(self.policy.table.get(model).name)
 
-@dataclass
-class _Draft:
-    """A decision being made: the model so far and the steps that got there."""
+    def mark_available(self, model: str) -> None:
+        self._blocked.discard(self.policy.table.get(model).name)
 
-    model: str
-    steps: list[Step] = field(default_factory=list)
+    def _unavailable(self, extra: Iterable[str] = ()) -> set[str]:
+        return self._blocked | {self.policy.table.get(m).name for m in extra}
 
-    def move(self, stage: str, model: str, why: str) -> None:
-        self.steps.append(Step(stage, model, why, changed=model != self.model or not self.steps))
-        self.model = model
+    # ------------------------------------------------------------------------------- the engine
 
-    def note(self, stage: str, why: str) -> None:
-        self.steps.append(Step(stage, self.model, why, changed=False))
+    @property
+    def engine(self) -> Engine:
+        """The engine, loaded on first use. Raises ModelError if it cannot be loaded."""
+        engine = self._engine
+        if engine is not None:
+            return engine
+        with self._lock:
+            if self._engine is None:
+                source = self.config["model_source"]
+                device = source.get("device") or "auto"
+                self._engine = load_engine(
+                    ModelSource.from_config(source),
+                    device=None if device == "auto" else device,
+                    progress=False,
+                )
+            return self._engine
 
+    @property
+    def engine_loaded(self) -> bool:
+        return self._engine is not None
 
-class Policy:
-    """A config turned into decisions. Build it once; `decide` is cheap and never does I/O."""
+    def warm_up(self) -> None:
+        """Load the engine now and run it once, so the first real prompt is fast."""
+        self.engine.warm_up()
 
-    def __init__(self, config: LoadedConfig):
-        data = config.data
-        self.config = config
-        self.table: ModelTable = model_table(data)
-        self.ladder: tuple[str, ...] = ladder(data, self.table)
-        self.tiers: tuple[tuple[float, str], ...] = tuple(lines(data["tiers"]))
-        self.types = {name: _Setting.read(s) for name, s in data.get("types", {}).items()}
-        self.type_min_confidence: float = data["type_min_confidence"]
-        self.default_model: str = data["default_model"]
-        unsure = data["unsure"]
-        self.unsure_below: float = unsure["below_confidence"]
-        self.unsure_action: str = unsure["action"]
-        self.unsure_cut: bool = unsure["cut"]
-        self.rules = tuple(
-            _Rule(i, r["match"], re.compile(r["match"], re.IGNORECASE), _Setting.read(r))
-            for i, r in enumerate(data.get("rules", []))
-        )
-        self.fallbacks: dict[str, tuple[str, ...]] = {
-            self._name(m): tuple(self._name(x) for x in chain or ())
-            for m, chain in (data.get("fallbacks") or {}).items()
-        }
+    def unload(self) -> None:
+        """Free the engine's memory; it is loaded again on the next prompt. An engine passed in is kept."""
+        with self._lock:
+            self._engine = self._given_engine
 
-    @classmethod
-    def from_settings(cls, settings: Mapping[str, Any] | None = None) -> Policy:
-        """A policy from settings given in code, on top of the defaults and the profile they name.
+    # ------------------------------------------------------------------------------- scoring
 
-        No files and no environment variables are read. Raises ConfigError if the settings are invalid.
-        """
-        return cls(load_config(use_files=False, env={}, flags=dict(settings or {})))
+    def score(self, text: str) -> Score:
+        """The prompt's type and complexity. Raises if the engine cannot run, even with fail_open."""
+        _check_text(text)
+        return self.engine.score(text)
 
-    # ------------------------------------------------------------------------------- deciding
+    def score_many(self, texts: Sequence[str], batch_size: int = 32) -> list[Score]:
+        for t in _check_texts(texts):
+            _check_text(t)
+        return self.engine.score_many(list(texts), batch_size=batch_size)
 
-    def decide(
-        self,
-        score: Score | None,
-        text: str = "",
-        *,
-        unavailable: Iterable[str] = (),
-        context_tokens: int | None = None,
-    ) -> Decision:
-        """The model for one prompt.
+    def _score_one(self, text: str) -> tuple[Score | None, str | None]:
+        _check_text(text)
+        scores, error = self._scores([text])
+        return scores[0], error
 
-        `score` is the engine's answer, or None if the engine could not run (the default model is used).
-        `text` is the prompt, for rules. `unavailable` names models that cannot be used right now (short
-        names or ids). `context_tokens` is the size of the whole request, to check it fits.
-        """
-        rule = self.matching_rule(text)
-        draft, unsure = self._pick(score, rule)
-        if rule is not None and rule.setting.model is None:
-            self._clamp(draft, "rule", rule.setting, f"{rule.label} matched")
-        if context_tokens is not None:
-            self._fit(draft, context_tokens)
-        fell_back_from = self._fall_back(draft, {self._name(m) for m in unavailable})
-
-        changed = [s for s in draft.steps if s.changed]
-        info = self.table.get(draft.model)
-        return Decision(
-            model=draft.model,
-            model_id=info.id,
-            reason="; ".join(s.why for s in changed),
-            decided_by=changed[-1].stage,
-            steps=tuple(draft.steps),
-            score=score,
-            rule=rule.index if rule is not None else None,
-            fell_back_from=fell_back_from,
-            unsure=unsure,
-        )
-
-    def matching_rule(self, text: str) -> _Rule | None:
-        """The first rule whose pattern is found in `text`, or None."""
-        if not text:
-            return None
-        return next((r for r in self.rules if r.pattern.search(text)), None)
-
-    def next_fallback(self, model: str, tried: Iterable[str] = ()) -> str | None:
-        """The model to try after `model` failed, skipping any in `tried`; None when there is none.
-
-        Follows each fallback's own fallbacks too, depth first, so fable → opus → sonnet works when opus
-        has a fallback of its own.
-        """
-        skip = {self._name(m) for m in tried} | {self._name(model)}
-        return next(iter(self._chain(self._name(model), skip, set())), None)
-
-    # ------------------------------------------------------------------------------- the steps
-
-    def _pick(self, score: Score | None, rule: _Rule | None) -> tuple[_Draft, bool]:
-        if rule is not None and rule.setting.model is not None:
-            model = rule.setting.model
-            return _Draft(model, [Step("rule", model, f"{rule.label} matched: always {model}")]), False
-        if score is None:
-            model = self.default_model
-            why = f"no score (the engine did not run), so your default model: {model}"
-            return _Draft(model, [Step("default", model, why)]), False
-
-        setting = self.types.get(score.type)
-        sure = score.type_confidence >= self.type_min_confidence
-        name = _type_name(score.type)
-        notes = []
-        if setting is not None and not sure:
-            notes.append(
-                f"{name} is only {score.type_confidence:.2f} sure, "
-                f"below your {self.type_min_confidence:.2f}, so its own setting is not used"
-            )
-            setting = None
-        if setting is not None and setting.model is not None:
-            model = setting.model
-            draft = _Draft(
-                model, [Step("type", model, f"{name} ({score.type_confidence:.2f} sure): always {model}")]
-            )
-            return draft, False
-
-        tiers = setting.tiers if setting is not None and setting.tiers else self.tiers
-        own = " (its own tiers)" if tiers is not self.tiers else ""
-        index = _tier_index(tiers, score.complexity)
-        model = tiers[index][1]
-        why = f"{name}, {score.complexity:.2f} {score.band}{own}: {_position(tiers, index)}, so {model}"
-        draft = _Draft(model, [Step("tiers", model, why)])
-        for note in notes:
-            draft.note("type", note)
-
-        unsure = self._unsure(draft, score, tiers, index)
-        if setting is not None:
-            self._clamp(draft, "type", setting, name)
-        return draft, unsure
-
-    def _unsure(self, draft: _Draft, score: Score, tiers, index: int) -> bool:
-        confidence = score.complexity_confidence
-        if confidence is not None and confidence < self.unsure_below:
-            stage, why = (
-                "unsure",
-                f"unsure of the level ({confidence:.2f}, below your {self.unsure_below:.2f})",
-            )
-        elif self.unsure_cut and score.cut:
-            stage, why = "cut", "too long to read whole"
-        else:
-            return False
-        if self.unsure_action == "escalate":
-            if index + 1 < len(tiers):
-                up = tiers[index + 1][1]
-                draft.move(stage, up, f"{why}, so one tier up: {up}")
-            else:
-                draft.note(stage, f"{why}, but already in the top tier")
-        elif self.unsure_action == "default":
-            draft.move(stage, self.default_model, f"{why}, so your default model: {self.default_model}")
-        else:
-            draft.note(stage, f"{why}; your setting is to keep the tier's model")
-        return True
-
-    def _clamp(self, draft: _Draft, stage: str, setting: _Setting, who: str) -> None:
-        at = self._rank(draft.model)
-        if setting.low is not None and at < self._rank(setting.low):
-            draft.move(stage, setting.low, f"{who}: never below {setting.low}, so {setting.low}")
-        elif setting.high is not None and at > self._rank(setting.high):
-            draft.move(stage, setting.high, f"{who}: never above {setting.high}, so {setting.high}")
-
-    def _fit(self, draft: _Draft, tokens: int) -> None:
-        context = self.table.get(draft.model).context
-        if context is None or tokens <= context:
-            return
-        start = self._rank(draft.model)
-        order = [m for m in self.ladder[start + 1 :]] + list(reversed(self.ladder[:start]))
-        fits = next((m for m in order if (c := self.table.get(m).context) is None or tokens <= c), None)
-        size = f"{tokens:,} tokens do not fit {draft.model}'s {context:,}"
-        if fits is None:
-            draft.note("context", f"{size}, and no other model is larger; sending it anyway")
-        else:
-            draft.move("context", fits, f"{size}, so {fits}")
-
-    def _fall_back(self, draft: _Draft, unavailable: set[str]) -> str | None:
-        if draft.model not in unavailable:
-            return None
-        chosen = draft.model
-        to = next(iter(self._chain(chosen, unavailable | {chosen}, set())), None)
-        if to is None:
-            draft.note("fallback", f"{chosen} is not available and has no fallback that is")
-            return None
-        draft.move("fallback", to, f"{chosen} is not available, so {to}")
-        return chosen
-
-    def _chain(self, model: str, skip: set[str], seen: set[str]):
-        seen.add(model)
-        for nxt in self.fallbacks.get(model, ()):
-            if nxt in seen:
-                continue
-            if nxt not in skip:
-                yield nxt
-            yield from self._chain(nxt, skip, seen)
-
-    # ------------------------------------------------------------------------------- helpers
-
-    def _rank(self, model: str) -> int:
-        """Position on the ladder. The config check guarantees every routed model is on it."""
+    def _scores(self, texts: list[str], batch_size: int = 32) -> tuple[list[Score | None], str | None]:
+        """Scores for `texts`; with fail_open, Nones and the error when the engine cannot run."""
+        if not self.fail_open:
+            return list(self.engine.score_many(texts, batch_size=batch_size)), None
+        failed = self._engine_error
+        if failed is not None and time.monotonic() - failed[0] < RETRY_ENGINE_SECONDS:
+            return [None] * len(texts), failed[1]
         try:
-            return self.ladder.index(model)
-        except ValueError as err:  # a model that came in from outside the config, e.g. a fallback
-            raise ConfigError([f"'{model}' has no rank; add it under 'models' with a 'rank'"]) from err
+            scores = self.engine.score_many(texts, batch_size=batch_size)
+        except Exception as err:  # fail open: any engine failure routes to the default model
+            message = f"{type(err).__name__}: {err}"
+            if failed is None or failed[1] != message:
+                logger.warning("the engine cannot run (%s); routing to the default model", message)
+            self._engine_error = (time.monotonic(), message)
+            return [None] * len(texts), message
+        self._engine_error = None
+        return list(scores), None
 
-    def _name(self, model: str) -> str:
-        return self.table.get(model).name
+    # ------------------------------------------------------------------------------- routing
+
+    def route(
+        self,
+        text: str,
+        *,
+        context_tokens: int | None = None,
+        unavailable: Iterable[str] = (),
+        pin: str | None = None,
+    ) -> Route:
+        """The model for one prompt, on its own (see `session()` for a conversation).
+
+        `context_tokens` is the size of the whole request in tokens, to make sure the model can hold it.
+        `unavailable` names models to route around for this prompt. `pin` sends it to one model.
+        """
+        started = time.perf_counter()
+        score, error = self._score_one(text)
+        decision = self.policy.decide(
+            score, text, unavailable=self._unavailable(unavailable), context_tokens=context_tokens, pin=pin
+        )
+        return self._finish(decision, text, started=started, error=error)
+
+    def route_many(self, texts: Sequence[str], *, batch_size: int = 32) -> list[Route]:
+        """Routes for many prompts, scored in batches; each prompt is routed on its own."""
+        texts = _check_texts(texts)
+        for t in texts:
+            _check_text(t)
+        started = time.perf_counter()
+        scores, error = self._scores(texts, batch_size)
+        blocked = self._unavailable()
+        routes = []
+        for text, score in zip(texts, scores, strict=True):
+            decision = self.policy.decide(score, text, unavailable=blocked)
+            routes.append(self._finish(decision, text, started=started, error=error))
+        return routes
+
+    def session(
+        self,
+        *,
+        id: str | None = None,
+        step_down: str | None = None,
+        followups: bool | None = None,
+        workload: Workload | None = None,
+    ) -> Session:
+        """A new conversation. `step_down` and `followups` override the config's `session` settings."""
+        return Session(self, id=id, step_down=step_down, followups=followups, workload=workload)
+
+    def _finish(
+        self,
+        decision: Decision,
+        text: str,
+        *,
+        started: float,
+        error: str | None,
+        session: str | None = None,
+        followup: bool = False,
+        kept: bool = False,
+    ) -> Route:
+        s = decision.score
+        info = self.policy.table.get(decision.model)
+        route = Route(
+            id=new_id(),
+            model=decision.model,
+            model_id=decision.model_id,
+            effort=info.effort,
+            reason=decision.reason,
+            decided_by=decision.decided_by,
+            type=s.type if s else None,
+            type_confidence=s.type_confidence if s else None,
+            score=s.complexity if s else None,
+            level=s.band if s else None,
+            complexity_confidence=s.complexity_confidence if s else None,
+            cut=s.cut if s else False,
+            unsure=decision.unsure,
+            followup=followup,
+            kept=kept,
+            pinned=any(step.stage == "pin" for step in decision.steps),
+            rule=decision.rule,
+            fell_back_from=decision.fell_back_from,
+            session=session,
+            elapsed_ms=round((time.perf_counter() - started) * 1000, 1),
+            error=error,
+            decision=decision,
+        )
+        if self.log is not None:
+            self.log.write(route, text)
+        return route
+
+    def __repr__(self) -> str:
+        engine = getattr(self._engine, "device", None)
+        state = f"engine on {engine}" if engine else "engine not loaded"
+        return f"Router(profile {self.config.profile}, {state})"
 
 
-def _tier_index(tiers, complexity: float) -> int:
-    return next((i for i, (upto, _) in enumerate(tiers) if complexity <= upto), len(tiers) - 1)
+def _log_on(config: LoadedConfig) -> LoadedConfig:
+    data = {**config.data, "log": {**config["log"], "enabled": True}}
+    return LoadedConfig(data, config.layers)
 
 
-def _position(tiers, index: int) -> str:
-    if len(tiers) == 1:
-        return "one tier for every level"
-    if index == 0:
-        return f"up to your {tiers[0][0]:.2f} line"
-    if index == len(tiers) - 1:
-        return f"above your {tiers[index - 1][0]:.2f} line"
-    return f"between your {tiers[index - 1][0]:.2f} and {tiers[index][0]:.2f} lines"
+def _check_text(text: object) -> None:
+    if not isinstance(text, str):
+        raise TypeError(f"a prompt must be text (str), got {type(text).__name__}")
+    if not text.strip():
+        raise ValueError("the prompt is empty")
 
 
-def _type_name(kind: str) -> str:
-    return kind.replace("_", " ")
+def _check_texts(texts: object) -> list[str]:
+    if isinstance(texts, str):
+        raise TypeError("this takes a list of prompts; use route() or score() for one")
+    return list(texts)  # type: ignore[call-overload]
+
+
+__all__ = ["RETRY_ENGINE_SECONDS", "Route", "Router", "new_id"]

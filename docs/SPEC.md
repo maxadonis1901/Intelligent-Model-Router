@@ -404,7 +404,7 @@ router.score("what is 2 + 2")           # type and score only, no routing
     { "match": "migration|security", "min_model": "sonnet" }
   ],
   "command": null,
-  "model_source": { "repo": "<username>/intelligent-model-router-engine", "revision": "main", "variant": "auto" }
+  "model_source": { "repo": "<username>/intelligent-model-router-engine", "revision": "main", "device": "auto" }
 }
 ```
 
