@@ -532,8 +532,15 @@ def find_project_config(cwd: str | Path | None = None) -> Path | None:
 
 
 def project_config_path(cwd: str | Path | None = None) -> Path:
-    """Where project settings are written: the existing file, or a new one in `cwd`."""
-    return find_project_config(cwd) or Path(cwd or Path.cwd()).resolve() / PROJECT_FILE
+    """Where project settings are written: the existing file; else a new one at the top of the git
+    repository `cwd` is in, so a change made from a subfolder applies to the whole project; else in `cwd`.
+    """
+    found = find_project_config(cwd)
+    if found:
+        return found
+    here = Path(cwd or Path.cwd()).resolve()
+    top = next((d for d in (here, *here.parents) if (d / ".git").exists()), here)
+    return top / PROJECT_FILE
 
 
 def scope_path(scope: Scope, *, cwd: str | Path | None = None, env: Mapping[str, str] | None = None) -> Path:
@@ -835,3 +842,78 @@ def _is_tiers(value: Any) -> bool:
             return False
         kinds.add("share" in t)
     return len(kinds) == 1
+
+
+# ----------------------------------------------------------------------------- names people type
+
+
+def closest(word: str, options) -> str | None:
+    """The option `word` is most likely a typo of, if any."""
+    close = difflib.get_close_matches(str(word), list(options), n=1, cutoff=0.6)
+    return close[0] if close else None
+
+
+def model_name(name: str, cfg: Mapping) -> tuple[bool, str | None]:
+    """Whether the model list knows `name` (a short name or an id) and, if it does not, the known name
+    it is closest to, which is probably what was meant. Other ids are allowed, for models newer than
+    the list.
+    """
+    table = model_table(cfg)
+    if table.get(name).known:
+        return True, None
+    return False, closest(name, table.names())
+
+
+def overriding(loaded: LoadedConfig, scope: Scope, changes: Mapping) -> list[tuple[str, str]]:
+    """Of `changes`, just saved to the file for `scope`, the settings a higher layer still decides.
+
+    Each is a dotted path ('types.security', 'unsure.action') with the layer that wins. Settings merge as
+    `merge` does: a different type set in the project file does not hide your setting for this one.
+    """
+    order = ["user config", "project config", "environment", "flags"]
+    above = [layer for layer in loaded.layers if layer.name in order[order.index(f"{scope} config") + 1 :]]
+    out = []
+    for path in _paths(changes):
+        for layer in reversed(above):
+            if _sets(layer.data, path):
+                out.append((".".join(path), layer.label))
+                break
+    return out
+
+
+def _paths(changes: Mapping, prefix: tuple[str, ...] = ()) -> list[tuple[str, ...]]:
+    """The settings a change touches: a type's or a fallback's whole entry, otherwise each leaf."""
+    out = []
+    for key, value in changes.items():
+        path = (*prefix, key)
+        if isinstance(value, Mapping) and value and not (prefix and prefix[0] in KEYED):
+            out += _paths(value, path)
+        else:
+            out.append(path)
+    return out
+
+
+def _sets(data: Mapping, path: tuple[str, ...]) -> bool:
+    """Whether `data` decides the setting at `path` (itself, or by replacing a part above it)."""
+    here: Any = data
+    for step in path:
+        if not isinstance(here, Mapping):
+            return True
+        if step not in here:
+            return False
+        here = here[step]
+    return True
+
+
+def describe_setting(setting: Mapping) -> str:
+    """A type's or a rule's setting in words: 'always opus', 'at least sonnet, at most opus'."""
+    if "model" in setting:
+        return f"always {setting['model']}"
+    if "tiers" in setting:
+        return f"own tiers: {format_tiers(setting['tiers'])}"
+    parts = []
+    if "min_model" in setting:
+        parts.append(f"at least {setting['min_model']}")
+    if "max_model" in setting:
+        parts.append(f"at most {setting['max_model']}")
+    return ", ".join(parts)

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "imr": {
+      "command": "imr",
+      "args": ["mcp"]
+    }
+  }
+}

@@ -662,3 +662,36 @@ def test_scope_path(tmp_path):
     assert cfgmod.scope_path("project", cwd=tmp_path, env=env) == tmp_path.resolve() / PROJECT_FILE
     with pytest.raises(ValueError, match="use 'user' or 'project'"):
         cfgmod.scope_path("team", env=env)  # type: ignore[arg-type]
+
+
+def test_overriding_names_only_the_settings_a_higher_layer_decides(tmp_path):
+    from intelligent_model_router.config import UNSET, load_config, overriding
+
+    project = tmp_path / ".intelligent-model-router.json"
+    project.write_text(json.dumps({"types": {"security": {"model": "opus"}}, "unsure": {"action": "none"}}))
+    env = {"IMR_CONFIG_HOME": str(tmp_path / "config"), "IMR_DEFAULT_MODEL": "opus"}
+    loaded = load_config(cwd=tmp_path, env=env)
+    label = f"project config ({project.resolve()})"
+    changes = {
+        "types": {"security": {"model": "haiku"}, "testing": {"model": "haiku"}},
+        "unsure": {"action": "escalate", "below_confidence": 0.4},
+        "tiers": UNSET,
+    }
+    found = dict(overriding(loaded, "user", changes))
+    assert found == {"types.security": label, "unsure.action": label}
+    # The project's own changes are only overridden by the environment and flags.
+    assert overriding(loaded, "project", changes) == []
+    assert dict(overriding(loaded, "project", {"default_model": "haiku"})) == {"default_model": "environment"}
+
+
+def test_a_new_project_file_goes_at_the_top_of_the_repository(tmp_path):
+    from intelligent_model_router.config import project_config_path
+
+    repo = tmp_path / "repo"
+    deep = repo / "src" / "pkg"
+    deep.mkdir(parents=True)
+    assert project_config_path(deep) == deep.resolve() / ".intelligent-model-router.json"  # no repository
+    (repo / ".git").mkdir()
+    assert project_config_path(deep) == repo.resolve() / ".intelligent-model-router.json"
+    (repo / "src" / ".intelligent-model-router.json").write_text("{}")  # an existing file always wins
+    assert project_config_path(deep) == (repo / "src").resolve() / ".intelligent-model-router.json"

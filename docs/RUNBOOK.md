@@ -190,6 +190,7 @@ imr claude                                  # Claude Code with every typed promp
 | Terraform always on Opus | `imr rules add 'terraform' --min opus` |
 | Another tool than Claude Code | `imr config set command 'aider --model {model} --message {prompt}'`, `imr config set target command`, then `imr run "…"` |
 | From another language | `imr serve`, then `POST http://127.0.0.1:4748/route {"prompt": "…"}` |
+| Ask Claude Code itself ("spend less", "where would this go?") | `imr plugin install` in the project (`--user` for every project), then restart Claude Code; see `integrations/claude-code/README.md` |
 | Take out the status line and alias | `imr uninstall-hooks` |
 
 Exit codes: 0 fine, 1 failed, 2 wrong usage, 3 settings have problems, 4 the model, 5 the proxy.

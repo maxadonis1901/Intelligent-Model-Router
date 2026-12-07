@@ -517,3 +517,33 @@ Code; here that is `imr claude …`, and `imr run` is one prompt for any tool. `
   Page Up and Down by 0.10, Home and End to the ends, and each model keeps at least 1% of prompts.
 - **The browser tests are optional.** `pip install 'intelligent-model-router[browser]'` and `playwright
   install chromium`; without them those tests are skipped and every other test still runs.
+
+### The library: the Claude Code plugin (Phase 7, 2026-12-07)
+- **Subagents can set their own model, so the plugin ships three.** A plugin agent's `model:` front
+  matter is honoured (checked with Claude Code 2.1.337 against a stand-in for the API: the Haiku
+  agent's requests named a Haiku model). `CLAUDE_CODE_SUBAGENT_MODEL` overrides them; the skill says so.
+- **The MCP server is ours, on the standard library.** JSON-RPC 2.0, one message per line on stdio;
+  `initialize`, `ping`, `tools/list`, `tools/call`; protocol versions 2024-11-05 to 2025-11-25, the
+  client's echoed when known. Claude Code first sends `server/discover`, gets "method not found" and
+  falls back to `initialize`. Arguments are checked against each tool's schema before it runs; a
+  failed call is a result with `isError`, never a crash, and the server keeps answering.
+- **Nothing but the protocol on stdout.** `imr mcp` keeps the real stdout for messages and points
+  everything else (prints, warnings, libraries) at stderr, which Claude Code shows in its MCP log.
+  Prompts are never logged.
+- **The project is where Claude Code was started.** Claude Code starts the server in that folder and
+  sets `CLAUDE_PROJECT_DIR`; the server uses it. Settings are read again before every call, so a file
+  edited meanwhile, or a change made by the tools, applies from the next prompt.
+- **Tool names in Claude Code are `mcp__plugin_intelligent-model-router_imr__<tool>`**, and Claude
+  Code offers them as deferred tools that the model loads through ToolSearch. The skill pre-approves
+  the three that only read.
+- **Changes say what they did and what stops them.** Each change returns the file written, each
+  setting before and after, the profile and tiers now in effect, and a warning naming the file when a
+  higher layer (the project's file over the user's, the environment, flags) sets the same setting, down
+  to the one type. A model name close to a known one is refused with "did you mean"; an unknown name
+  in tiers is kept, with a warning. Results are compact JSON with the same data structured.
+- **The model is loaded on first use and let go when idle**, after `proxy.idle_minutes` (0 keeps it).
+  Before it is downloaded, a tool that needs it says to run `imr download`.
+- **`imr plugin install` runs Claude Code's own `claude plugin install`** from this repository's
+  marketplace (`.claude-plugin/marketplace.json`), for this project unless `--user` or `--local` is
+  given. It warns when `imr` is not on PATH, since Claude Code could not start the tools.
+

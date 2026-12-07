@@ -174,13 +174,10 @@ def save(ctx: Ctx, scope: str, changes: dict) -> tuple[Path, LoadedConfig]:
 
 def _overridden(ctx: Ctx, loaded: LoadedConfig, scope: str, changes: dict) -> None:
     """Warn when a layer above the file just written still decides a key that was changed."""
-    order = ["user config", "project config", "environment", "flags"]
-    mine = order.index(f"{scope} config")
-    for key in changes:
-        origin = loaded.origin(key)
-        name = origin.split(" (")[0]
-        if name in order and order.index(name) > mine:
-            ctx.warn(f"'{key}' is also set in the {origin}, which wins over this change")
+    from intelligent_model_router.config import overriding
+
+    for key, origin in overriding(loaded, scope, changes):  # type: ignore[arg-type]
+        ctx.warn(f"'{key}' is also set in the {origin}, which wins over this change")
 
 
 def _value(text: str) -> Any:
@@ -202,29 +199,23 @@ def _nested(key: str, value: Any) -> dict:
 
 def _check_model(ctx: Ctx, name: str, config: LoadedConfig) -> str:
     """`name` if the model list knows it; otherwise a warning (any id is allowed, for new models)."""
-    from intelligent_model_router.config import model_table
+    from intelligent_model_router.config import model_name
 
-    table_ = model_table(config.data)
-    if name not in table_ and not table_.get(name).known:
-        import difflib
-
-        close = difflib.get_close_matches(name, table_.names(), n=1)
-        if close:
-            raise CliError(f"no model named '{name}'", USAGE, hint=f"did you mean {close[0]}?")
+    known, close = model_name(name, config.data)
+    if close:
+        raise CliError(f"no model named '{name}'", USAGE, hint=f"did you mean {close}?")
+    if not known:
         ctx.warn(f"'{name}' is not in the model list, so it is sent to the API as it is")
     return name
 
 
 def _check_type(name: str) -> str:
-    from intelligent_model_router.config import type_names
+    from intelligent_model_router.config import closest, type_names
 
-    names = type_names()
-    if name in names:
+    if name in type_names():
         return name
-    import difflib
-
-    close = difflib.get_close_matches(name, names, n=1)
-    hint = f"did you mean {close[0]}?" if close else "see them all with: imr types"
+    close = closest(name, type_names())
+    hint = f"did you mean {close}?" if close else "see them all with: imr types"
     raise CliError(f"no type named '{name}'", USAGE, hint=hint)
 
 
@@ -278,18 +269,9 @@ def _types_line(config: LoadedConfig) -> str:
 
 
 def _setting(st: dict) -> str:
-    from intelligent_model_router.config import format_tiers
+    from intelligent_model_router.config import describe_setting
 
-    if "model" in st:
-        return f"always {st['model']}"
-    if "tiers" in st:
-        return f"own tiers: {format_tiers(st['tiers'])}"
-    parts = []
-    if "min_model" in st:
-        parts.append(f"at least {st['min_model']}")
-    if "max_model" in st:
-        parts.append(f"at most {st['max_model']}")
-    return ", ".join(parts)
+    return describe_setting(st)
 
 
 def _fallback_line(config: LoadedConfig) -> str:

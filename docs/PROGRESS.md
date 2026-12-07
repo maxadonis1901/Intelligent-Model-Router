@@ -70,7 +70,13 @@ phase (the plan is kept locally).
   words and fallbacks, and try any prompt. Nothing is written until Review and save; a file changed by
   hand meanwhile is never overwritten; Undo after saving. Served on 127.0.0.1 behind a random token.
   Driven in headless Chromium in both themes and on a phone-sized window (`tests/test_ui_browser.py`).
-- Next: Phase 7 (the plugin with MCP).
+- Phase 7 (the Claude Code plugin): done. `imr mcp` is an MCP server on stdio with six tools
+  (`score_prompt`, `route_prompt`, `get_config`, `use_profile`, `set_tiers`, `set_type_model`); the
+  plugin in `integrations/claude-code/` adds it, the `routing-settings` skill and three subagents
+  (Haiku, Sonnet, Opus); `imr plugin install` adds it to the project (`--local`, `--user`). A test
+  starts the real Claude Code with the plugin in a temporary project, against a stand-in for the API
+  on 127.0.0.1, and calls each tool and the Haiku subagent once; nothing is billed.
+- Next: Phase 8 (the proxy for tools that speak the OpenAI API).
 
 ## Rulings (decisions made while carrying out the plan)
 Each line: what was decided, why, and what it costs if wrong.
@@ -321,6 +327,22 @@ Each line: what was decided, why, and what it costs if wrong.
 - Library Phase 3. A follow-up's `Route.score` is the task's score, not its own; the reason gives its
   own. Why: the score shown should be the one the decision used. Cost if wrong: a reader of the log sees
   the task's level against a short prompt; `followup` is true on those lines.
+- Library Phase 7. The MCP server is written on the standard library, not the official MCP SDK the
+  spec names. Why: the SDK brings pydantic, anyio, starlette, uvicorn and httpx into a library whose
+  other dependencies are few, and only stdio and four methods are needed; the real Claude Code is
+  driven against it in a test. Cost if wrong: a new protocol feature means work by hand; the
+  supported versions are listed in `mcp.py`.
+- Library Phase 7. A sixth tool, `use_profile`, beside the spec's five. Why: "spend less" is most
+  often a profile, and without it Claude would have to rewrite the tiers and every type setting.
+  Cost if wrong: one more tool in the list Claude Code loads on demand.
+- Library Phase 7. The tools write the project's file by default, as the spec says, but take
+  `scope: "user"` when the person asks for their own settings; `imr plugin install` writes the
+  project's Claude Code settings by default and takes `--user`. Why: "only" would leave no way to
+  change one's own settings by asking. Cost if wrong: a person who meant their own settings gets a
+  project file; the result names the file it wrote.
+- Library Phase 7. A new project settings file is created at the top of the git repository, not in
+  the folder `imr` or Claude Code was started in. Why: a change asked for from `src/` would otherwise
+  apply to `src/` only. Cost if wrong: outside a repository it is still the current folder.
 
 ## Deferred minors (found in the final review, not fixed)
 - A crash between a paid smoke or retry reply and its save pays for that one reply again.

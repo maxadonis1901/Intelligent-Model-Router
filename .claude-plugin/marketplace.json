@@ -1,0 +1,14 @@
+{
+  "name": "intelligent-model-router",
+  "owner": { "name": "Sherwin Vishesh Jathanna" },
+  "metadata": {
+    "description": "The Claude Code plugin for Intelligent Model Router."
+  },
+  "plugins": [
+    {
+      "name": "intelligent-model-router",
+      "source": "./integrations/claude-code",
+      "description": "See where a prompt would be routed and change your routing settings by asking; run a task on Haiku, Sonnet or Opus through a subagent."
+    }
+  ]
+}
