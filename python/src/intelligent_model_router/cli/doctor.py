@@ -75,7 +75,7 @@ def _show(ctx: Ctx, c: Check) -> None:
 
 
 def _steps(load: bool) -> list[Callable[[Ctx], list[Check]]]:
-    steps = [_python, _settings, _model, _claude_code, _proxy, _status_line, _storage]
+    steps = [_python, _settings, _model, _claude_code, _proxy, _openai, _status_line, _storage]
     if load:
         steps.insert(3, _load)
     return steps
@@ -248,6 +248,35 @@ def _proxy(ctx: Ctx) -> list[Check]:
         out.append(Check("routing", WARN, "off: requests pass through unchanged", "imr on"))
     elif control.pin:
         out.append(Check("routing", WARN, f"pinned to {control.pin}", "imr unpin"))
+    return out
+
+
+def _openai(ctx: Ctx) -> list[Check]:
+    """For tools that speak the OpenAI API: which level has a model id there, and who answers the rest."""
+    from intelligent_model_router.cli.openai import EXAMPLE, coverage
+    from intelligent_model_router.cli.proxyctl import _port, health
+    from intelligent_model_router.config import ConfigError
+
+    try:
+        info = coverage(ctx.config())
+    except ConfigError:
+        return []  # the settings check above already says what is wrong
+    if not info["models"]:
+        return [Check("openai", INFO, "not set up; only needed for tools that speak the OpenAI API", EXAMPLE)]
+    mapped = ", ".join(f"{name} {target['id']}" for name, target in info["models"].items())
+    lent = "; ".join(f"{name} answered by {by}" for name, by in info["unmapped"].items())
+    out = [Check("openai", OK, f"{mapped}{'; ' + lent if lent else ''}; sends to {info['upstream']}")]
+    live = health(_port(ctx))
+    upstream = str(info["upstream"] or "").rstrip("/")
+    if live is not None and live.openai_upstream and live.openai_upstream.rstrip("/") != upstream:
+        out.append(
+            Check(
+                "openai",
+                WARN,
+                f"the running proxy sends OpenAI-style requests to {live.openai_upstream}, not {upstream}",
+                "imr proxy restart",
+            )
+        )
     return out
 
 

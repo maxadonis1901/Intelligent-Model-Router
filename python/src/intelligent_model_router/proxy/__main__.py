@@ -7,7 +7,7 @@ import logging
 import signal
 import sys
 
-from intelligent_model_router.proxy import ProxyError, build, warm_up
+from intelligent_model_router.proxy import ProxyError, build, openai_base_url, warm_up
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -17,6 +17,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--port", type=int, help="the port on 127.0.0.1 (default: proxy.port, 4747)")
     parser.add_argument("--upstream", help="where requests go on to (default: https://api.anthropic.com)")
+    parser.add_argument(
+        "--openai-upstream",
+        help="where OpenAI-style requests go on to (default: proxy.openai.upstream, https://api.openai.com/v1)",
+    )
     parser.add_argument("--no-warm-up", action="store_true", help="load the model at the first prompt")
     parser.add_argument("-v", "--verbose", action="store_true", help="say what each prompt was routed to")
     args = parser.parse_args(argv)
@@ -26,7 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     # never uses and would only puzzle people.
     logging.getLogger("torch.distributed.elastic.multiprocessing.redirects").setLevel(logging.ERROR)
     try:
-        server = build(port=args.port, upstream=args.upstream)
+        server = build(port=args.port, upstream=args.upstream, openai_upstream=args.openai_upstream)
     except ProxyError as err:
         print(f"imr: {err}", file=sys.stderr)
         return 1
@@ -35,6 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     signal.signal(signal.SIGTERM, _stop)
     print(f"imr proxy on {server.url}, sending on to {server.proxy.target}")
     print(f"Start Claude Code with:  ANTHROPIC_BASE_URL={server.url} claude")
+    print(f"OpenAI-style tools:      OPENAI_BASE_URL={openai_base_url(server.url)}  and the model imr")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

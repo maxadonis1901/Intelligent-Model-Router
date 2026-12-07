@@ -303,8 +303,10 @@ def why(ctx: Ctx, args: argparse.Namespace) -> int:
         )
     usage = [u for u in log.records("usage") if u.get("decision") == record.get("id")]
     if usage:
-        costs = [_cost(config, u, u.get("model")) for u in usage]
+        costs = [None if u.get("api") else _cost(config, u, u.get("model")) for u in usage]
         cost = money(sum(c for c in costs if c is not None)) if None not in costs else "cost unknown"
+        if any(u.get("api") for u in usage):
+            cost = f"through the {usage[0]['api']} proxy, not priced"
         ctx.say(f"  {s.dim('replies')} {len(usage)} · {cost}")
     return 0
 
@@ -367,8 +369,16 @@ def report(ctx: Ctx, args: argparse.Namespace) -> int:
             + s.dim(f"  ({percent(abs(diff) / saving['asked']) if saving['asked'] else '-'})")
         )
         ctx.say(s.dim("Estimated from list prices and each reply's token counts; your bill is the measure."))
-    else:
+    elif not saving["other_api"]:
         ctx.say(s.dim("No reply sizes logged yet, so no cost estimate (they come from the proxy)."))
+    if saving["other_api"]:
+        n = saving["other_api"]
+        ctx.say(
+            s.dim(
+                f"{n} {'reply' if n == 1 else 'replies'} through the OpenAI-style proxy "
+                f"{'is' if n == 1 else 'are'} not in the estimate: imr knows Claude's prices only."
+            )
+        )
     if figures["check"]:
         ctx.say()
         ctx.say(s.dim("worth a look (imr why ID):"))
@@ -379,8 +389,11 @@ def report(ctx: Ctx, args: argparse.Namespace) -> int:
 
 def _figures(config: LoadedConfig, decisions: list[dict], usage: list[dict]) -> dict[str, Any]:
     by_id = {r.get("id"): r for r in decisions}
-    routed, asked, priced = 0.0, 0.0, 0
+    routed, asked, priced, other_api = 0.0, 0.0, 0, 0
     for u in usage:
+        if u.get("api"):
+            other_api += 1  # another provider's reply (the OpenAI-style proxy): its prices are not known
+            continue
         if not u.get("asked"):
             continue  # logged before the proxy noted what was asked for
         # In shadow mode the reply came from the model asked for; routing's choice is in the decision.
@@ -409,7 +422,12 @@ def _figures(config: LoadedConfig, decisions: list[dict], usage: list[dict]) -> 
         "levels": [r.get("level") or "no score" for r in decisions],
         "types": [r.get("type") or "no score" for r in decisions],
         "decided_by": [r.get("decided_by") or "?" for r in decisions],
-        "saving": {"replies": priced, "routed": round(routed, 6), "asked": round(asked, 6)},
+        "saving": {
+            "replies": priced,
+            "routed": round(routed, 6),
+            "asked": round(asked, 6),
+            "other_api": other_api,
+        },
         "check": check,
     }
 

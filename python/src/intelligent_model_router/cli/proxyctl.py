@@ -110,6 +110,7 @@ class Running:
     url: str
     pid: int | None
     upstream: str | None
+    openai_upstream: str | None = None
 
 
 def health(port: int, timeout: float = 1.0) -> Running | None:
@@ -123,7 +124,9 @@ def health(port: int, timeout: float = 1.0) -> Running | None:
     if not isinstance(data, dict) or data.get("service") != SERVICE:
         return None
     pid = data.get("pid")
-    return Running(url, pid if isinstance(pid, int) else None, data.get("upstream"))
+    return Running(
+        url, pid if isinstance(pid, int) else None, data.get("upstream"), data.get("openai_upstream")
+    )
 
 
 def _port(ctx: Ctx, given: int | None = None) -> int:

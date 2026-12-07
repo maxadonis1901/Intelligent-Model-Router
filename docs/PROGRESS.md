@@ -76,7 +76,14 @@ phase (the plan is kept locally).
   (Haiku, Sonnet, Opus); `imr plugin install` adds it to the project (`--local`, `--user`). A test
   starts the real Claude Code with the plugin in a temporary project, against a stand-in for the API
   on 127.0.0.1, and calls each tool and the Haiku subagent once; nothing is billed.
-- Next: Phase 8 (the proxy for tools that speak the OpenAI API).
+- Phase 8 (the proxy for tools that speak the OpenAI API): done. The proxy answers at
+  `http://127.0.0.1:4747/openai/v1`; a tool asks for the model `imr` and each prompt is routed with the
+  same settings as Claude Code. `imr openai models haiku=… sonnet=… opus=…` names the ids (with an
+  optional reasoning effort), `imr openai run <tool>` or `eval "$(imr openai env)"` points a tool at it,
+  `imr openai upstream` for another API, `imr doctor` checks it. Chat Completions and Responses, streamed
+  or not, fallback before the reply starts; tested against a fake OpenAI API (no paid call). How to use
+  it: `docs/OTHER-TOOLS.md`.
+- Next: Phase 9 (docs, CI, packaging).
 
 ## Rulings (decisions made while carrying out the plan)
 Each line: what was decided, why, and what it costs if wrong.

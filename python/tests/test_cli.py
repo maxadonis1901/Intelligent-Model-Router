@@ -448,6 +448,137 @@ def test_launcher_mode_gives_claude_the_routed_model(env, tmp_path):
     assert marker.read_text(encoding="utf-8").split()[:2] == ["--model", "x"]  # not routed again
 
 
+# ---------------------------------------------------------------------------------- openai
+
+
+def openai_settings(env) -> dict:
+    from intelligent_model_router.config import user_config_path
+
+    return json.loads(user_config_path(env).read_text(encoding="utf-8"))["proxy"]["openai"]
+
+
+def test_openai_with_nothing_set_says_how_to_start(env):
+    r = imr(env, "openai")
+    assert r.code == 0
+    assert "/openai/v1" in r.out and "imr openai models haiku=" in r.out and "refused" in r.out
+    shown = imr(env, "openai", "show", "--json").json()
+    assert shown["model"] == "imr" and shown["running"] is False and shown["models"] == {}
+    assert shown["base_url"] == f"http://127.0.0.1:{env['IMR_PORT']}/openai/v1"
+    assert shown["upstream"] == "https://api.openai.com/v1"
+
+
+def test_openai_models_names_each_level_and_shows_who_answers_the_rest(env):
+    r = imr(
+        env, "openai", "models", "haiku=gpt-5-mini", "sonnet=gpt-5", "opus=gpt-5-pro", "--effort", "opus=high"
+    )
+    assert r.code == 0, r.err
+    assert "opus: gpt-5-pro, reasoning effort high" in r.out
+    assert openai_settings(env)["models"] == {
+        "haiku": "gpt-5-mini",
+        "sonnet": "gpt-5",
+        "opus": {"id": "gpt-5-pro", "reasoning_effort": "high"},
+    }
+    shown = imr(env, "openai", "show", "--json").json()
+    assert shown["unmapped"] == {"fable": "opus"} and shown["default"] == "sonnet"
+    assert shown["models"]["opus"] == {"id": "gpt-5-pro", "reasoning_effort": "high"}
+    text = imr(env, "openai").out
+    assert "gpt-5-pro" in text and "effort high" in text and "no id: opus answers" in text
+
+
+def test_openai_models_keeps_an_effort_across_a_new_id_until_told(env):
+    imr(env, "openai", "models", "opus=gpt-5-pro", "--effort", "opus=high")
+    assert imr(env, "openai", "models", "opus=o3").code == 0
+    assert openai_settings(env)["models"]["opus"] == {"id": "o3", "reasoning_effort": "high"}
+    imr(env, "openai", "models", "--effort", "opus=none")
+    assert openai_settings(env)["models"]["opus"] == {"id": "o3", "reasoning_effort": None}
+    imr(env, "openai", "models", "--effort", "opus=keep")
+    assert openai_settings(env)["models"]["opus"] == "o3"
+    r = imr(env, "openai", "models", "opus=")
+    assert r.code == 0 and "opus: no id now" in r.out
+    assert "opus" not in openai_settings(env)["models"]
+
+
+@pytest.mark.parametrize(
+    ("argv", "says"),
+    [
+        (["sonet=gpt-5"], "did you mean sonnet"),
+        (["gpt-5=sonnet"], "the other way round: sonnet=gpt-5"),
+        (["sonnet"], "is not NAME=ID"),
+        (["sonnet=imr"], "send the proxy to itself"),
+        (["--effort", "fable=high"], "fable has no model id"),
+        (["--effort", "opus="], "give a level"),
+    ],
+)
+def test_openai_models_refuses_what_cannot_work(env, argv, says):
+    r = imr(env, "openai", "models", *argv)
+    assert r.code == USAGE
+    assert says in r.err
+
+
+def test_openai_models_warns_about_a_claude_id(env):
+    r = imr(env, "openai", "models", "opus=claude-opus-5-5")
+    assert r.code == 0 and "is a Claude model id" in r.err
+
+
+def test_openai_upstream_is_set_checked_and_reset(env):
+    r = imr(env, "openai", "upstream", "http://localhost:11434/")
+    assert r.code == 0 and "version path" in r.err
+    assert openai_settings(env)["upstream"] == "http://localhost:11434"
+    assert imr(env, "openai", "upstream", "ftp://example.com").code == USAGE
+    assert imr(env, "openai", "upstream").code == USAGE  # neither an address nor --reset
+    r = imr(env, "openai", "upstream", "--reset")
+    assert r.code == 0 and "https://api.openai.com/v1" in r.out
+    assert "upstream" not in openai_settings(env)
+
+
+def test_openai_run_needs_model_ids_first(env):
+    r = imr(env, "openai", "run", "tool")
+    assert r.code == USAGE and "imr openai models" in r.err
+    assert imr(env, "openai", "run").code == USAGE
+
+
+def test_openai_run_refuses_a_tool_already_pointed_elsewhere(env):
+    imr(env, "openai", "models", "sonnet=gpt-5")
+    elsewhere = {**env, "OPENAI_BASE_URL": "https://gateway.example/v1"}
+    r = imr(elsewhere, "openai", "run", "tool")
+    assert r.code == USAGE and "imr openai upstream https://gateway.example/v1" in r.err
+
+
+def test_openai_run_and_env_point_tools_at_the_proxy(env, tmp_path):
+    env = {**env, "PATH": os.pathsep.join([env["PATH"], os.environ.get("PATH", "")]), "IMR_NO_EXEC": "1"}
+    marker = tmp_path / "seen.txt"
+    tool = Path(env["PATH"].split(os.pathsep)[0]) / "tool"
+    tool.write_text(
+        f'#!/bin/sh\necho "$OPENAI_BASE_URL $OPENAI_API_BASE $1" > "{marker}"\n', encoding="utf-8"
+    )
+    tool.chmod(0o755)
+    imr(env, "openai", "models", "sonnet=gpt-5")
+    try:
+        r = imr({**env, "OPENAI_API_KEY": "sk-test-not-real"}, "openai", "run", "--", "tool", "--model")
+        assert r.code == 0, r.err
+        url = f"http://127.0.0.1:{env['IMR_PORT']}/openai/v1"
+        assert marker.read_text(encoding="utf-8").split() == [url, url, "--model"]
+        assert "OPENAI_API_KEY is not set" in imr(env, "openai", "env").err
+        lines = imr(env, "openai", "env").out.splitlines()
+        assert lines == [f"export OPENAI_BASE_URL={url}", f"export OPENAI_API_BASE={url}"]
+        fish = imr({**env, "SHELL": "/usr/bin/fish"}, "openai", "env").out.splitlines()
+        assert fish[0] == f"set -gx OPENAI_BASE_URL {url}"
+        shown = imr(env, "openai", "show", "--json").json()
+        assert shown["running"] is True and shown["running_upstream"] == "https://api.openai.com/v1"
+        checks = imr(env, "doctor", "--json").json()
+        openai = [c for c in checks if c["name"] == "openai"]
+        assert openai[0]["state"] == "ok" and "sonnet gpt-5" in openai[0]["detail"]
+        assert "haiku answered by sonnet" in openai[0]["detail"]
+    finally:
+        imr(env, "proxy", "stop")
+
+
+def test_doctor_says_the_openai_side_is_optional(env):
+    checks = imr(env, "doctor", "--json").json()
+    openai = next(c for c in checks if c["name"] == "openai")
+    assert openai["state"] == "info" and "imr openai models" in openai["fix"]
+
+
 # ---------------------------------------------------------------------------------- serve
 
 
@@ -746,6 +877,43 @@ def test_doctor_fails_on_bedrock_and_json_lists_every_check(env):
     names = {c["name"] for c in checks}
     assert {"python", "settings", "model", "claude code", "proxy", "status line", "state folder"} <= names
     assert any(c["state"] == "bad" for c in checks)
+
+
+def test_report_prices_claude_replies_and_leaves_openai_ones_out(env):
+    state = Path(env["IMR_STATE_HOME"])
+    state.mkdir(parents=True, exist_ok=True)
+    now = "2099-01-01T00:00:00+00:00"
+    sizes = {"input_tokens": 1000, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+    records = [
+        {"v": 1, "kind": "decision", "id": "a1b2c3d4", "time": now, "model": "haiku", "level": "simple"},
+        {
+            "v": 1,
+            "kind": "usage",
+            "decision": "a1b2c3d4",
+            "model": "haiku",
+            "asked": "opus",
+            **sizes,
+            "output_tokens": 100,
+        },
+        {"v": 1, "kind": "decision", "id": "e5f6a7b8", "time": now, "model": "sonnet", "level": "moderate"},
+        {
+            "v": 1,
+            "kind": "usage",
+            "decision": "e5f6a7b8",
+            "model": "sonnet",
+            "asked": "sonnet",
+            "api": "openai",
+            **sizes,
+            "output_tokens": 100,
+        },
+    ]
+    (state / "decisions.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
+    saving = imr(env, "report", "--json").json()["saving"]
+    assert saving["replies"] == 1 and saving["other_api"] == 1
+    assert 0 < saving["routed"] < saving["asked"]  # only the Claude reply, priced at haiku against opus
+    r = imr(env, "report")
+    assert r.code == 0 and "1 reply through the OpenAI-style proxy is not in the estimate" in r.out
+    assert "through the openai proxy, not priced" in imr(env, "why", "e5f6a7b8").out
 
 
 def test_doctor_reports_broken_settings(env):

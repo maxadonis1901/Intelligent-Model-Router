@@ -151,7 +151,34 @@
         "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "The port on 127.0.0.1. Default 4747." },
         "upstream": { "type": "string", "pattern": "^https?://[^\\s/]+(/\\S*)?$", "description": "Where requests go on to. Default https://api.anthropic.com." },
         "idle_minutes": { "type": "number", "minimum": 0, "description": "Free the model's memory after this many minutes without a prompt; it loads again on the next one. 0 keeps it loaded. Default 15." },
-        "remember_minutes": { "type": "number", "minimum": 0, "description": "How long a model the account cannot use (say, Fable not on the plan) is skipped before it is tried again. Default 60." }
+        "remember_minutes": { "type": "number", "minimum": 0, "description": "How long a model the account cannot use (say, Fable not on the plan) is skipped before it is tried again. Default 60." },
+        "openai": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Routing for tools that speak the OpenAI API: point them at http://127.0.0.1:4747/openai/v1 and ask for the model imr.",
+          "properties": {
+            "upstream": { "type": "string", "pattern": "^https?://[^\\s/]+(/\\S*)?$", "description": "The OpenAI-style API requests go on to, with its version path. Default https://api.openai.com/v1. Changing it needs a proxy restart." },
+            "models": {
+              "type": "object",
+              "description": "The model id each of your short names means at that API, e.g. {\"haiku\": \"gpt-5-mini\", \"sonnet\": \"gpt-5\", \"opus\": \"gpt-5-pro\"}. A short name with no id is never chosen: the nearest one that has an id answers. null removes a lower layer's setting.",
+              "additionalProperties": {
+                "anyOf": [
+                  { "type": "null" },
+                  { "type": "string", "minLength": 1 },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["id"],
+                    "properties": {
+                      "id": { "type": "string", "minLength": 1, "description": "The model id at the upstream." },
+                      "reasoning_effort": { "type": ["string", "null"], "minLength": 1, "description": "The reasoning effort to send with it (e.g. low, medium, high); null removes the request's own. Not set: the request's own is kept." }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
       }
     },
     "command": {

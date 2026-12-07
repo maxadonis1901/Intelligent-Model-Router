@@ -547,3 +547,36 @@ Code; here that is `imr claude …`, and `imr run` is one prompt for any tool. `
   marketplace (`.claude-plugin/marketplace.json`), for this project unless `--user` or `--local` is
   given. It warns when `imr` is not on PATH, since Claude Code could not start the tools.
 
+### The library: the proxy for tools that speak the OpenAI API (Phase 8, 2026-12-07)
+- **One proxy, two APIs.** The proxy that serves Claude Code also answers at `/openai/v1`, with the
+  same router, settings, status, log and on/off/pin. Chat Completions and Responses are routed; every
+  other path passes on to `proxy.openai.upstream` (default `https://api.openai.com/v1`) unchanged.
+- **Only the model `imr` is routed.** A request for a real model id goes on as it came: tools make
+  their own cheap calls (titles, commit messages, aider's "weak model") and choose those models on
+  purpose. The short names in `proxy.openai.models` work as plain names for their ids.
+- **The levels stay Claude's (haiku, sonnet, opus, fable); the person names an id for each.** imr ships
+  no OpenAI ids: they change often and differ per account and gateway. With none named, `imr` gets a
+  400 that says the one command to run. A level with no id is never chosen; the nearest one with an id
+  answers, a stronger one first. An id may carry a reasoning effort (`null` removes the tool's own).
+- **The map reloads while the proxy runs.** `imr openai models` applies from the next request (the
+  settings are read again at the start of each plan, at most every 2 s). The upstream address is read
+  at start; `imr openai upstream` says to restart.
+- **The key passes through.** The tool's `Authorization` header goes to the upstream on each request;
+  imr never stores, logs or sends it anywhere else. Only `proxy.openai.*` in the user's own file (or the
+  environment, or flags) can set where requests go; a project's file may not.
+- **Fallback before anything reaches the tool.** A model the key may not use (403 or 404 naming the
+  model) is answered by its fallback chain, else by the nearest model with an id, and skipped for
+  `proxy.remember_minutes`. A busy model (429, 503, an overloaded first event) is answered only by the
+  chain; without one the error goes back and the tool retries. `insufficient_quota` is passed back:
+  every model would refuse the same way.
+- **A typed prompt is the last user message**, with only system or developer messages after it. A
+  tool result last means the task goes on, so it keeps its model. A conversation is known by the
+  tool's own id when it sends one (`prompt_cache_key`, else `user`) and its first user message; a
+  Responses request naming `previous_response_id` joins the conversation of that reply.
+- **Usage is logged but not priced.** imr has prices for Claude's models only; `imr report` counts
+  these replies and says they are left out of the estimate. Streamed token counts are logged only
+  when the tool asked for them (`stream_options.include_usage`); the proxy never changes a request's
+  fields beyond the model and the effort.
+- **`imr openai run` refuses an `OPENAI_BASE_URL` that points elsewhere** and says to make it the
+  upstream, rather than quietly sending a gateway's traffic to OpenAI. It sets both `OPENAI_BASE_URL`
+  and `OPENAI_API_BASE`, since older tools read the second.

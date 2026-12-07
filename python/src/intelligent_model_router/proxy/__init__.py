@@ -1,7 +1,8 @@
-"""The local proxy for Claude Code (Anthropic's Messages API).
+"""The local proxy for Claude Code (Anthropic's Messages API) and tools that speak the OpenAI API.
 
     python -m intelligent_model_router.proxy            # or `imr proxy`
     ANTHROPIC_BASE_URL=http://127.0.0.1:4747 claude
+    OPENAI_BASE_URL=http://127.0.0.1:4747/openai/v1     # and the model `imr`
 
 In code, for tests or your own tools:
 
@@ -20,7 +21,8 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from intelligent_model_router.config import ConfigError
-from intelligent_model_router.proxy.server import Handler, Plan, Proxy, ProxyServer
+from intelligent_model_router.proxy.openai_routing import DEFAULT_UPSTREAM
+from intelligent_model_router.proxy.server import OPENAI_PREFIX, Handler, Plan, Proxy, ProxyServer
 from intelligent_model_router.proxy.state import (
     Control,
     ControlWatcher,
@@ -45,6 +47,7 @@ def build(
     *,
     port: int | None = None,
     upstream: str | None = None,
+    openai_upstream: str | None = None,
     router: Router | None = None,
     env: Mapping[str, str] | None = None,
     cwd: str | Path | None = None,
@@ -62,6 +65,7 @@ def build(
     settings = router.config["proxy"]
     listen: int = settings["port"] if port is None else port
     target: str = upstream or settings["upstream"]
+    openai_target: str = openai_upstream or (settings.get("openai") or {}).get("upstream") or DEFAULT_UPSTREAM
     if status_file is True:
         path: Path | None = status_path(env)
     else:
@@ -77,6 +81,7 @@ def build(
             idle_minutes=settings["idle_minutes"],
             env=env,
             cwd=cwd,
+            openai_upstream=openai_target,
         )
     except ValueError as err:
         raise ProxyError(str(err)) from err
@@ -123,6 +128,11 @@ def warm_up(server: ProxyServer) -> None:
     threading.Thread(target=run, name="imr-warm-up", daemon=True).start()
 
 
+def openai_base_url(server_url: str) -> str:
+    """What to set as OPENAI_BASE_URL for a tool to use the proxy at `server_url`."""
+    return f"{server_url.rstrip('/')}{OPENAI_PREFIX}/v1"
+
+
 __all__ = [
     "Control",
     "ControlWatcher",
@@ -134,6 +144,7 @@ __all__ = [
     "Status",
     "build",
     "control_path",
+    "openai_base_url",
     "read_control",
     "read_status",
     "start",

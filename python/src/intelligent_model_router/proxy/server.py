@@ -16,6 +16,8 @@ Only `model` and the matching `output_config.effort` are ever changed. The sign-
 came and is never stored or logged. If anything in the proxy itself goes wrong, the request is sent on
 unchanged (fail open). If the model answers "not available" or "overloaded" before anything has been
 streamed, the next model in its fallback chain answers instead (Fable to Opus by default).
+
+Tools that speak the OpenAI API use the same proxy under `/openai/v1` (proxy/openai.py).
 """
 
 from __future__ import annotations
@@ -29,21 +31,29 @@ import ssl
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, cast
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from intelligent_model_router.config import ConfigError, find_project_config, user_config_path
-from intelligent_model_router.proxy import anthropic
+from intelligent_model_router.proxy import anthropic, openai
 from intelligent_model_router.proxy.fallback import Reason, describe, reason_for
+from intelligent_model_router.proxy.openai_routing import DEFAULT_UPSTREAM, NoModels, OpenAIRouting
+from intelligent_model_router.proxy.plan import (
+    Conversation,
+    Plan,
+    Side,
+    Unavailable,
+    bounded_put,
+    forget_idle,
+)
 from intelligent_model_router.proxy.state import Control, ControlWatcher, Status, control_path
 from intelligent_model_router.proxy.stream import EventReader, Usage
 from intelligent_model_router.proxy.upstream import Target, Upstream, forward_headers, reply_headers
 from intelligent_model_router.router import Route, Router
-from intelligent_model_router.session import Session
 
 logger = logging.getLogger("intelligent_model_router")
 
@@ -56,19 +66,14 @@ MAX_CLIENTS = 256  # Claude Code sessions remembered (for telling subagents apar
 CONVERSATION_IDLE = 24 * 3600.0
 CONFIG_CHECK_SECONDS = 2.0
 MESSAGES_PATH = "/v1/messages"
+OPENAI_PREFIX = "/openai"
 SERVICE = "imr-proxy"
+
+_Conversation = Conversation  # the name older code and tests use
+_bounded_put = bounded_put
 
 
 # ----------------------------------------------------------------------------------- what to do
-
-
-@dataclass
-class _Conversation:
-    session: Session
-    client: str | None
-    seen: float
-    route: Route | None = None
-    last_typed: str | None = None  # the typed request last routed, to tell a retry from a new prompt
 
 
 @dataclass
@@ -79,32 +84,6 @@ class _Client:
     owners: OrderedDict[str, tuple] = field(default_factory=OrderedDict)  # prompt id -> conversation
     subagents: OrderedDict[tuple, None] = field(default_factory=OrderedDict)
     compacted: tuple[str | None, tuple] | None = None  # (prompt id, conversation) of the last compaction
-
-
-@dataclass
-class Plan:
-    """What to send for one Messages request."""
-
-    action: str  # "route" (a typed prompt), "follow" (the rest of its task), "pass" or "shadow"
-    why: str
-    model: str | None = None  # the short name the request goes to (the request's own when passed)
-    body: dict | None = None  # the body to send; None sends the request's own bytes
-    conversation: _Conversation | None = None
-    route: Route | None = None
-    asked: str | None = None  # the short name of the model Claude Code asked for
-    shadowed: str | None = None  # in shadow mode, the action routing would have taken
-
-    @property
-    def changes(self) -> bool:
-        """Whether this plan may change the request (routing, or a fallback after an error)."""
-        return self.action in ("route", "follow")
-
-
-def _bounded_put(store: OrderedDict, key: Any, value: Any, limit: int = 512) -> None:
-    store.pop(key, None)
-    store[key] = value
-    while len(store) > limit:
-        store.popitem(last=False)
 
 
 class Proxy:
@@ -123,6 +102,7 @@ class Proxy:
         cwd: str | Path | None = None,
         clock=time.monotonic,
         ssl_context: ssl.SSLContext | None = None,
+        openai_upstream: Target | str = DEFAULT_UPSTREAM,
     ):
         self.router = router
         self.target = upstream if isinstance(upstream, Target) else Target.parse(upstream)
@@ -133,14 +113,24 @@ class Proxy:
         self.idle = idle_minutes * 60.0
         self._env = os.environ if env is None else env
         self._cwd = cwd
-        self._clock = clock
+        self.clock = self._clock = clock
         self._lock = threading.Lock()
-        self._conversations: OrderedDict[tuple, _Conversation] = OrderedDict()
+        self._conversations: OrderedDict[tuple, Conversation] = OrderedDict()
         self._clients: OrderedDict[str | None, _Client] = OrderedDict()
-        self._unavailable: dict[str, float] = {}  # short name -> until (clock)
+        self._skip = Unavailable(self.remember, clock)
         self._last_prompt = clock()
         self._config_checked = clock()
         self._config_stamp = self._stamp_config()
+        self.side = Side(
+            upstream=self.upstream,
+            target=self.target,
+            reason_for=reason_for,
+            event_reason=lambda event: reason_for(200, event.json()) if event.name == "error" else None,
+            usage=Usage,
+            next_model=self.next_model,
+            mark=self.mark,
+        )
+        self.openai = OpenAIRouting(self, openai_upstream, ssl_context=ssl_context)
 
     # ------------------------------------------------------------------------------- planning
 
@@ -212,12 +202,12 @@ class Proxy:
             client = self._client(request.session_id)
             client.tools = request.tools
             if request.prompt_id:
-                _bounded_put(client.owners, request.prompt_id, key)
+                bounded_put(client.owners, request.prompt_id, key)
         body = self._body_for(request, route.model)
         self._publish(conversation, route)
         return Plan("route", route.reason or "routed", route.model, body, conversation, route)
 
-    def _follow(self, request: anthropic.Request, conversation: _Conversation | None, why: str) -> Plan:
+    def _follow(self, request: anthropic.Request, conversation: Conversation | None, why: str) -> Plan:
         model = conversation.session.model if conversation is not None else None
         if conversation is None or model is None:
             return Plan("pass", "not part of a routed conversation", model=self._name(request.model))
@@ -225,7 +215,7 @@ class Proxy:
         return Plan("follow", why, model, self._body_for(request, model), conversation, conversation.route)
 
     def _note_compaction(
-        self, request: anthropic.Request, key: tuple, conversation: _Conversation | None
+        self, request: anthropic.Request, key: tuple, conversation: Conversation | None
     ) -> None:
         """Remember a compaction: Claude Code goes on in a new conversation that starts with the summary."""
         if conversation is None or conversation.session.model is None:
@@ -242,7 +232,7 @@ class Proxy:
             self._clients.popitem(last=False)
         return client
 
-    def _carried_over(self, request: anthropic.Request, key: tuple) -> _Conversation | None:
+    def _carried_over(self, request: anthropic.Request, key: tuple) -> Conversation | None:
         """The conversation a new one continues after a compaction, now kept under the new one's key.
 
         After a compaction Claude Code sends the rest of the task as a new conversation, starting with
@@ -266,12 +256,10 @@ class Proxy:
                     [len(request.body["messages"]), request.body["messages"][-1]]
                 )
             if request.prompt_id:
-                _bounded_put(client.owners, request.prompt_id, key)
+                bounded_put(client.owners, request.prompt_id, key)
             return conversation
 
-    def _is_subagent(
-        self, request: anthropic.Request, key: tuple, conversation: _Conversation | None
-    ) -> bool:
+    def _is_subagent(self, request: anthropic.Request, key: tuple, conversation: Conversation | None) -> bool:
         """Whether a typed request comes from a subagent rather than the person.
 
         A subagent's conversation starts with the task the main agent wrote for it, under the prompt id
@@ -294,11 +282,11 @@ class Proxy:
                     conversation is None and client.tools is not None and request.tools != client.tools
                 )
             if is_subagent:
-                _bounded_put(client.subagents, key, None)
+                bounded_put(client.subagents, key, None)
             return is_subagent
 
-    def _new_conversation(self, key: tuple, request: anthropic.Request) -> _Conversation:
-        conversation = _Conversation(self.router.session(), request.session_id, self._clock())
+    def _new_conversation(self, key: tuple, request: anthropic.Request) -> Conversation:
+        conversation = Conversation(self.router.session(), request.session_id, self._clock())
         with self._lock:
             self._conversations[key] = conversation
             while len(self._conversations) > MAX_CONVERSATIONS:
@@ -306,12 +294,7 @@ class Proxy:
         return conversation
 
     def _forget_old(self) -> None:
-        now = self._clock()
-        while self._conversations:
-            oldest = next(iter(self._conversations.values()))
-            if now - oldest.seen < CONVERSATION_IDLE:
-                break
-            self._conversations.popitem(last=False)
+        forget_idle(self._conversations, self._clock(), CONVERSATION_IDLE)
 
     def _body_for(self, request: anthropic.Request, model: str) -> dict | None:
         info = self.router.policy.table.get(model)
@@ -326,20 +309,13 @@ class Proxy:
 
     def unavailable(self) -> set[str]:
         """Models the account could not use lately; tried again once `remember_minutes` have passed."""
-        now = self._clock()
-        with self._lock:
-            for name in [n for n, until in self._unavailable.items() if until <= now]:
-                del self._unavailable[name]
-            return set(self._unavailable)
+        return self._skip.current()
 
     def mark(self, model: str, reason: Reason) -> None:
-        if reason == "unavailable" and self.remember > 0:
-            with self._lock:
-                self._unavailable[self._name(model)] = self._clock() + self.remember
-            if self.status is not None:
-                self.status.note(unavailable=sorted(self.unavailable()))
+        if reason == "unavailable" and self._skip.add(self._name(model)):
+            self.note_status(unavailable=sorted(self.unavailable()))
 
-    def next_model(self, model: str, tried: list[str]) -> str | None:
+    def next_model(self, model: str, tried: list[str], reason: Reason | None = None) -> str | None:
         """The model to try after `model`, skipping what was tried and what is known to be unavailable."""
         skip = [*tried, *self.unavailable()]
         return self.router.policy.next_fallback(model, skip)
@@ -352,8 +328,14 @@ class Proxy:
 
     # ------------------------------------------------------------------------------- after the reply
 
-    def answered(self, plan: Plan, model: str, usage: Usage, fallback: str | None) -> None:
-        """Tell the conversation what the reply cost, so the cache maths knows what is cached."""
+    def answered(
+        self, plan: Plan, model: str, usage: Any, fallback: str | None, *, api: str | None = None
+    ) -> None:
+        """Tell the conversation what the reply cost, so the cache maths knows what is cached.
+
+        `api` names an API other than Claude's ("openai"): its usage record says so, and `imr report`
+        leaves it out of the cost estimate, which knows Claude's prices only.
+        """
         conversation = plan.conversation
         shadow = plan.action == "shadow"
         if conversation is not None and usage:
@@ -366,13 +348,15 @@ class Proxy:
             record = {"v": 1, "kind": "usage", "decision": route.id, "model": model, "asked": plan.asked}
             if shadow:
                 record["shadow"] = True
+            if api:
+                record["api"] = api
             log.add({**record, **usage.counts})
         if fallback and conversation is not None and route is not None:
             self._publish(conversation, route, model=model, fallback=fallback)
 
     def _publish(
         self,
-        conversation: _Conversation,
+        conversation: Conversation,
         route: Route,
         *,
         model: str | None = None,
@@ -396,6 +380,21 @@ class Proxy:
         if self.shadow:
             summary["shadow"] = True
         self.status.decided(conversation.client, summary)
+
+    # what the OpenAI side uses
+    publish = _publish
+
+    def prompted(self) -> None:
+        """A prompt was routed: the model is in use (see `tick`)."""
+        with self._lock:
+            self._last_prompt = self._clock()
+
+    def reload_if_changed(self) -> None:
+        self._maybe_reload()
+
+    def note_status(self, **values: Any) -> None:
+        if self.status is not None:
+            self.status.note(**values)
 
     # ------------------------------------------------------------------------------- upkeep
 
@@ -451,6 +450,7 @@ class Proxy:
 
     def close(self) -> None:
         self.upstream.close()
+        self.openai.close()
 
 
 # ----------------------------------------------------------------------------------- HTTP
@@ -490,6 +490,7 @@ class Handler(BaseHTTPRequestHandler):
         proxy = self.proxy
         path = urlsplit(self.path).path
         try:
+            self._openai_style = path == OPENAI_PREFIX or path.startswith(OPENAI_PREFIX + "/")
             body = self._read_body()  # always read whole, so a kept-alive connection stays in step
             if path.startswith("/_imr/"):
                 self._own()
@@ -497,10 +498,12 @@ class Handler(BaseHTTPRequestHandler):
                 # Claude Code never sends one; a web page always does. Pages may not use your sign-in's
                 # proxy, load the model or write to its status.
                 raise _Refused(403, "permission_error", "the imr proxy does not take requests from web pages")
+            elif self._openai_style:
+                self._openai(proxy, body)
             elif body is not None and self.command == "POST" and path == MESSAGES_PATH:
                 self._messages(proxy, body)
             else:
-                self._pass(proxy, body)
+                self._pass(proxy.side, self.path, body)
         except _Refused as refused:
             try:
                 self._error(refused.status, refused.kind, str(refused))
@@ -569,6 +572,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/_imr/health":
             # `service` and `pid` let `imr` tell its own proxy from another program on the port.
             health = {"ok": True, "service": SERVICE, "pid": os.getpid(), "upstream": str(proxy.target)}
+            health["openai_upstream"] = str(proxy.openai.target)
             self._json(200, health)
         elif path == "/_imr/status":
             control = proxy.control.get()
@@ -577,6 +581,7 @@ class Handler(BaseHTTPRequestHandler):
                 "enabled": control.enabled,
                 "pin": control.pin,
                 "unavailable": sorted(proxy.unavailable()),
+                "openai": proxy.openai.describe(),
             }
             data |= {"profile": proxy.router.config.profile, "model_loaded": proxy.router.engine_loaded}
             self._json(200, data)
@@ -585,17 +590,18 @@ class Handler(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------------------------- passing on
 
-    def _pass(self, proxy: Proxy, body: bytes | None) -> None:
+    def _pass(self, side: Side, path: str, body: bytes | None) -> None:
         """Send the request on and its reply back, both unchanged."""
-        headers = forward_headers(self.headers.items(), proxy.target, identity=False)
+        headers = forward_headers(self.headers.items(), side.target, identity=False)
         try:
-            conn, reply = proxy.upstream.request(self.command, self.path, body, headers)
+            conn, reply = side.upstream.request(self.command, path, body, headers)
         except (OSError, http.client.HTTPException) as err:
-            self._unreachable(proxy, err)
+            self._unreachable(side.target, err)
             return
-        self._relay(proxy, conn, reply, held=b"", reader=None, usage=None)
+        self._relay(side.upstream, conn, reply, held=b"", reader=None, usage=None)
 
     def _messages(self, proxy: Proxy, raw: bytes) -> None:
+        side = proxy.side
         control = proxy.control.get()
         try:
             request = anthropic.parse(raw, dict(self.headers.items())) if control.enabled else None
@@ -603,58 +609,32 @@ class Handler(BaseHTTPRequestHandler):
             logger.warning("the request could not be read, so it goes on unchanged", exc_info=True)
             request = None
         if request is None:
-            self._pass(proxy, raw)
+            self._pass(side, self.path, raw)
             return
         try:
             plan = proxy.plan(request, control)
         except Exception:
             logger.warning("routing failed, so the request goes on unchanged", exc_info=True)
-            self._pass(proxy, raw)
+            self._pass(side, self.path, raw)
             return
-        if plan.action == "route":
-            logger.info("a prompt goes to %s: %s", plan.model, plan.why)  # never the prompt itself
-        elif plan.shadowed == "route":
-            logger.info("%s", plan.why)
+        _log_plan(plan)
         try:
             body = raw if plan.body is None else anthropic.encode(plan.body)
         except (ValueError, UnicodeEncodeError):
             logger.warning("the routed request could not be written, so it goes on unchanged")
-            self._pass(proxy, raw)
+            self._pass(side, self.path, raw)
             return
-
-        headers = forward_headers(self.headers.items(), proxy.target, identity=True)
-        model = plan.model or request.model
-        shadow = plan.action == "shadow" or proxy.shadow  # changes nothing, not even a fallback
-        tried: list[str] = []
-        fallback: str | None = None
-        while True:
-            try:
-                conn, reply = proxy.upstream.request("POST", self.path, body, headers)
-            except (OSError, http.client.HTTPException) as err:
-                self._unreachable(proxy, err)
-                return
-            try:
-                reason, held, reader, usage = self._first_look(conn, reply)
-            except (OSError, http.client.HTTPException, ValueError) as err:
-                conn.close()  # nothing has been sent to Claude Code yet, so it gets a clear error
-                self._unreachable(proxy, err)
-                return
-            nxt = proxy.next_model(model, tried) if reason and not shadow else None
-            next_body = self._body_for(proxy, request, nxt) if reason and nxt else None
-            if reason and nxt and next_body is not None:
-                conn.close()
-                proxy.mark(model, reason)
-                tried.append(model)
-                fallback = describe(model, reason)
-                logger.info("%s; %s answers instead", fallback, nxt)
-                body, model = next_body, nxt
-                continue
-            if reason:
-                proxy.mark(model, reason)
-            extra = [("x-imr-model", model)] if plan.changes else []
-            self._relay(proxy, conn, reply, held=held, reader=reader, usage=usage, extra=extra)
-            proxy.answered(plan, model, usage, fallback)
-            return
+        sent = self._send(
+            side,
+            self.path,
+            body,
+            plan.model or request.model,
+            fall_back=not (plan.action == "shadow" or proxy.shadow),  # shadow changes nothing at all
+            body_for=lambda model: self._body_for(proxy, request, model),
+            show_model=plan.changes,
+        )
+        if sent is not None:
+            proxy.answered(plan, *sent)
 
     @staticmethod
     def _body_for(proxy: Proxy, request: anthropic.Request, model: str) -> bytes | None:
@@ -666,18 +646,63 @@ class Handler(BaseHTTPRequestHandler):
             logger.warning("the request for %s could not be written, so there is no fallback", model)
             return None
 
+    def _send(
+        self,
+        side: Side,
+        path: str,
+        body: bytes,
+        model: str,
+        *,
+        fall_back: bool,
+        body_for: Callable[[str], bytes | None],
+        show_model: bool,
+    ) -> tuple[str, Any, str | None] | None:
+        """POST `body` for `model`; on "not available" or "overloaded" before anything was passed back, the
+        next model in its fallback chain answers instead. Returns (the model that answered, its usage, what
+        happened to the one asked for), or None if the upstream could not be reached (the tool was told)."""
+        headers = forward_headers(self.headers.items(), side.target, identity=True)
+        tried: list[str] = []
+        fallback: str | None = None
+        while True:
+            try:
+                conn, reply = side.upstream.request("POST", path, body, headers)
+            except (OSError, http.client.HTTPException) as err:
+                self._unreachable(side.target, err)
+                return None
+            try:
+                reason, held, reader, usage = self._first_look(conn, reply, side)
+            except (OSError, http.client.HTTPException, ValueError) as err:
+                conn.close()  # nothing has been passed back yet, so the tool gets a clear error
+                self._unreachable(side.target, err)
+                return None
+            nxt = side.next_model(model, tried, reason) if reason and fall_back else None
+            next_body = body_for(nxt) if reason and nxt else None
+            if reason and nxt and next_body is not None:
+                conn.close()
+                side.mark(model, reason)
+                tried.append(model)
+                fallback = describe(model, reason)
+                logger.info("%s; %s answers instead", fallback, nxt)
+                body, model = next_body, nxt
+                continue
+            if reason:
+                side.mark(model, reason)
+            extra = [("x-imr-model", model)] if show_model else []
+            self._relay(side.upstream, conn, reply, held=held, reader=reader, usage=usage, extra=extra)
+            return model, usage, fallback
+
     def _first_look(
-        self, conn: http.client.HTTPConnection, reply: http.client.HTTPResponse
-    ) -> tuple[Reason | None, bytes, EventReader | None, Usage]:
+        self, conn: http.client.HTTPConnection, reply: http.client.HTTPResponse, side: Side
+    ) -> tuple[Reason | None, bytes, EventReader | None, Any]:
         """Read just enough of the reply to know whether another model should answer instead.
 
         An error reply is read whole (it is small). A stream is read up to its first event; what was read
         is held and sent on first if the reply is passed back.
         """
-        usage = Usage()
+        usage = side.usage()
         if reply.status != 200:
             held = reply.read(MAX_ERROR_BODY)
-            return reason_for(reply.status, held), held, None, usage
+            return side.reason_for(reply.status, held), held, None, usage
         if "text/event-stream" not in (reply.getheader("Content-Type") or ""):
             return None, b"", None, usage
         reader, held = EventReader(), b""
@@ -690,19 +715,17 @@ class Handler(BaseHTTPRequestHandler):
             if events:
                 for event in events:
                     usage.see(event)
-                first = events[0]
-                reason = reason_for(200, first.json()) if first.name == "error" else None
-                return reason, held, reader, usage
+                return side.event_reason(events[0]), held, reader, usage
 
     def _relay(
         self,
-        proxy: Proxy,
+        upstream: Upstream,
         conn: http.client.HTTPConnection,
         reply: http.client.HTTPResponse,
         *,
         held: bytes,
         reader: EventReader | None,
-        usage: Usage | None,
+        usage: Any,
         extra: list[tuple[str, str]] | None = None,
     ) -> bool:
         """Pass `reply` back, starting with the bytes already `held`. True if it was passed back whole."""
@@ -715,7 +738,7 @@ class Handler(BaseHTTPRequestHandler):
                     reply.status, reply.reason, headers, length=None if length is None else int(length)
                 )
                 reply.read()
-                proxy.upstream.give_back(conn, reply)
+                upstream.give_back(conn, reply)
                 return True
             streaming = "text/event-stream" in (reply.getheader("Content-Type") or "")
             if not streaming or reply.status != 200:
@@ -724,7 +747,7 @@ class Handler(BaseHTTPRequestHandler):
                     usage.see_reply(_json(data))
                 self._start(reply.status, reply.reason, headers, length=len(data))
                 self._write(data)
-                proxy.upstream.give_back(conn, reply)  # only now: a connection in the pool is not ours
+                upstream.give_back(conn, reply)  # only now: a connection in the pool is not ours
                 return True
             self._start(reply.status, reply.reason, headers, length=None)
             if held:
@@ -738,17 +761,101 @@ class Handler(BaseHTTPRequestHandler):
                         usage.see(event)
                 self._chunk(chunk)
             self._write(b"0\r\n\r\n")
-            proxy.upstream.give_back(conn, reply)
+            upstream.give_back(conn, reply)
             return True
         except _ClientGone:
             conn.close()
             raise
         except (OSError, http.client.HTTPException, ValueError):
-            # The upstream broke off mid-reply. Nothing more can be said to Claude Code than closing the
+            # The upstream broke off mid-reply. Nothing more can be said to the tool than closing the
             # connection; it sees an incomplete reply and retries as it would without the proxy.
             conn.close()
             self.close_connection = True
             return False
+
+    # ------------------------------------------------------------------------------- OpenAI-style
+
+    def _openai(self, proxy: Proxy, body: bytes | None) -> None:
+        """`/openai/v1/...`: the OpenAI API, with the model `imr` routed (proxy/openai.py)."""
+        split = urlsplit(self.path)
+        rest = split.path[len(OPENAI_PREFIX) :]
+        if rest == "/v1" or rest.startswith("/v1/"):
+            rest = rest[len("/v1") :]
+        rest = rest or "/"
+        path = rest + (f"?{split.query}" if split.query else "")
+        routing = proxy.openai
+        api = openai.PATHS.get(rest.rstrip("/"))
+        if self.command == "POST" and api is not None and body:
+            self._openai_request(proxy, api, path, body)
+        elif self.command in ("GET", "HEAD") and rest.rstrip("/") == "/models":
+            self._openai_models(routing, path)
+        elif self.command in ("GET", "HEAD") and (name := _model_named(rest)) in routing.names():
+            self._json(200, {"id": name, "object": "model", "created": 0, "owned_by": openai.OWNER})
+        else:
+            self._pass(routing.side, path, body)
+
+    def _openai_request(self, proxy: Proxy, api: openai.API, path: str, raw: bytes) -> None:
+        routing = proxy.openai
+        try:
+            request = openai.parse(raw, api)
+        except Exception:
+            logger.warning("the request could not be read, so it goes on unchanged", exc_info=True)
+            request = None
+        if request is None:
+            self._pass(routing.side, path, raw)
+            return
+        try:
+            plan = routing.plan(request, proxy.control.get())
+        except NoModels as err:
+            raise _Refused(400, "invalid_request_error", str(err)) from None
+        except Exception:
+            logger.warning("routing failed", exc_info=True)
+            plan = routing.fail_open(request)
+        if plan.action == "pass":
+            self._pass(routing.side, path, raw)
+            return
+        _log_plan(plan)
+        try:
+            body = raw if plan.body is None else openai.encode(plan.body)
+        except (ValueError, UnicodeEncodeError):
+            logger.warning("the routed request could not be written, so it goes on unchanged")
+            self._pass(routing.side, path, raw)
+            return
+        sent = self._send(
+            routing.side,
+            path,
+            body,
+            plan.model or request.model,
+            fall_back=not (plan.action == "shadow" or proxy.shadow),
+            body_for=lambda model: routing.body_for(request, model),
+            show_model=plan.changes,
+        )
+        if sent is not None:
+            routing.answered(plan, *sent)
+
+    def _openai_models(self, routing: OpenAIRouting, path: str) -> None:
+        """The upstream's model list, with `imr` and the short names that have an id added to it."""
+        side = routing.side
+        headers = forward_headers(self.headers.items(), side.target, identity=True)
+        try:
+            conn, reply = side.upstream.request(self.command, path, None, headers)
+        except (OSError, http.client.HTTPException) as err:
+            self._unreachable(side.target, err)
+            return
+        is_json = "json" in (reply.getheader("Content-Type") or "")
+        if self.command != "GET" or reply.status != 200 or not is_json:
+            self._relay(side.upstream, conn, reply, held=b"", reader=None, usage=None)
+            return
+        try:
+            data = reply.read()
+        except (OSError, http.client.HTTPException) as err:
+            conn.close()
+            self._unreachable(side.target, err)
+            return
+        listed = openai.with_names(data, routing.names()) or data
+        self._start(200, reply.reason, reply_headers(reply.getheaders()), length=len(listed))
+        self._write(listed)
+        side.upstream.give_back(conn, reply)
 
     # ------------------------------------------------------------------------------- writing
 
@@ -788,7 +895,11 @@ class Handler(BaseHTTPRequestHandler):
             self._write(body)
 
     def _error(self, status: int, kind: str, message: str) -> None:
-        body = anthropic.error_body(kind, message)
+        """An error from the proxy itself, in the shape of the API the tool speaks."""
+        if getattr(self, "_openai_style", False):
+            body = openai.error_body(message, _OPENAI_KINDS.get(kind, kind))
+        else:
+            body = anthropic.error_body(kind, message)
         self._start(
             status,
             http.client.responses.get(status, ""),
@@ -799,9 +910,26 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self._write(body)
 
-    def _unreachable(self, proxy: Proxy, err: BaseException) -> None:
-        logger.warning("could not reach %s: %s", proxy.target, type(err).__name__)
-        self._error(502, "api_error", f"the imr proxy could not reach {proxy.target} ({type(err).__name__})")
+    def _unreachable(self, target: Target, err: BaseException) -> None:
+        logger.warning("could not reach %s: %s", target, type(err).__name__)
+        self._error(502, "api_error", f"the imr proxy could not reach {target} ({type(err).__name__})")
+
+
+_OPENAI_KINDS = {"api_error": "server_error", "not_found_error": "invalid_request_error"}
+
+
+def _log_plan(plan: Plan) -> None:
+    if plan.action == "route":
+        logger.info("a prompt goes to %s: %s", plan.model, plan.why)  # never the prompt itself
+    elif plan.shadowed == "route":
+        logger.info("%s", plan.why)
+
+
+def _model_named(path: str) -> str | None:
+    """The model id in `/models/{id}`, or None."""
+    if not path.startswith("/models/"):
+        return None
+    return unquote(path[len("/models/") :]) or None
 
 
 def _json(data: bytes) -> Any:

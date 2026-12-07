@@ -188,6 +188,7 @@ imr claude                                  # Claude Code with every typed promp
 | Change how much goes where | `imr profile use save-money`, `imr tiers set 'haiku 30%, sonnet 50%, opus 20%'` |
 | Never below Opus for security | `imr types set security --min opus` |
 | Terraform always on Opus | `imr rules add 'terraform' --min opus` |
+| A tool that speaks the OpenAI API (aider, the OpenAI SDKs, …) | `imr openai models haiku=gpt-5-mini sonnet=gpt-5 opus=gpt-5-pro` once, then `imr openai run <tool>` with the model `imr`; see `docs/OTHER-TOOLS.md` |
 | Another tool than Claude Code | `imr config set command 'aider --model {model} --message {prompt}'`, `imr config set target command`, then `imr run "…"` |
 | From another language | `imr serve`, then `POST http://127.0.0.1:4748/route {"prompt": "…"}` |
 | Ask Claude Code itself ("spend less", "where would this go?") | `imr plugin install` in the project (`--user` for every project), then restart Claude Code; see `integrations/claude-code/README.md` |

@@ -456,6 +456,13 @@ def check(cfg: Mapping, origin=lambda _key: "config") -> list[str]:
             out.append(f"{origin('fallbacks')}: fallbacks.{model}: a model cannot fall back to itself")
         if chain and len(set(chain)) != len(chain):
             out.append(f"{origin('fallbacks')}: fallbacks.{model}: a model is listed twice")
+    openai_models = ((cfg.get("proxy") or {}).get("openai") or {}).get("models") or {}
+    for name, value in openai_models.items():
+        if value is not None and name not in order:
+            out.append(
+                f"{origin('proxy')}: proxy.openai.models.{name}: '{name}' is not one of your models "
+                f"({', '.join(order)}){_suggest(name, order)}"
+            )
     command = cfg.get("command")
     if command is not None and "{model}" not in command:
         out.append(f"{origin('command')}: command: must contain {{model}}")
@@ -580,7 +587,7 @@ def _env_layer(env: Mapping[str, str]) -> tuple[dict, list[str]]:
     plain |= {f"IMR_MODEL_{k.upper()}": ("model_source", k) for k in ("repo", "revision", "path")}
     plain |= {"IMR_DEVICE": ("model_source", "device"), "IMR_STEP_DOWN": ("session", "step_down")}
     plain |= {"IMR_LOG_PATH": ("log", "path")}
-    plain |= {"IMR_UPSTREAM": ("proxy", "upstream")}
+    plain |= {"IMR_UPSTREAM": ("proxy", "upstream"), "IMR_OPENAI_UPSTREAM": ("proxy", "openai", "upstream")}
     numbers = {
         "IMR_TYPE_MIN_CONFIDENCE": ("type_min_confidence",),
         "IMR_UNSURE_BELOW": ("unsure", "below_confidence"),
