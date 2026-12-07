@@ -6,14 +6,22 @@ where any prompt you type would go. Nothing is written until you select Save.
 
 The page is served on 127.0.0.1 at an address with a random part, made for this run only. It stops when
 you close it from the page, or with Ctrl+C here.
+
+The browser is not handed that address: it opens a small file that only you can read, which leads to the
+page. An address passed to a program can be read by other people signed in to the same machine.
 """
 
 from __future__ import annotations
 
 import argparse
+import html
+import os
+import shutil
 import signal
+import tempfile
 import threading
 import webbrowser
+from pathlib import Path
 
 from intelligent_model_router.cli.base import PROXY, CliError, Ctx
 
@@ -60,13 +68,14 @@ def settings_page(ctx: Ctx, args: argparse.Namespace) -> int:
     ctx.say(f"Settings page: {s.accent(url)}")
     ctx.say(s.dim("Close it from the page, or press Ctrl+C here."))
     ctx.out.flush()
-    if not args.no_open and not _open(url):
-        ctx.note("Could not open a browser here; open the address above in one.")
+    folder = Path(tempfile.mkdtemp(prefix="imr-settings-"))  # only you can open it (0700)
 
     # SIGTERM stops the page like Ctrl+C. Signal handlers can only be set from the main thread.
     on_main = threading.current_thread() is threading.main_thread()
     previous = signal.signal(signal.SIGTERM, _stop) if on_main else None
     try:
+        if not args.no_open and not _open(url, folder):
+            ctx.note("Could not open a browser here; open the address above in one.")
         server.serve_forever()
     except KeyboardInterrupt:
         ctx.note("")
@@ -75,6 +84,7 @@ def settings_page(ctx: Ctx, args: argparse.Namespace) -> int:
             signal.signal(signal.SIGTERM, previous)
         server.server_close()
         router.unload()
+        shutil.rmtree(folder, ignore_errors=True)
     if server.stopped.is_set():
         ctx.say("Settings page closed.")
     return 0
@@ -94,11 +104,28 @@ def _load_model(ctx: Ctx, config, router) -> None:
         ctx.warn(f"the model could not be loaded: {type(err).__name__}: {err}")
 
 
-def _open(url: str) -> bool:
+def _open(url: str, folder: Path) -> bool:
+    """Open the page through a file in `folder`, so the token is never in a program's arguments."""
     try:
-        return webbrowser.open(url, new=2)
-    except webbrowser.Error:
+        return webbrowser.open(launch_file(url, folder).as_uri(), new=2)
+    except (webbrowser.Error, OSError):
         return False
+
+
+def launch_file(url: str, folder: Path) -> Path:
+    """An HTML file, readable by you only, that takes the browser on to `url`."""
+    path = folder / "open-settings.html"
+    href = html.escape(url, quote=True)
+    page = (
+        '<!doctype html>\n<meta charset="utf-8">\n'
+        f'<meta http-equiv="refresh" content="0;url={href}">\n'
+        "<title>Opening the settings page</title>\n"
+        f'<p><a href="{href}">Open the settings page</a></p>\n'
+    )
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as out:
+        out.write(page)
+    return path
 
 
 def _stop(*_: object) -> None:

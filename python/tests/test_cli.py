@@ -533,7 +533,10 @@ def test_settings_page_serves_until_closed_from_the_page(env, work, monkeypatch)
 
     monkeypatch.setattr(ui_server.Server, "__init__", remember)
     opened: list[str] = []
-    monkeypatch.setattr(page, "_open", lambda url: opened.append(url) or True)
+    folders: list[Path] = []
+    monkeypatch.setattr(
+        page, "_open", lambda url, folder: opened.append(url) or folders.append(folder) or True
+    )
     result: list[Run] = []
     thread = threading.Thread(target=lambda: result.append(imr(env, "settings", "--project", cwd=work)))
     thread.start()
@@ -551,6 +554,23 @@ def test_settings_page_serves_until_closed_from_the_page(env, work, monkeypatch)
     assert not thread.is_alive()
     r = result[0]
     assert r.code == 0 and srv.url in r.out and "Settings page closed." in r.out
+    assert not folders[0].exists()  # the launch file goes with the page
+
+
+def test_the_browser_is_handed_a_private_file_not_the_token(tmp_path, monkeypatch):
+    import webbrowser
+
+    from intelligent_model_router.cli import page
+
+    handed: list[str] = []
+    monkeypatch.setattr(webbrowser, "open", lambda target, new=0: handed.append(target) or True)
+    url = "http://127.0.0.1:4711/s3cret-token/?scope=project"
+    assert page._open(url, tmp_path)
+    assert handed[0].startswith("file://") and "s3cret-token" not in handed[0]
+    launch = tmp_path / "open-settings.html"
+    if os.name == "posix":
+        assert stat.S_IMODE(launch.stat().st_mode) == 0o600
+    assert 'content="0;url=http://127.0.0.1:4711/s3cret-token/?scope=project"' in launch.read_text()
 
 
 def test_settings_page_opens_even_when_your_settings_are_broken(env, monkeypatch):
@@ -560,7 +580,7 @@ def test_settings_page_opens_even_when_your_settings_are_broken(env, monkeypatch
     Path(env["IMR_CONFIG_HOME"]).mkdir(parents=True)
     (Path(env["IMR_CONFIG_HOME"]) / "config.json").write_text("{ broken")
     monkeypatch.setattr(ui_server.Server, "serve_forever", lambda self: self.stopped.set())
-    monkeypatch.setattr(page, "_open", lambda url: True)
+    monkeypatch.setattr(page, "_open", lambda url, folder: True)
     r = imr(env, "settings")
     assert r.code == 0 and "your settings have problems" in r.err
 

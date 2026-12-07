@@ -488,6 +488,12 @@ Code; here that is `imr claude …`, and `imr run` is one prompt for any tool. `
   (DNS rebinding); a change must come from the page itself (same origin, a JSON body, which a plain
   form on another site cannot send). The Content-Security-Policy allows the page's own files only, and
   the page sets no inline styles, so it needs no `unsafe-inline`.
+- **The browser is never handed the token.** A program's arguments can be read by anyone signed in to
+  the same machine (on Linux, `xdg-open` and a browser it starts get the address that way). So `imr
+  settings` writes a small file in a folder only you can open (0700, the file 0600) that leads the
+  browser on to the page, opens that file, and deletes it when the page closes. The address is still
+  printed in your terminal, for `--no-open`. A POST without an `Origin` header is still accepted: only
+  programs, not browsers, leave it out, and they need the token anyway.
 - **What the page shows is what routing does.** Every number on it comes from the same `load_config`
   and `Policy` that route prompts, run on the draft in memory: the lines, the sample prompts on each
   side, the cost against sending everything to Opus, a prompt typed in Try, and the last 200 logged

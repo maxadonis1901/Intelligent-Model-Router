@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from intelligent_model_router.cli.page import launch_file
 from intelligent_model_router.config import load_config
 from intelligent_model_router.router import Router
 from intelligent_model_router.ui.app import Settings
@@ -163,4 +164,13 @@ def test_a_phone_sized_window_has_no_sideways_scroll(browser, site):
     page, errors = open_page(browser, srv.url, viewport={"width": 390, "height": 844}, is_mobile=True)
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
     assert errors == []
+    page.close()
+
+
+def test_the_launch_file_leads_to_the_page(browser, site, tmp_path):
+    srv, _ = site
+    page = browser.new_page()
+    page.goto(launch_file(srv.url, tmp_path).as_uri())
+    page.wait_for_url(srv.url)
+    page.wait_for_selector("#dots .dot")
     page.close()
