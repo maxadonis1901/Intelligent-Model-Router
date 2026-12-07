@@ -1,0 +1,65 @@
+{
+  "$comment": "The profiles, in the order they are offered. Each tier's share is the part of a balanced mix of prompts it gets, easiest first: the complexity score is evenly spread over such a mix, so shares and score lines are the same numbers. A user's own settings are stored as changes on top of one of these.",
+  "best-quality": {
+    "label": "Best quality",
+    "summary": "No Haiku. The hardest 40% go to Fable. Security and architecture never below Opus.",
+    "config": {
+      "tiers": [
+        { "share": 0.2, "model": "sonnet" },
+        { "share": 0.4, "model": "opus" },
+        { "share": 0.4, "model": "fable" }
+      ],
+      "types": {
+        "security": { "min_model": "opus" },
+        "architecture_planning": { "min_model": "opus" }
+      },
+      "default_model": "opus",
+      "unsure": { "action": "escalate" }
+    }
+  },
+  "balanced": {
+    "label": "Balanced",
+    "summary": "Easy prompts to Haiku, most to Sonnet and Opus, the hardest 10% to Fable. Security never below Sonnet.",
+    "config": {
+      "tiers": [
+        { "share": 0.2, "model": "haiku" },
+        { "share": 0.4, "model": "sonnet" },
+        { "share": 0.3, "model": "opus" },
+        { "share": 0.1, "model": "fable" }
+      ],
+      "types": {
+        "security": { "min_model": "sonnet" }
+      },
+      "default_model": "sonnet",
+      "unsure": { "action": "escalate" }
+    }
+  },
+  "save-money": {
+    "label": "Save money",
+    "summary": "The easiest 40% to Haiku, the hardest 15% to Opus, no Fable.",
+    "config": {
+      "tiers": [
+        { "share": 0.4, "model": "haiku" },
+        { "share": 0.45, "model": "sonnet" },
+        { "share": 0.15, "model": "opus" }
+      ],
+      "types": {},
+      "default_model": "sonnet",
+      "unsure": { "action": "none" }
+    }
+  },
+  "max-savings": {
+    "label": "Max savings",
+    "summary": "The easiest 60% to Haiku, only the hardest 5% to Opus, no Fable.",
+    "config": {
+      "tiers": [
+        { "share": 0.6, "model": "haiku" },
+        { "share": 0.35, "model": "sonnet" },
+        { "share": 0.05, "model": "opus" }
+      ],
+      "types": {},
+      "default_model": "sonnet",
+      "unsure": { "action": "none" }
+    }
+  }
+}

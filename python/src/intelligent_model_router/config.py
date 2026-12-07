@@ -1,10 +1,14 @@
-"""Config: the shared JSON Schema, extra checks, layering and presets (docs/CONFIG.md).
+"""Config: the JSON Schema, extra checks, layering, profiles, and saving changes (docs/CONFIG.md).
 
-Layers, lowest to highest: built-in defaults, the chosen preset, user config, project config,
+Layers, lowest to highest: built-in defaults, the chosen profile, user config, project config,
 environment variables, command-line flags. Objects merge key by key; lists and plain values are
-replaced; a type set to null in a higher layer removes that type's setting. Each file is checked
-against the schema on its own, then the merged result gets the checks a schema cannot express
-(ranges in order and ending at 1, rule models that have a rank, regexes that compile).
+replaced. In `types`, `fallbacks` and `models`, null removes what a lower layer set, and a type's
+setting is replaced whole. Each file is checked on its own (the schema, then the shape of each setting),
+then the merged result gets the checks that need every layer (lines in order, shares adding up to 100%,
+models that can be ranked, regexes that compile).
+
+Saving: `save` writes changes into the user or project file, keeps only what differs from what is
+below it, checks the result as a whole before anything is written, and writes atomically.
 """
 
 from __future__ import annotations
@@ -15,18 +19,29 @@ import json
 import os
 import re
 import sys
+import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import cache
 from importlib import resources
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from jsonschema import Draft202012Validator
 
+from intelligent_model_router.models import ModelTable
+
 APP = "intelligent-model-router"
 PROJECT_FILE = ".intelligent-model-router.json"
-ENV_PREFIX = "IMR_"
+SCHEMA_URL = "https://github.com/sherwinvishesh/Intelligent-Model-Router/schema/config.schema.json"
+
+# The settings a profile provides. Switching profile clears a file's own values for these.
+PROFILE_KEYS = ("tiers", "types", "default_model", "unsure")
+# In these, each key is its own setting: null removes it, and a lower layer's other keys stay.
+KEYED = ("types", "fallbacks", "models")
+SHARE_TOLERANCE = 0.001
+
+Scope = Literal["user", "project"]
 
 
 class ConfigError(ValueError):
@@ -39,13 +54,21 @@ class ConfigError(ValueError):
 
 @dataclass(frozen=True)
 class Layer:
-    name: str  # "defaults", "preset balanced", "user config", ...
+    name: str  # "defaults", "profile balanced", "user config", ...
     source: str | None  # file path or None
     data: dict
 
     @property
     def label(self) -> str:
         return f"{self.name} ({self.source})" if self.source else self.name
+
+
+@dataclass(frozen=True)
+class Profile:
+    name: str
+    label: str
+    summary: str
+    config: dict
 
 
 @dataclass(frozen=True)
@@ -56,12 +79,31 @@ class LoadedConfig:
     def __getitem__(self, key: str) -> Any:
         return self.data[key]
 
+    def get(self, key: str, default: Any = None) -> Any:
+        return self.data.get(key, default)
+
+    @property
+    def profile(self) -> str:
+        return self.data["profile"]
+
     def origin(self, key: str) -> str:
         """Which layer last set a top-level key."""
         for layer in reversed(self.layers):
             if key in layer.data:
                 return layer.label
         return "defaults"
+
+    def own_changes(self) -> dict[str, str]:
+        """Profile settings changed above the profile, each with the layer that changed it last.
+
+        Empty means the config is exactly its profile; otherwise it is "Custom, based on" that profile.
+        """
+        out = {}
+        for layer in self.layers[2:]:
+            for key in PROFILE_KEYS:
+                if key in layer.data:
+                    out[key] = layer.label
+        return out
 
 
 # ----------------------------------------------------------------------------------------- data
@@ -85,12 +127,102 @@ def defaults() -> dict:
     return copy.deepcopy(_data("defaults.json"))
 
 
-def presets() -> dict[str, dict]:
-    return {k: v for k, v in _data("presets.json").items() if not k.startswith("$")}
+@cache
+def _profiles() -> dict[str, Profile]:
+    raw = _data("profiles.json")
+    return {
+        name: Profile(name, p["label"], p["summary"], p["config"])
+        for name, p in raw.items()
+        if not name.startswith("$")
+    }
+
+
+def profiles() -> dict[str, Profile]:
+    """The profiles, in the order they are offered. Each `config` is a fresh copy."""
+    return {n: Profile(p.name, p.label, p.summary, copy.deepcopy(p.config)) for n, p in _profiles().items()}
 
 
 def type_names() -> list[str]:
     return [t["name"] for t in _data("types.json")["types"]]
+
+
+# ------------------------------------------------------------------------------ tiers and shares
+
+
+def tier_kind(tiers: list[dict]) -> str:
+    """'share' or 'upto': which kind of tier list this is (the first tier decides)."""
+    return "share" if "share" in tiers[0] else "upto"
+
+
+def lines(tiers: list[dict]) -> list[tuple[float, str]]:
+    """(upto, model) for each tier, whichever way the tiers were written. The last line is 1.0."""
+    if tier_kind(tiers) == "upto":
+        return [(float(t["upto"]), t["model"]) for t in tiers]
+    out, total = [], 0.0
+    for t in tiers:
+        total += float(t["share"])
+        out.append((round(total, 4), t["model"]))
+    out[-1] = (1.0, out[-1][1])
+    return out
+
+
+def shares(tiers: list[dict]) -> list[tuple[str, float]]:
+    """(model, share) for each tier, whichever way the tiers were written."""
+    out, below = [], 0.0
+    for upto, model in lines(tiers):
+        out.append((model, round(upto - below, 4)))
+        below = upto
+    return out
+
+
+def format_tiers(tiers: list[dict]) -> str:
+    """'haiku 20% · sonnet 40% · opus 30% · fable 10%'."""
+    return " · ".join(f"{model} {_percent(share)}" for model, share in shares(tiers))
+
+
+def _percent(x: float) -> str:
+    p = round(x * 100, 1)
+    return f"{p:g}%"
+
+
+def parse_tiers(text: str) -> list[dict]:
+    """Tiers from one line of text, as shares or as lines.
+
+    Shares: 'haiku 30%, sonnet 50%, opus 20%' (they must add up to 100%).
+    Lines: 'haiku:0.35, sonnet:0.7, opus:1'. Model names may contain ':'; the last one splits.
+    """
+    parts = [p.strip() for p in text.split(",") if p.strip()]
+    if not parts:
+        raise ConfigError(["no tiers given; use e.g. 'haiku 30%, sonnet 50%, opus 20%'"])
+    tiers, problems = [], []
+    percent = re.compile(r"^(?P<model>.+?)\s*[: ]\s*(?P<n>\d+(?:\.\d+)?)\s*%$")
+    if any(p.endswith("%") for p in parts):
+        for part in parts:
+            m = percent.match(part)
+            if not m:
+                problems.append(f"'{part}' should be a model and a share, e.g. 'sonnet 50%'")
+                continue
+            tiers.append({"share": round(float(m["n"]) / 100, 6), "model": m["model"].strip()})
+        if not problems:
+            total = sum(t["share"] for t in tiers)
+            if abs(total - 1) > SHARE_TOLERANCE:
+                problems.append(f"the shares add up to {_percent(total)}; make them add up to 100%")
+    else:
+        for part in parts:
+            model, sep, upto = part.rpartition(":")
+            try:
+                value = float(upto)
+            except ValueError:
+                value = None
+            if not sep or not model.strip() or value is None:
+                problems.append(
+                    f"'{part}' should be model:line, e.g. sonnet:0.7 (or use shares: 'sonnet 50%')"
+                )
+            else:
+                tiers.append({"upto": value, "model": model.strip()})
+    if problems:
+        raise ConfigError(problems)
+    return tiers
 
 
 # ----------------------------------------------------------------------------- schema messages
@@ -110,20 +242,22 @@ def _suggest(word: str, options) -> str:
 
 _JSON_TYPES = {
     "number": "a number",
+    "integer": "a whole number",
     "string": "text",
     "object": "an object",
     "array": "a list",
     "boolean": "true or false",
+    "null": "null",
 }
 
 
 def _message(e) -> str:
     """One readable message for a jsonschema error."""
     v, inst, sch = e.validator, e.instance, e.schema
+    props = sch.get("properties", {})
     if v == "additionalProperties":
-        extra = sorted(set(inst) - set(sch.get("properties", {})))
-        known = sch.get("properties", {})
-        return "; ".join(f"unknown setting '{k}'{_suggest(k, known)}" for k in extra)
+        extra = sorted(set(inst) - set(props))
+        return "; ".join(f"unknown setting '{k}'{_suggest(k, props)}" for k in extra)
     if v == "enum":
         hint = _suggest(inst, e.validator_value)
         return f"'{inst}' is not one of: {', '.join(map(str, e.validator_value))}{hint}"
@@ -131,9 +265,16 @@ def _message(e) -> str:
         return f"must be {json.dumps(e.validator_value)}"
     if v == "type":
         want = e.validator_value if isinstance(e.validator_value, list) else [e.validator_value]
-        return "must be " + " or ".join(_JSON_TYPES.get(t, t) for t in want)
+        return "must be " + " or ".join(_JSON_TYPES.get(str(t), str(t)) for t in want)
     if v in ("minimum", "maximum"):
-        return f"{inst} is out of range: must be between {sch.get('minimum', 0)} and {sch.get('maximum', 1)}"
+        low, high = sch.get("minimum"), sch.get("maximum")
+        if low is not None and high is not None:
+            return f"{inst} is out of range: must be between {low} and {high}"
+        return (
+            f"{inst} is out of range: must be at least {low}"
+            if low is not None
+            else f"must be at most {high}"
+        )
     if v == "exclusiveMinimum":
         return (
             f"{inst} is out of range: must be above {e.validator_value} and at most {sch.get('maximum', 1)}"
@@ -147,76 +288,169 @@ def _message(e) -> str:
         return "needs at least one entry"
     if v == "pattern":
         return f"'{inst}' must look like owner/name"
-    if v in ("minProperties", "maxProperties") and "match" in sch.get("properties", {}):
-        return "a rule needs 'match' and exactly one of 'model', 'min_model' or 'max_model'"
+    if v == "minProperties" and "match" in props:
+        return "a rule needs 'match' and 'model', or 'min_model' and/or 'max_model'"
+    if v == "minProperties" and "share" in props:
+        return "each tier needs a 'model' and either a 'share' or an 'upto'"
+    if v == "minProperties" and "tiers" in props:
+        return "set 'model', 'min_model', 'max_model' or 'tiers' (or null to remove the setting)"
     return e.message
 
 
 def _schema_problems(doc: Any) -> list[tuple[list, str]]:
     out = []
     for e in sorted(_validator().iter_errors(doc), key=lambda e: [str(p) for p in e.absolute_path]):
-        if e.validator == "oneOf" and isinstance(e.instance, dict):  # a type's setting
-            keys = {"model", "tiers"} & set(e.instance)
-            if len(keys) != 1:
-                out.append((list(e.absolute_path), "set either 'model' or 'tiers' (exactly one)"))
-                continue
-            branch = 1 if keys == {"model"} else 2
-            for sub in e.context or []:
-                if sub.relative_schema_path and sub.relative_schema_path[0] == branch:
-                    out.append((list(sub.absolute_path), _message(sub)))
+        if e.validator == "anyOf" and e.instance is not None:
+            # "null, or a setting": report what is wrong with it as a setting.
+            subs = [s for s in e.context or [] if s.relative_schema_path and s.relative_schema_path[0] == 1]
+            for sub in subs or [e]:
+                out.append((list(sub.absolute_path), _message(sub)))
             continue
         out.append((list(e.absolute_path), _message(e)))
     return out
 
 
+def _tier_shape(tiers: Any, where: str) -> list[str]:
+    if not isinstance(tiers, list) or not tiers or not all(isinstance(t, dict) for t in tiers):
+        return []
+    out = []
+    for i, t in enumerate(tiers):
+        if "share" in t and "upto" in t:
+            out.append(f"{where}[{i}]: give either 'share' or 'upto', not both")
+    kinds = {"share" if "share" in t else "upto" for t in tiers if ("share" in t) != ("upto" in t)}
+    if len(kinds) > 1:
+        out.append(f"{where}: give every tier a 'share', or every tier an 'upto' line, not a mix")
+    return out
+
+
+def _constraint_shape(setting: Any, where: str, allow_tiers: bool) -> list[str]:
+    if not isinstance(setting, dict):
+        return []
+    keys = {"model", "min_model", "max_model", "tiers"} & set(setting)
+    if "model" in keys and len(keys) > 1:
+        others = ", ".join(f"'{k}'" for k in sorted(keys - {"model"}))
+        return [f"{where}: 'model' means always that model, so it cannot go with {others}"]
+    if allow_tiers and "tiers" in keys and len(keys) > 1:
+        return [
+            f"{where}: own 'tiers' cannot go with 'min_model' or 'max_model'; set the models in the tiers"
+        ]
+    return _tier_shape(setting.get("tiers"), f"{where}.tiers") if allow_tiers else []
+
+
+def _shape_problems(doc: Mapping) -> list[str]:
+    out = _tier_shape(doc.get("tiers"), "tiers")
+    types = doc.get("types")
+    if isinstance(types, dict):
+        for name, setting in types.items():
+            out += _constraint_shape(setting, f"types.{name}", allow_tiers=True)
+    rules = doc.get("rules")
+    if isinstance(rules, list):
+        for i, rule in enumerate(rules):
+            out += _constraint_shape(rule, f"rules[{i}]", allow_tiers=False)
+    return out
+
+
 def validate_file(doc: Any, label: str = "config") -> list[str]:
-    """Schema problems of one config file (all fields optional), each prefixed by `label`."""
+    """Problems of one config file on its own (all fields optional), each prefixed by `label`."""
     if not isinstance(doc, dict):
         return [f"{label}: must be a JSON object"]
-    return [f"{label}: {_where(p)}: {m}" for p, m in _schema_problems(doc)]
+    found = [f"{label}: {_where(p)}: {m}" for p, m in _schema_problems(doc)]
+    return found + [f"{label}: {p}" for p in _shape_problems(doc)]
 
 
 # ----------------------------------------------------------------------------- merged checks
 
 
 def _tier_problems(tiers: list[dict], where: str) -> list[str]:
+    if tier_kind(tiers) == "share":
+        total = sum(float(t["share"]) for t in tiers)
+        if abs(total - 1) > SHARE_TOLERANCE:
+            return [f"{where}: the shares add up to {_percent(total)}; make them add up to 100%"]
+        return []
     out = []
     for i in range(1, len(tiers)):
         a, b = tiers[i - 1]["upto"], tiers[i]["upto"]
         if b <= a:
             out.append(
-                f"{where}: ranges must go up in order: {where}[{i}].upto ({b}) is not above "
+                f"{where}: lines must go up in order: {where}[{i}].upto ({b}) is not above "
                 f"{where}[{i - 1}].upto ({a})"
             )
     last = tiers[-1]["upto"]
     if last != 1:
         out.append(
-            f"{where}: the last range ends at {last}, so scores above {last} have no model; "
-            f"end the last range at 1.0"
+            f"{where}: the last line is {last}, so scores above {last} have no model; end the last tier at 1"
         )
     return out
 
 
-def check(cfg: Mapping, origin=lambda key: "config") -> list[str]:
-    """Checks on the merged config that the schema cannot express."""
+def routed_models(cfg: Mapping) -> list[tuple[str, str]]:
+    """Every (where, model) the router can pick or compare, tiers first."""
+    out = [(f"tiers[{i}]", t["model"]) for i, t in enumerate(cfg.get("tiers") or [])]
+    for name, setting in (cfg.get("types") or {}).items():
+        for key in ("model", "min_model", "max_model"):
+            if key in setting:
+                out.append((f"types.{name}.{key}", setting[key]))
+        for i, t in enumerate(setting.get("tiers") or []):
+            out.append((f"types.{name}.tiers[{i}]", t["model"]))
+    for i, rule in enumerate(cfg.get("rules") or []):
+        for key in ("model", "min_model", "max_model"):
+            if key in rule:
+                out.append((f"rules[{i}].{key}", rule[key]))
+    if cfg.get("default_model"):
+        out.append(("default_model", cfg["default_model"]))
+    return out
+
+
+def model_table(cfg: Mapping) -> ModelTable:
+    return ModelTable.build(cfg.get("models"))
+
+
+def ladder(cfg: Mapping, table: ModelTable | None = None) -> tuple[str, ...]:
+    """The config's models from weakest to strongest (see models.ModelTable.ladder)."""
+    if table is None:
+        table = model_table(cfg)
+    tier_models = [t["model"] for t in cfg.get("tiers") or []]
+    return table.ladder(tier_models, [m for _, m in routed_models(cfg)])
+
+
+def check(cfg: Mapping, origin=lambda _key: "config") -> list[str]:
+    """Checks on the merged config that need every layer."""
+    if not cfg.get("tiers"):
+        return [f"{origin('tiers')}: no tiers: set 'tiers' or a profile"]
     out = [f"{origin('tiers')}: {p}" for p in _tier_problems(cfg["tiers"], "tiers")]
     for name, setting in cfg.get("types", {}).items():
         if "tiers" in setting:
             out += [
                 f"{origin('types')}: {p}" for p in _tier_problems(setting["tiers"], f"types.{name}.tiers")
             ]
-    ranked = [t["model"] for t in cfg["tiers"]]
+
+    table, table_problems = ModelTable.build_checked(cfg.get("models"))
+    out += [f"{origin('models')}: {p}" for p in table_problems]
+    order = table.ladder([t["model"] for t in cfg["tiers"]], [m for _, m in routed_models(cfg)])
+    for where, model in routed_models(cfg):
+        if model not in order:
+            key = where.split(".")[0].split("[")[0]
+            out.append(
+                f"{origin(key)}: {where}: '{model}' has no rank, so it cannot be placed above or below the "
+                f"others; put it in your tiers, or add it under 'models' with a 'rank'"
+            )
+    settings = [(f"types.{n}", s, "types") for n, s in cfg.get("types", {}).items()]
+    settings += [(f"rules[{i}]", r, "rules") for i, r in enumerate(cfg.get("rules", []))]
+    for where, setting, key in settings:
+        low, high = setting.get("min_model"), setting.get("max_model")
+        if low in order and high in order and order.index(low) > order.index(high):
+            out.append(f"{origin(key)}: {where}: min_model '{low}' is above max_model '{high}'")
+
     for i, rule in enumerate(cfg.get("rules", [])):
         try:
             re.compile(rule["match"])
         except re.error as err:
             out.append(f"{origin('rules')}: rules[{i}].match: not a valid regular expression ({err})")
-        for key in ("min_model", "max_model"):
-            if key in rule and rule[key] not in ranked:
-                out.append(
-                    f"{origin('rules')}: rules[{i}].{key}: '{rule[key]}' is not in the global tiers, so it "
-                    f"has no rank; use one of: {', '.join(ranked)}"
-                )
+    for model, chain in (cfg.get("fallbacks") or {}).items():
+        if model in (chain or []):
+            out.append(f"{origin('fallbacks')}: fallbacks.{model}: a model cannot fall back to itself")
+        if chain and len(set(chain)) != len(chain):
+            out.append(f"{origin('fallbacks')}: fallbacks.{model}: a model is listed twice")
     command = cfg.get("command")
     if command is not None and "{model}" not in command:
         out.append(f"{origin('command')}: command: must contain {{model}}")
@@ -229,17 +463,23 @@ def check(cfg: Mapping, origin=lambda key: "config") -> list[str]:
 
 
 def merge(base: dict, top: Mapping) -> dict:
-    """`top` over `base`: objects merge by key, everything else is replaced. Types replace whole."""
+    """`top` over `base`: objects merge by key, everything else is replaced.
+
+    In `types`, `fallbacks` and `models`, null removes the key. A type's setting and a fallback chain are
+    replaced whole; a model entry merges field by field.
+    """
     out = copy.deepcopy(base)
     for key, value in top.items():
-        if key == "types" and isinstance(value, Mapping):
-            types = dict(out.get("types") or {})
+        if key in KEYED and isinstance(value, Mapping):
+            inner = dict(out.get(key) or {})
             for name, setting in value.items():
                 if setting is None:
-                    types.pop(name, None)
+                    inner.pop(name, None)
+                elif key == "models" and isinstance(inner.get(name), dict):
+                    inner[name] = merge(inner[name], setting)
                 else:
-                    types[name] = copy.deepcopy(setting)
-            out["types"] = types
+                    inner[name] = copy.deepcopy(setting)
+            out[key] = inner
         elif isinstance(value, Mapping) and isinstance(out.get(key), dict):
             out[key] = merge(out[key], value)
         else:
@@ -271,22 +511,15 @@ def project_config_path(cwd: str | Path | None = None) -> Path:
     return find_project_config(cwd) or Path(cwd or Path.cwd()).resolve() / PROJECT_FILE
 
 
-def parse_tiers(text: str) -> list[dict]:
-    """'haiku:0.35,sonnet:0.7,opus:1' -> tiers. Model names may contain ':'; the last one splits."""
-    tiers, problems = [], []
-    for part in [p.strip() for p in text.split(",") if p.strip()]:
-        model, sep, upto = part.rpartition(":")
-        try:
-            value = float(upto)
-        except ValueError:
-            value = None
-        if not sep or not model or value is None:
-            problems.append(f"'{part}' should be model:upto, e.g. sonnet:0.7")
-        else:
-            tiers.append({"upto": value, "model": model})
-    if problems or not tiers:
-        raise ConfigError(problems or ["no ranges given; use e.g. haiku:0.35,sonnet:0.7,opus:1"])
-    return tiers
+def scope_path(scope: Scope, *, cwd: str | Path | None = None, env: Mapping[str, str] | None = None) -> Path:
+    """The file a scope's settings live in: your own, or this project's."""
+    if scope == "user":
+        return user_config_path(env)
+    if scope == "project":
+        env = os.environ if env is None else env
+        explicit = env.get("IMR_PROJECT_CONFIG")
+        return Path(explicit) if explicit else project_config_path(cwd)
+    raise ValueError(f"unknown scope '{scope}'; use 'user' or 'project'")
 
 
 def _env_layer(env: Mapping[str, str]) -> tuple[dict, list[str]]:
@@ -309,13 +542,14 @@ def _env_layer(env: Mapping[str, str]) -> tuple[dict, list[str]]:
         problems.append(f"environment {name}: '{env[name]}' should be 1/0 or true/false")
         return None
 
-    plain = {"IMR_PRESET": ("preset",), "IMR_TARGET": ("target",), "IMR_DEFAULT_MODEL": ("default_model",)}
+    plain = {"IMR_PROFILE": ("profile",), "IMR_TARGET": ("target",), "IMR_DEFAULT_MODEL": ("default_model",)}
     plain |= {"IMR_COMMAND": ("command",), "IMR_UNSURE_ACTION": ("unsure", "action")}
     plain |= {f"IMR_MODEL_{k.upper()}": ("model_source", k) for k in ("repo", "revision", "variant", "path")}
     numbers = {
         "IMR_TYPE_MIN_CONFIDENCE": ("type_min_confidence",),
         "IMR_UNSURE_BELOW": ("unsure", "below_confidence"),
     }
+    flags = {"IMR_OFFLINE": ("model_source", "offline"), "IMR_UNSURE_CUT": ("unsure", "cut")}
 
     def put(path, value):
         node = data
@@ -329,14 +563,25 @@ def _env_layer(env: Mapping[str, str]) -> tuple[dict, list[str]]:
     for name, path in numbers.items():
         if name in env and (value := number(name)) is not None:
             put(path, value)
-    if "IMR_OFFLINE" in env and (value := flag("IMR_OFFLINE")) is not None:
-        put(("model_source", "offline"), value)
+    for name, path in flags.items():
+        if name in env and (value := flag(name)) is not None:
+            put(path, value)
     if "IMR_TIERS" in env:
         try:
             put(("tiers",), parse_tiers(env["IMR_TIERS"]))
         except ConfigError as err:
             problems += [f"environment IMR_TIERS: {p}" for p in err.problems]
+    if "IMR_PRESET" in env and "IMR_PROFILE" not in env:
+        problems.append("environment IMR_PRESET: presets are now profiles; set IMR_PROFILE instead")
     return data, problems
+
+
+def read_file(path: str | Path, label: str | None = None) -> dict:
+    """A config file's content; {} when it does not exist. Raises ConfigError if it is not JSON."""
+    doc, errs = _read(Path(path), label or str(path))
+    if errs:
+        raise ConfigError(errs)
+    return doc if doc is not None else {}
 
 
 def _read(path: Path, label: str) -> tuple[dict | None, list[str]]:
@@ -346,6 +591,10 @@ def _read(path: Path, label: str) -> tuple[dict | None, list[str]]:
         return None, []
     except json.JSONDecodeError as err:
         return None, [f"{label}: not valid JSON (line {err.lineno}, column {err.colno}: {err.msg})"]
+    except UnicodeDecodeError:
+        return None, [f"{label}: not UTF-8 text"]
+    except IsADirectoryError:
+        return None, [f"{label}: is a folder, not a file"]
 
 
 def load_config(
@@ -356,9 +605,15 @@ def load_config(
     user_path: str | Path | None = None,
     project_path: str | Path | None = None,
     use_files: bool = True,
+    replace: Mapping[Path, dict] | None = None,
 ) -> LoadedConfig:
-    """Build the config from every layer. Raises ConfigError listing every problem found."""
+    """Build the config from every layer. Raises ConfigError listing every problem found.
+
+    `replace` gives the content to use for a file instead of what is on disk (to check a change before
+    it is saved).
+    """
     env = os.environ if env is None else env
+    replace = {Path(k).resolve(): v for k, v in (replace or {}).items()}
     problems: list[str] = []
     found: list[Layer] = []
 
@@ -366,12 +621,18 @@ def load_config(
         upath = Path(user_path) if user_path else user_config_path(env)
         explicit = project_path or env.get("IMR_PROJECT_CONFIG")
         ppath = Path(explicit) if explicit else find_project_config(cwd)
-        if explicit and not ppath.is_file():
+        if ppath is None and replace:
+            new = project_config_path(cwd).resolve()
+            ppath = new if new in replace else None
+        if explicit and ppath is not None and not ppath.is_file() and ppath.resolve() not in replace:
             problems.append(f"project config ({ppath}): file not found")
         for name, path in (("user config", upath), ("project config", ppath)):
             if path is None:
                 continue
-            doc, errs = _read(path, f"{name} ({path})")
+            if path.resolve() in replace:
+                doc, errs = replace[path.resolve()], []
+            else:
+                doc, errs = _read(path, f"{name} ({path})")
             problems += errs
             if doc is not None:
                 found.append(Layer(name, str(path), doc))
@@ -388,18 +649,144 @@ def load_config(
     if problems:
         raise ConfigError(problems)
 
-    preset = defaults()["preset"]
+    profile = defaults()["profile"]
     for layer in found:
-        preset = layer.data.get("preset", preset)
+        profile = layer.data.get("profile", profile)
     base = Layer("defaults", None, defaults())
-    layers = [base, Layer(f"preset {preset}", None, presets()[preset]), *found]
+    layers = [base, Layer(f"profile {profile}", None, _profiles()[profile].config), *found]
     data: dict = {}
     for layer in layers:
         data = merge(data, layer.data)
-    data["preset"] = preset
+    data["profile"] = profile
 
     loaded = LoadedConfig(data, layers)
     problems = validate_file(data, "merged config") + check(data, loaded.origin)
     if problems:
         raise ConfigError(problems)
     return loaded
+
+
+# ------------------------------------------------------------------------------------- editing
+
+
+class _Unset:
+    def __repr__(self) -> str:
+        return "UNSET"
+
+
+UNSET: Any = _Unset()
+"""In `edit` and `save`: remove this key from the file, so the layers below decide it again."""
+
+
+def edit(doc: Mapping, changes: Mapping) -> dict:
+    """`changes` applied to one file's content. UNSET removes a key; None is written as null."""
+    out = copy.deepcopy(dict(doc))
+    for key, value in changes.items():
+        if value is UNSET:
+            out.pop(key, None)
+        elif isinstance(value, Mapping) and isinstance(out.get(key), dict):
+            out[key] = edit(out[key], value)
+        else:
+            out[key] = _strip_unset(value)
+    return out
+
+
+def _strip_unset(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {k: _strip_unset(v) for k, v in value.items() if v is not UNSET}
+    return copy.deepcopy(value)
+
+
+def switch_profile(doc: Mapping, name: str) -> tuple[dict, dict]:
+    """Set the profile and clear the file's own values for what profiles decide.
+
+    Returns the new content and what was cleared, so the caller can say what the user loses.
+    """
+    if name not in _profiles():
+        raise ConfigError(
+            [f"profile: '{name}' is not one of: {', '.join(_profiles())}{_suggest(name, _profiles())}"]
+        )
+    cleared = {k: copy.deepcopy(doc[k]) for k in PROFILE_KEYS if k in doc}
+    new = edit(doc, {"profile": name, **dict.fromkeys(PROFILE_KEYS, UNSET)})
+    return new, cleared
+
+
+def write_file(path: str | Path, doc: Mapping) -> None:
+    """Write a config file atomically: a reader sees the old file or the new one, never half of each."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        if path.exists():
+            os.chmod(tmp, path.stat().st_mode & 0o777)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def save(
+    scope: Scope,
+    changes: Mapping,
+    *,
+    cwd: str | Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> tuple[Path, LoadedConfig]:
+    """Apply `changes` to the user or project file, check the whole config, then write the file.
+
+    Nothing is written if the result is invalid (ConfigError lists why). Returns the file and the new
+    config. A new file gets a `$schema` line so editors can check it as you type.
+    """
+    env = os.environ if env is None else env
+    path = scope_path(scope, cwd=cwd, env=env)
+    label = f"{scope} config ({path})"
+    before = read_file(path, label)
+    after = edit(before, changes)
+    if not before and "$schema" not in after:
+        after = {"$schema": SCHEMA_URL, **after}
+    problems = validate_file(after, label)
+    if problems:
+        raise ConfigError(problems)
+    kwargs: dict[str, Any] = {"user_path": path} if scope == "user" else {"project_path": path}
+    loaded = load_config(cwd=cwd, env=env, replace={path: after}, **kwargs)
+    write_file(path, after)
+    return path, loaded
+
+
+def changes_between(before: Mapping, after: Mapping, prefix: str = "") -> list[str]:
+    """What differs, one line per setting: 'unsure.action: escalate → none'. For a review before saving."""
+    out = []
+    for key in list(before) + [k for k in after if k not in before]:
+        where = f"{prefix}{key}"
+        if key not in after:
+            out.append(f"{where}: {_show(before[key])} → (removed)")
+        elif key not in before:
+            out.append(f"{where}: (not set) → {_show(after[key])}")
+        elif isinstance(before[key], Mapping) and isinstance(after[key], Mapping):
+            out += changes_between(before[key], after[key], f"{where}.")
+        elif before[key] != after[key]:
+            out.append(f"{where}: {_show(before[key])} → {_show(after[key])}")
+    return out
+
+
+def _show(value: Any) -> str:
+    if _is_tiers(value):
+        return format_tiers(value)
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _is_tiers(value: Any) -> bool:
+    """A complete tier list of one kind, so it can be shown as 'haiku 20% · sonnet 80%'."""
+    if not isinstance(value, list) or not value:
+        return False
+    kinds = set()
+    for t in value:
+        if not isinstance(t, dict) or "model" not in t or len({"share", "upto"} & set(t)) != 1:
+            return False
+        kinds.add("share" in t)
+    return len(kinds) == 1

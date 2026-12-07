@@ -1,17 +1,13 @@
 {
   "version": 1,
-  "preset": "balanced",
+  "profile": "balanced",
   "target": "claude-code",
-  "tiers": [
-    { "upto": 0.20, "model": "haiku" },
-    { "upto": 0.60, "model": "sonnet" },
-    { "upto": 1.00, "model": "opus" }
-  ],
   "types": {},
   "type_min_confidence": 0.6,
-  "default_model": "sonnet",
-  "unsure": { "below_confidence": 0.5, "action": "escalate" },
+  "unsure": { "below_confidence": 0.2, "action": "escalate", "cut": false },
   "rules": [],
+  "fallbacks": { "fable": ["opus"] },
+  "models": {},
   "command": null,
   "model_source": {
     "repo": "sherwinvishesh/intelligent-model-router-engine",

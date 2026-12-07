@@ -2,39 +2,38 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/sherwinvishesh/Intelligent-Model-Router/schema/config.schema.json",
   "title": "Intelligent Model Router config",
-  "description": "One config file (user or project). Every field is optional in a file: missing fields come from the lower layers (built-in defaults, preset, user, project, environment, flags). The merged result must also pass the checks the libraries run on top of this schema (docs/CONFIG.md).",
+  "description": "One config file (user or project). Every field is optional in a file: missing fields come from the lower layers (built-in defaults, profile, user, project, environment, flags). The merged result must also pass the checks the library runs on top of this schema (docs/CONFIG.md).",
   "type": "object",
   "additionalProperties": false,
   "properties": {
     "$schema": { "type": "string" },
     "version": { "const": 1, "description": "Config format version." },
-    "preset": {
-      "enum": ["balanced", "save-money", "best-quality"],
-      "description": "Starting point applied just above the built-in defaults; anything set in this file or a higher layer wins."
+    "profile": {
+      "enum": ["best-quality", "balanced", "save-money", "max-savings"],
+      "description": "The starting point, applied just above the built-in defaults. Anything set in this file or a higher layer wins over it."
     },
     "target": {
       "enum": ["claude-code", "command"],
-      "description": "What `run` launches: Claude Code, or the `command` template."
+      "description": "What `imr run` launches: Claude Code, or the `command` template."
     },
     "tiers": { "$ref": "#/$defs/tiers" },
     "types": {
       "type": "object",
-      "description": "Per-type settings (opt-in). A type uses either a fixed model or its own ranges. null removes a setting made by a lower layer.",
+      "description": "Per-type settings. A type follows the tiers unless set here: always one model, at least and/or at most a model, or its own tiers. null removes a setting made by a lower layer.",
       "propertyNames": { "enum": ["frontend_ui", "backend_logic", "debugging", "testing", "devops_shell", "data_sql", "ml_data_science", "security", "architecture_planning", "code_explain_review", "math_quant", "reasoning", "science_engineering", "medical_health", "law_finance", "general_knowledge", "writing_editing", "summarization", "translation", "extraction_classification", "creative", "agent_tool_use", "conversation", "other"] },
       "additionalProperties": {
-        "oneOf": [
+        "anyOf": [
           { "type": "null" },
           {
             "type": "object",
             "additionalProperties": false,
-            "required": ["model"],
-            "properties": { "model": { "$ref": "#/$defs/model" } }
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["tiers"],
-            "properties": { "tiers": { "$ref": "#/$defs/tiers" } }
+            "minProperties": 1,
+            "properties": {
+              "model": { "$ref": "#/$defs/model", "description": "Always this model." },
+              "min_model": { "$ref": "#/$defs/model", "description": "Never below this model." },
+              "max_model": { "$ref": "#/$defs/model", "description": "Never above this model." },
+              "tiers": { "$ref": "#/$defs/tiers", "description": "This type's own tiers, in place of the global ones." }
+            }
           }
         ]
       }
@@ -43,35 +42,76 @@
       "type": "number",
       "minimum": 0,
       "maximum": 1,
-      "description": "A type setting is used only when the type confidence is at least this."
+      "description": "A type setting is used only when the model is at least this sure of the type."
     },
-    "default_model": { "$ref": "#/$defs/model" },
+    "default_model": { "$ref": "#/$defs/model", "description": "Used when the model is unsure of the level and `unsure.action` is \"default\"." },
     "unsure": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "below_confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "below_confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "The level counts as unsure when the model's complexity confidence is below this. At 0.2, about 1 prompt in 20."
+        },
         "action": {
           "enum": ["escalate", "default", "none"],
-          "description": "escalate: one tier up; default: use default_model; none: keep the choice."
+          "description": "escalate: one tier up; default: use default_model; none: keep the tier's model."
+        },
+        "cut": {
+          "type": "boolean",
+          "description": "Also treat a prompt that was too long to read in full as unsure."
         }
       }
     },
     "rules": {
       "type": "array",
-      "description": "Checked first, in order. `match` is a regular expression searched in the prompt, case-insensitive; keep to syntax both Python and JavaScript accept.",
+      "description": "Checked first, in order; the first rule whose `match` is found in the prompt applies. `match` is a regular expression, searched case-insensitively.",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": ["match"],
         "minProperties": 2,
-        "maxProperties": 2,
         "properties": {
           "match": { "type": "string", "minLength": 1 },
-          "model": { "$ref": "#/$defs/model" },
-          "min_model": { "$ref": "#/$defs/model" },
-          "max_model": { "$ref": "#/$defs/model" }
+          "model": { "$ref": "#/$defs/model", "description": "Always this model." },
+          "min_model": { "$ref": "#/$defs/model", "description": "Never below this model." },
+          "max_model": { "$ref": "#/$defs/model", "description": "Never above this model." }
         }
+      }
+    },
+    "fallbacks": {
+      "type": "object",
+      "description": "What to use, in order, when a model is not available (not on your plan, overloaded or rate limited). An empty list or null means no fallback: the error is passed on.",
+      "propertyNames": { "minLength": 1 },
+      "additionalProperties": {
+        "anyOf": [
+          { "type": "null" },
+          { "type": "array", "items": { "$ref": "#/$defs/model" } }
+        ]
+      }
+    },
+    "models": {
+      "type": "object",
+      "description": "Adds to or changes the shipped model list, by short name. null removes an entry made by a lower layer.",
+      "propertyNames": { "minLength": 1 },
+      "additionalProperties": {
+        "anyOf": [
+          { "type": "null" },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "description": "The model id sent to the API." },
+              "label": { "type": "string" },
+              "rank": { "type": "number", "description": "Higher is stronger. Orders models for 'at least' and 'at most'." },
+              "context": { "type": "integer", "minimum": 1, "description": "The most input tokens a request may hold." },
+              "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+              "price": { "$ref": "#/$defs/price" }
+            }
+          }
+        ]
       }
     },
     "command": {
@@ -83,7 +123,11 @@
       "additionalProperties": false,
       "properties": {
         "repo": { "type": "string", "pattern": "^[^/\\s]+/[^/\\s]+$" },
-        "revision": { "type": "string", "minLength": 1 },
+        "revision": {
+          "type": "string",
+          "minLength": 1,
+          "description": "\"pinned\" (default): the model this library version was tested with. Or a branch, tag or commit."
+        },
         "variant": { "enum": ["auto", "full", "quantized"] },
         "path": { "type": ["string", "null"], "description": "A local model directory; skips the download." },
         "offline": { "type": "boolean", "description": "Never contact the network; use the cache or path only." }
@@ -91,18 +135,44 @@
     }
   },
   "$defs": {
-    "model": { "type": "string", "minLength": 1, "description": "Any model name, including ones that do not exist yet." },
+    "model": { "type": "string", "minLength": 1, "description": "A short name from the model list, or any model id, including ones that do not exist yet." },
     "tiers": {
       "type": "array",
       "minItems": 1,
-      "description": "Complexity ranges, lowest first. Each covers scores above the previous `upto` up to its own; the last must end at 1.",
+      "description": "The models from easiest prompts to hardest. Give each tier a `share` of prompts (the shares add up to 1), or an `upto` score line (the last ends at 1). Not both kinds in one list.",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["upto", "model"],
+        "required": ["model"],
+        "minProperties": 2,
         "properties": {
-          "upto": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
-          "model": { "$ref": "#/$defs/model" }
+          "model": { "$ref": "#/$defs/model" },
+          "share": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "The part of a balanced mix of prompts this tier gets." },
+          "upto": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "This tier takes scores above the previous line up to this one." }
+        }
+      }
+    },
+    "price": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "US dollars per million tokens.",
+      "properties": {
+        "input": { "type": "number", "minimum": 0 },
+        "output": { "type": "number", "minimum": 0 },
+        "cache_read": { "type": "number", "minimum": 0 },
+        "cache_write": { "type": "number", "minimum": 0 },
+        "long": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["above"],
+          "description": "Different prices when the prompt is longer than `above` tokens.",
+          "properties": {
+            "above": { "type": "integer", "minimum": 1 },
+            "input": { "type": "number", "minimum": 0 },
+            "output": { "type": "number", "minimum": 0 },
+            "cache_read": { "type": "number", "minimum": 0 },
+            "cache_write": { "type": "number", "minimum": 0 }
+          }
         }
       }
     }

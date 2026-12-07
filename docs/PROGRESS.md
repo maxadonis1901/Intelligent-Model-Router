@@ -43,7 +43,12 @@ phase (the plan is kept locally).
   200 test vectors from the training `Predictor` match on the Mac GPU and on CPU (same type unless the
   model rates two types equal, complexity within 0.01). `IMR_ENGINE=fake` gives a stand-in engine, so
   tests and CI never download. The default `model_source.revision` is now `pinned`, not `main`.
-- Next: Phase 2 (routing rules and profiles).
+- Phase 2 (config and decisions): done. Four profiles (`data/profiles.json`) with tiers as shares;
+  per-type "always", "at least", "at most" or own tiers; rules; fallbacks (Fable to Opus by default);
+  a model list with ids, prices, context sizes and effort (`data/models.json`). `router.Policy` makes
+  each decision with a one-line reason; complexity confidence is kept (numbers in `docs/DECISIONS.md`).
+  Settings are saved to the user or project file only after the whole config checks out.
+- Next: Phase 3 (the Python API: `Router`, sessions, the log).
 
 ## Rulings (decisions made while carrying out the plan)
 Each line: what was decided, why, and what it costs if wrong.
@@ -265,6 +270,17 @@ Each line: what was decided, why, and what it costs if wrong.
   usable answer, or two unusable ones, is never asked again. A manifest from before prompt versions is
   no longer read as v3 (no such folder is left). Cost if wrong: a power cut loses at most the last 24
   questions' answers, which are asked and paid again.
+- Library Phase 2. A rule's "at least" or "at most" is applied after the type's, so it wins. Why: a
+  rule is the user's own explicit word about matching text; a type is the model's guess. Cost if
+  wrong: a user who wants the type to win must use "always" on the type or narrow the rule.
+- Library Phase 2. Unsure moves one tier up within the tiers in use (a type's own tiers if it has
+  them), not one step up the whole model list. Why: the tiers are what the user chose to pay for.
+  Cost if wrong: an unsure prompt in a two-tier setup can jump further than one model.
+- Library Phase 2. A request too big for the chosen model goes to the next stronger model that fits,
+  else the strongest weaker one; this wins over "at most". Why: a request that does not fit always
+  fails. Cost if wrong: a capped type can reach a dearer model on a huge request.
+- Library Phase 2. With no score (the engine failed to load), the default model is used and rules
+  still apply. Why: the proxy must never stop the user's work. Cost if wrong: none; the reason says so.
 
 ## Deferred minors (found in the final review, not fixed)
 - A crash between a paid smoke or retry reply and its save pays for that one reply again.

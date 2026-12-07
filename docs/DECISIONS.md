@@ -297,3 +297,37 @@ SPEC.md is unchanged.
   so a fallback is still possible; once streaming has started, an error is passed through.
 - **Which models the account has** comes from `GET /v1/models` with the user's own sign-in.
 Departs from brief: no.
+
+### The library: routing settings and the decision order (Phase 2, 2026-12-07)
+- **Complexity confidence is kept.** It is 1 minus the normalised entropy of the model's five level
+  probabilities. On the 1,647 test prompts it flags a score more than 0.2 off at AUROC 0.774 (95%
+  interval 0.739 to 0.805), better than distance from the middle of the scale alone (0.694), so it adds
+  information. Below 0.2 (5.2% of prompts) a score is off by more than 0.2 in 42% of cases, against
+  10% for the rest, and the true level is more often above the score (40%) than below it (27%). So the
+  default is `unsure.below_confidence` 0.2 with `action` "escalate" (one tier up).
+- **Type confidence stays at 0.6** for a type's own setting: types are right 90.9% of the time overall
+  and 93.1% at 0.6 or more, which covers 94.3% of prompts.
+- **Shares and lines are the same numbers.** A tier's share is its part of a balanced mix of prompts;
+  because complexity is evenly spread over that mix, a 20% share is the line at 0.2. Real coding
+  traffic is easier than the balanced mix (the coding-agent test group: 34% trivial, 16% simple, 16%
+  moderate, 20% hard, 14% expert), so the lower tiers get somewhat more than their share there. The
+  usage report will show a user's own split.
+- **Profiles** are Best quality (Sonnet 20%, Opus 40%, Fable 40%; security and architecture at least
+  Opus), Balanced, the default (Haiku 20%, Sonnet 40%, Opus 30%, Fable 10%; security at least Sonnet),
+  Save money (Haiku 40%, Sonnet 45%, Opus 15%) and Max savings (Haiku 60%, Sonnet 35%, Opus 5%). A
+  user's settings are stored as changes on top of a profile ("Custom, based on Balanced"). "Presets"
+  are now "profiles" (`profile`, `IMR_PROFILE`); the format was not released, so nothing migrates.
+- **Decision order**: a rule that says "always" a model; with no score, the default model; a type's
+  "always" or own tiers (only if the type is at least 0.6 sure); the tiers; unsure (one tier up within
+  the tiers in use); the type's "at least" and "at most"; the rule's "at least" and "at most" (a rule
+  is the user's explicit word, so it wins over a type); context fit; fallback. Each step adds a short
+  reason, e.g. "debugging, 0.71 hard: between your 0.60 and 0.90 lines, so opus".
+- **Model order** for "at least" and "at most" comes from the tiers, with other models placed by their
+  rank in the model list just below the first model ranked above them. So a local model in the tiers
+  with no rank counts as weaker than Sonnet placed after it. A model used as a limit must have a place;
+  any name works as a tier model or a fallback.
+- **Prices, ids, context sizes and Claude Code's effort per model** live in `data/models.json`, which a
+  config's `models` setting can change or add to. Unknown names are sent as the model id.
+- **Saving** writes only the user's own file or the project file, checks the whole config before
+  writing, and writes atomically; a new file gets a `$schema` line for editor checks.
+Departs from brief: no.
