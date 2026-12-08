@@ -74,6 +74,7 @@ class Profile:
     label: str
     summary: str
     config: dict
+    path: str | None = None  # your own profile's file; None for a built-in one
 
 
 @dataclass(frozen=True)
@@ -142,9 +143,43 @@ def _profiles() -> dict[str, Profile]:
     }
 
 
-def profiles() -> dict[str, Profile]:
-    """The profiles, in the order they are offered. Each `config` is a fresh copy."""
+def builtin_profiles() -> dict[str, Profile]:
+    """The profiles that come with the library, in the order they are offered. Each `config` is a copy."""
     return {n: Profile(p.name, p.label, p.summary, copy.deepcopy(p.config)) for n, p in _profiles().items()}
+
+
+def profiles(env: Mapping[str, str] | None = None) -> dict[str, Profile]:
+    """Every profile you can use: the built-in ones, then your own (profile_files). Each `config` is a copy.
+
+    Your own are read from the folder for `env`'s settings; one whose file has a problem is left out
+    (`imr profile list` shows why).
+    """
+    from intelligent_model_router import profile_files
+
+    out = builtin_profiles()
+    mine, _broken = profile_files.mine(env)
+    out.update(mine)
+    return out
+
+
+def find_profile(name: str, env: Mapping[str, str] | None = None) -> Profile:
+    """The profile `name`: a built-in one, or one of your own. Raises ConfigError when there is none."""
+    if name in _profiles():
+        p = _profiles()[name]
+        return Profile(p.name, p.label, p.summary, copy.deepcopy(p.config))
+    from intelligent_model_router import profile_files
+
+    found = profile_files.find(name, env)
+    if found is None:
+        names = list(profiles(env))
+        listed = ", ".join(names)
+        raise ConfigError(
+            [
+                f"profile: there is no profile named '{name}' here ({listed}){_suggest(name, names)}."
+                f" If it is one of yours from another computer, bring it with: imr profile import FILE"
+            ]
+        )
+    return found
 
 
 def type_names() -> list[str]:
@@ -717,7 +752,7 @@ def load_config(
     for layer in found:
         profile = layer.data.get("profile", profile)
     base = Layer("defaults", None, defaults())
-    layers = [base, Layer(f"profile {profile}", None, _profiles()[profile].config), *found]
+    layers = [base, Layer(f"profile {profile}", None, find_profile(profile, env).config), *found]
     data: dict = {}
     for layer in layers:
         data = merge(data, layer.data)
@@ -761,15 +796,12 @@ def _strip_unset(value: Any) -> Any:
     return copy.deepcopy(value)
 
 
-def switch_profile(doc: Mapping, name: str) -> tuple[dict, dict]:
+def switch_profile(doc: Mapping, name: str, env: Mapping[str, str] | None = None) -> tuple[dict, dict]:
     """Set the profile and clear the file's own values for what profiles decide.
 
     Returns the new content and what was cleared, so the caller can say what the user loses.
     """
-    if name not in _profiles():
-        raise ConfigError(
-            [f"profile: '{name}' is not one of: {', '.join(_profiles())}{_suggest(name, _profiles())}"]
-        )
+    find_profile(name, env)
     cleared = {k: copy.deepcopy(doc[k]) for k in PROFILE_KEYS if k in doc}
     new = edit(doc, {"profile": name, **dict.fromkeys(PROFILE_KEYS, UNSET)})
     return new, cleared

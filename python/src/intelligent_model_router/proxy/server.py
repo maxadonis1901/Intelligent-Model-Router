@@ -22,6 +22,7 @@ Tools that speak the OpenAI API use the same proxy under `/openai/v1` (proxy/ope
 
 from __future__ import annotations
 
+import contextlib
 import http.client
 import json
 import logging
@@ -37,8 +38,10 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import unquote, urlsplit
 
+from intelligent_model_router import models
 from intelligent_model_router.config import ConfigError, find_project_config, user_config_path
 from intelligent_model_router.localserver import LocalServer
+from intelligent_model_router.models import ModelInfo
 from intelligent_model_router.proxy import anthropic, openai
 from intelligent_model_router.proxy.fallback import Reason, describe, reason_for
 from intelligent_model_router.proxy.openai_routing import DEFAULT_UPSTREAM, NoModels, OpenAIRouting
@@ -118,6 +121,7 @@ class Proxy:
         self._conversations: OrderedDict[tuple, Conversation] = OrderedDict()
         self._clients: OrderedDict[str | None, _Client] = OrderedDict()
         self._skip = Unavailable(self.remember, clock)
+        self._answered_ids: set[str] = set()  # model ids seen answering, checked once each
         self._last_prompt = clock()
         self._config_checked = clock()
         self._config_stamp = self._stamp_config()
@@ -298,12 +302,35 @@ class Proxy:
 
     def _body_for(self, request: anthropic.Request, model: str) -> dict | None:
         info = self.router.policy.table.get(model)
-        if info.id == request.model:
+        if info.id == request.model or self._newer_asked(request.model, info):
             return None
         return anthropic.with_model(request.body, info.id, info.effort)
 
+    @staticmethod
+    def _newer_asked(asked: str, info: ModelInfo) -> bool:
+        """Whether the tool asked for a newer version of the family routing chose (say, Claude Code asks
+        for claude-opus-5-6 and the list has claude-opus-5-5): it is sent as asked, and learned once it
+        answers (see `saw_answer`)."""
+        return info.known and models.is_newer(asked, info.id)
+
     def _name(self, model: str) -> str:
-        return self.router.policy.table.get(model).name
+        table = self.router.policy.table
+        info = table.get(model)
+        return info.name if info.known else (table.family(model) or info.name)
+
+    def saw_answer(self, model_id: str) -> None:
+        """A request for `model_id` was answered: remember it if it is a newer version of a family."""
+        if model_id in self._answered_ids:
+            return
+        self._answered_ids.add(model_id)
+        try:
+            family = models.learn(model_id)  # where the model list is read from (see models.shipped)
+        except OSError:
+            logger.warning("could not save the newer model version %s", model_id, exc_info=True)
+            return
+        if family is not None:
+            logger.info("%s now means %s, the newest version seen answering", family, model_id)
+            self.router.use(self.router.config)
 
     # ------------------------------------------------------------------------------- availability
 
@@ -404,6 +431,11 @@ class Proxy:
         project = Path(explicit) if explicit else find_project_config(self._cwd)
         if project is not None:
             files.append(project)
+        # Your own profiles: the one in use may be edited (imr profile edit) while the proxy runs.
+        from intelligent_model_router import profile_files
+
+        with contextlib.suppress(OSError):
+            files += sorted(profile_files.folder(self._env).glob("*" + profile_files.SUFFIX))
         return files
 
     def _stamp_config(self) -> tuple:
@@ -624,6 +656,7 @@ class Handler(BaseHTTPRequestHandler):
             logger.warning("the routed request could not be written, so it goes on unchanged")
             self._pass(side, self.path, raw)
             return
+        sent = (plan.body or request.body).get("model")
         self._send(
             side,
             self.path,
@@ -633,6 +666,7 @@ class Handler(BaseHTTPRequestHandler):
             body_for=lambda model: self._body_for(proxy, request, model),
             show_model=plan.changes,
             answered=lambda model, usage, fallback: proxy.answered(plan, model, usage, fallback),
+            succeeded=(lambda: proxy.saw_answer(sent)) if isinstance(sent, str) else None,
         )
 
     @staticmethod
@@ -656,6 +690,7 @@ class Handler(BaseHTTPRequestHandler):
         body_for: Callable[[str], bytes | None],
         show_model: bool,
         answered: Callable[[str, Any, str | None], None],
+        succeeded: Callable[[], None] | None = None,
     ) -> None:
         """POST `body` for `model`; on "not available" or "overloaded" before anything was passed back, the
         next model in its fallback chain answers instead.
@@ -663,7 +698,8 @@ class Handler(BaseHTTPRequestHandler):
         `answered(model, usage, fallback)` is told the model that answered, its usage and what happened
         to the one asked for, before the reply's last event reaches the tool: a tool that sends its next
         request the moment a reply ends finds the conversation already knows what this one cost. It is
-        not called if the upstream could not be reached (the tool was told)."""
+        not called if the upstream could not be reached (the tool was told). `succeeded()` is called when
+        `body` itself, as first sent, was answered without an error."""
         headers = forward_headers(self.headers.items(), side.target, identity=True)
         tried: list[str] = []
         fallback: str | None = None
@@ -691,6 +727,11 @@ class Handler(BaseHTTPRequestHandler):
                 continue
             if reason:
                 side.mark(model, reason)
+            elif reply.status == 200 and not tried and succeeded is not None:
+                try:
+                    succeeded()
+                except Exception:  # noqa: BLE001 - learning a version never stops a reply
+                    logger.warning("could not note the model that answered", exc_info=True)
             extra = [("x-imr-model", model)] if show_model else []
             answer = (model, usage, fallback)
             self._relay(

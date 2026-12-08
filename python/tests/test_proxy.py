@@ -846,6 +846,28 @@ def test_settings_changes_apply_from_the_next_prompt(api, env, tmp_path):
         server.server_close()
 
 
+def test_a_change_to_your_profile_in_use_applies_from_the_next_prompt(api, env, tmp_path):
+    from intelligent_model_router import profile_files as pf
+    from intelligent_model_router.config import user_config_path
+
+    pf.save(pf.parse("name: mine\ntiers: haiku 100%\n"), env)
+    path = user_config_path(env)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"profile": "mine"}))
+    router = Router(engine=FakeEngine(ANSWERS), fail_open=True, env=env, cwd=tmp_path)
+    server = start(port=0, upstream=api.url, router=router, env=env, cwd=tmp_path)
+    try:
+        client = Client(server.url)
+        client.send(body(conversation(EASY)))
+        pf.save(pf.parse("name: mine\ntiers: sonnet 100%\n"), env)  # imr profile edit mine
+        server.proxy._config_checked -= 10
+        client.send(body(conversation(EASY + " now")), prompt="p-2")
+        assert api.models() == ["claude-haiku-5-5", "claude-sonnet-5-5"]
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_the_model_is_freed_after_an_idle_spell(api, env, tmp_path):
     now = [0.0]
     router = Router({}, engine=None, fail_open=True)
@@ -962,3 +984,32 @@ def test_old_claude_code_sessions_are_forgotten(api, proxy, monkeypatch):
     for i in range(6):
         Client(proxy.url, session=f"s-{i}").send(body(conversation(HARD)))
     assert list(proxy.proxy._clients) == ["s-3", "s-4", "s-5"]
+
+
+# ---------------------------------------------------------------------------------- newer model versions
+
+
+def test_a_newer_version_seen_answering_is_used_from_then_on(api, client):
+    from intelligent_model_router.models import seen
+
+    # Claude Code's own background call asks for a Haiku newer than the list's; it goes on unchanged.
+    client.send(body(conversation(EASY), model="claude-haiku-5-6", tools=[]))
+    assert api.models() == ["claude-haiku-5-6"]
+    assert seen()["haiku"]["id"] == "claude-haiku-5-6"  # it answered, so the account can use it
+    # From now on an easy prompt goes to the newest Haiku seen, whatever model Claude Code asks for.
+    client.send(body(conversation(EASY)), prompt="p-2")
+    assert api.models()[-1] == "claude-haiku-5-6"
+
+
+def test_a_newer_version_that_fails_is_not_learned(api, client):
+    from intelligent_model_router.models import seen
+
+    api.refuse["claude-haiku-5-7"] = (404, api_error("not_found_error", "model: claude-haiku-5-7"))
+    client.send(body(conversation(EASY), model="claude-haiku-5-7", tools=[]))
+    assert "haiku" not in seen()
+
+
+def test_a_routed_prompt_keeps_a_newer_version_of_the_family_it_goes_to(api, client):
+    client.send(body(conversation(EASY), model="claude-haiku-5-6"))
+    got = api.requests[-1]["body"]
+    assert got["model"] == "claude-haiku-5-6"  # routing chose Haiku; the newer one asked for is kept

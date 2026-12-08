@@ -55,7 +55,11 @@ prompts". The lines between models are yours to move. The default profile, `bala
 easiest 20% to Haiku, the next 40% to Sonnet, then 30% to Opus and the hardest 10% to Fable, and keeps
 security work at Sonnet or above. `imr profile use save-money` or `best-quality` changes the whole mix;
 `imr settings` opens a page where you drag the lines and see which prompts move and what a mix of
-prompts would cost.
+prompts would cost. Or make your own profile: choose **Custom…** in `imr setup` (or `imr profile new`),
+shape the tiers with the arrow keys while the cost and five sample prompts update, and name it. `imr
+profile share NAME` prints a code that `imr profile import CODE` turns back into the same profile on
+another computer. When Anthropic releases a newer Opus, Sonnet, Haiku or Fable, imr picks it up on its
+own.
 
 ## How well it works
 

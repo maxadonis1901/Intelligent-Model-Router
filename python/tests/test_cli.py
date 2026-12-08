@@ -263,6 +263,17 @@ def test_models_list(env):
     assert set(bundled()["models"]) <= {m["name"] for m in r.json()}
 
 
+def test_models_list_shows_a_newer_version_seen_answering(env):
+    from intelligent_model_router.models import learn
+
+    learn("claude-sonnet-5-6", today="2027-02-01")
+    by_name = {m["name"]: m for m in imr(env, "models", "list", "--json").json()}
+    assert by_name["sonnet"]["id"] == "claude-sonnet-5-6"
+    assert (by_name["sonnet"]["seen"], by_name["sonnet"]["listed_id"]) == ("2027-02-01", "claude-sonnet-5-5")
+    out = imr(env, "models", "list").out
+    assert "claude-sonnet-5-6" in out and "imr config set models.sonnet.id claude-sonnet-5-5" in out
+
+
 # ---------------------------------------------------------------------------------- the model list
 
 

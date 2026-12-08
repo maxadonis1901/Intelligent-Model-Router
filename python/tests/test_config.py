@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -381,7 +382,8 @@ def test_every_profile_loads_and_its_shares_add_up(tmp_path, name):
 def test_the_profiles_are_the_ones_offered():
     p = cfgmod.profiles()
     assert list(p) == ["best-quality", "balanced", "save-money", "max-savings"]
-    assert cfgmod.schema()["properties"]["profile"]["enum"] == list(p)
+    pattern = re.compile(cfgmod.schema()["properties"]["profile"]["pattern"])
+    assert all(pattern.match(name) for name in p)  # and your own names, made by profile_files.slug
     assert (
         cfgmod.format_tiers(p["balanced"].config["tiers"]) == "haiku 20% · sonnet 40% · opus 30% · fable 10%"
     )

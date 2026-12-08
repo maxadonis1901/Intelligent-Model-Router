@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import os
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, TextIO
 
@@ -35,6 +36,7 @@ class Terminal:
         if keys is None:
             keys = _is_tty(inp) and _is_tty(out) and _raw_keys_available()
         self.keys = keys
+        self.key_source: Callable[[], str] | None = None  # keys to read instead of the terminal's (tests)
 
     # ------------------------------------------------------------------------------- questions
 
@@ -75,6 +77,17 @@ class Terminal:
             if answer in ("n", "no"):
                 return False
             self.out.write(f"  {self.style.warn('please answer y or n')}\n")
+
+    @contextmanager
+    def single_keys(self) -> Iterator[Callable[[], str]]:
+        """Read one key at a time ('up', 'left', 'enter', 'esc', 'a', ...) while inside; the terminal is put
+        back as it was on the way out."""
+        if self.key_source is not None:
+            yield self.key_source
+            return
+        _drop_typed_ahead(self.inp)
+        with _raw(self.inp):
+            yield lambda: _read_key(self.inp)
 
     # ------------------------------------------------------------------------------- line mode
 
@@ -209,7 +222,7 @@ class _raw:
         self.saved: Any = None
 
     def __enter__(self) -> _raw:
-        if os.name != "nt":
+        if os.name != "nt" and _is_tty(self.stream):
             import termios
             import tty
 
@@ -231,7 +244,8 @@ def _read_key(stream: TextIO) -> str:
 
         ch = msvcrt.getwch()  # type: ignore[attr-defined]
         if ch in ("\x00", "\xe0"):
-            return {"H": "up", "P": "down"}.get(msvcrt.getwch(), "")  # type: ignore[attr-defined]
+            arrows = {"H": "up", "P": "down", "M": "right", "K": "left"}
+            return arrows.get(msvcrt.getwch(), "")  # type: ignore[attr-defined]
         return _named(ch)
     fd = stream.fileno()
     ch = os.read(fd, 1).decode(errors="ignore")
@@ -241,13 +255,27 @@ def _read_key(stream: TextIO) -> str:
         if not select.select([fd], [], [], 0.05)[0]:
             return "esc"
         rest = os.read(fd, 2).decode(errors="ignore")
-        return {"[A": "up", "[B": "down", "OA": "up", "OB": "down"}.get(rest, "")
+        return _ARROWS.get(rest, "")
     return _named(ch)
+
+
+_ARROWS = {
+    "[A": "up",
+    "[B": "down",
+    "[C": "right",
+    "[D": "left",
+    "OA": "up",
+    "OB": "down",
+    "OC": "right",
+    "OD": "left",
+}
 
 
 def _named(ch: str) -> str:
     if ch in ("\r", "\n"):
         return "enter"
+    if ch in ("\x7f", "\x08"):
+        return "backspace"
     if ch == "\t":
         return "tab"
     if ch == "\x03":

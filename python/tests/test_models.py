@@ -81,3 +81,107 @@ def test_haiku_costs_more_above_100k_tokens():
 def test_missing_cache_prices_fall_back_to_the_input_price():
     p = Price.read({"input": 1, "output": 2})
     assert p.cost(cache_read=1_000_000, cache_write=1_000_000) == pytest.approx(2)
+
+
+# ------------------------------------------------------------------- newer versions of a family
+
+
+@pytest.mark.parametrize(
+    ("model_id", "expected"),
+    [
+        ("claude-opus-5-5", ("opus", (5, 5))),
+        ("claude-opus-6", ("opus", (6, 0))),
+        ("claude-sonnet-5-6-20270115", ("sonnet", (5, 6))),
+        ("claude-haiku-4-5-20251001", ("haiku", (4, 5))),
+        ("claude-3-5-sonnet-20241022", None),  # the old naming: never newer than today's
+        ("gpt-5", None),
+        ("claude-opus-5-5[1m]", None),
+    ],
+)
+def test_version_of(model_id, expected):
+    from intelligent_model_router.models import version_of
+
+    assert version_of(model_id) == expected
+
+
+def test_only_a_later_version_of_the_same_family_is_newer():
+    from intelligent_model_router.models import is_newer
+
+    assert is_newer("claude-opus-5-6", "claude-opus-5-5")
+    assert is_newer("claude-opus-6", "claude-opus-5-5")
+    assert is_newer("claude-opus-5-10", "claude-opus-5-9")  # numbers, not text
+    assert not is_newer("claude-opus-5-5", "claude-opus-5-5")
+    assert not is_newer("claude-opus-5-4", "claude-opus-5-5")
+    assert not is_newer("claude-sonnet-9", "claude-opus-5-5")
+    assert not is_newer("claude-mythos-1", "claude-opus-5-5")
+
+
+def test_a_newer_version_seen_answering_becomes_the_family_model():
+    from intelligent_model_router.models import learn, seen
+
+    assert learn("claude-opus-5-6", today="2027-01-10") == "opus"
+    t = ModelTable.build()
+    opus = t.get("opus")
+    assert (opus.id, opus.label, opus.seen, opus.listed_id) == (
+        "claude-opus-5-6",
+        "Claude Opus 5.6",
+        "2027-01-10",
+        "claude-opus-5-5",
+    )
+    assert opus.rank == 3 and opus.effort == "high" and opus.price is not None  # the family's own
+    assert t.get("claude-opus-5-6").name == "opus"
+    assert t.get("sonnet").id == "claude-sonnet-5-5"  # other families stay as listed
+    assert seen() == {"opus": {"id": "claude-opus-5-6", "seen": "2027-01-10"}}
+
+
+def test_an_older_same_or_new_family_id_is_not_learned():
+    from intelligent_model_router.models import learn, seen
+
+    assert learn("claude-opus-5-5") is None
+    assert learn("claude-opus-4-1-20250805") is None
+    assert learn("claude-mythos-1") is None  # a new family comes with a library update
+    assert learn("some-local-model") is None
+    assert seen() == {}
+    assert learn("claude-opus-6", today="2027-03-01") == "opus"
+    assert learn("claude-opus-5-6") is None  # never steps back
+    assert ModelTable.build().get("opus").id == "claude-opus-6"
+
+
+def test_your_own_id_wins_over_a_version_seen():
+    from intelligent_model_router.models import learn
+
+    learn("claude-opus-5-6")
+    opus = ModelTable.build({"opus": {"id": "claude-opus-5-5"}}).get("opus")
+    assert (opus.id, opus.label, opus.seen) == ("claude-opus-5-5", "Claude Opus 5.5", None)
+    # A change that does not name an id keeps the newer version.
+    assert ModelTable.build({"opus": {"context": 200_000}}).get("opus").id == "claude-opus-5-6"
+
+
+def test_a_list_that_catches_up_makes_the_seen_version_moot(monkeypatch):
+    from intelligent_model_router import models
+
+    models.learn("claude-opus-5-6")
+    newer = {**models.bundled(), "models": {**models.bundled()["models"]}}
+    newer["models"]["opus"] = {**newer["models"]["opus"], "id": "claude-opus-5-7", "label": "Claude Opus 5.7"}
+    monkeypatch.setattr(models, "shipped", lambda env=None: newer)
+    opus = ModelTable.build().get("opus")
+    assert (opus.id, opus.seen) == ("claude-opus-5-7", None)
+
+
+def test_a_broken_seen_file_is_ignored():
+    from intelligent_model_router.models import seen, seen_path
+
+    path = seen_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("{not json")
+    assert seen() == {}
+    path.write_text('{"opus": {"id": "gpt-9"}, "haiku": "x"}')
+    assert seen() == {}
+    assert ModelTable.build().get("opus").id == "claude-opus-5-5"
+
+
+def test_family_of_an_id():
+    t = ModelTable.build()
+    assert t.family("claude-opus-9-1") == "opus"
+    assert t.family("claude-mythos-1") is None
+    assert t.family("gpt-5") is None

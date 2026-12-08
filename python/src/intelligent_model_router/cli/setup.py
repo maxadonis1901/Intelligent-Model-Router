@@ -19,13 +19,16 @@ import shutil
 import sys
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from intelligent_model_router.cli.base import USAGE, CliError, Ctx
 from intelligent_model_router.cli.output import bar, percent, table
 from intelligent_model_router.cli.terminal import Option
 from intelligent_model_router.engine.score import Score
 from intelligent_model_router.engine.source import DEFAULT_REVISION
+
+if TYPE_CHECKING:
+    from intelligent_model_router.config import LoadedConfig
 
 MARK_BEGIN = "# >>> intelligent-model-router >>>"
 MARK_END = "# <<< intelligent-model-router <<<"
@@ -122,7 +125,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("--profile", help="best-quality, balanced, save-money or max-savings")
+    p.add_argument("--profile", help="best-quality, balanced, save-money, max-savings, or one of yours")
     p.add_argument("--mode", choices=list(MODES), help="proxy (default), shadow or launcher")
     p.add_argument("--custom", action="store_true", help="also set your own tiers, limits and log")
     p.add_argument(
@@ -157,7 +160,7 @@ def register(sub: argparse._SubParsersAction) -> None:
 
 
 def setup(ctx: Ctx, args: argparse.Namespace) -> int:
-    from intelligent_model_router.config import ConfigError, profiles
+    from intelligent_model_router.config import ConfigError, find_profile
 
     asking = not args.yes
     if asking and not ctx.interactive and not _piped_answers(ctx):
@@ -182,14 +185,10 @@ def setup(ctx: Ctx, args: argparse.Namespace) -> int:
         ) from None
 
     # 1. the profile ---------------------------------------------------------------------------
-    names = list(profiles())
     if args.profile:
-        profile = _profile_name(args.profile)
+        profile = _profile_name(ctx, args.profile)
     elif asking:
-        options = [Option(n, p.label, p.summary) for n, p in profiles().items()]
-        profile = ctx.term.choose(
-            "How should prompts be shared between models?", options, names.index(current.profile)
-        )
+        profile = _pick_profile(ctx, current)
     else:
         profile = current.profile
     _show_profile(ctx, profile)
@@ -215,7 +214,11 @@ def setup(ctx: Ctx, args: argparse.Namespace) -> int:
             )
         ):
             profile = current.profile
-            ctx.say(ctx.style.dim(f"  Kept {profiles()[profile].label} with your own {', '.join(cleared)}."))
+            ctx.say(
+                ctx.style.dim(
+                    f"  Kept {find_profile(profile, ctx.env).label} with your own {', '.join(cleared)}."
+                )
+            )
         else:
             changes.update({"profile": profile, **dict.fromkeys(PROFILE_KEYS, UNSET)})
             if cleared:
@@ -271,19 +274,60 @@ def _piped_answers(ctx: Ctx) -> bool:
         return False
 
 
-def _profile_name(text: str) -> str:
-    from intelligent_model_router.config import profiles
+def _profile_name(ctx: Ctx, text: str) -> str:
+    from intelligent_model_router.cli.profiles import _known
 
-    name = text.strip().lower().replace(" ", "-").replace("_", "-")
-    if name not in profiles():
-        raise CliError(f"no profile named '{text}'", USAGE, hint="profiles: " + ", ".join(profiles()))
-    return name
+    return _known(ctx, text)
+
+
+CUSTOM = "\0custom"
+IMPORT = "\0import"
+
+
+def _pick_profile(ctx: Ctx, current: LoadedConfig) -> str:
+    """The profile menu: the built-in ones, yours, then make your own or bring one from another computer."""
+    from intelligent_model_router.cli.profiles import import_profile, make_profile
+    from intelligent_model_router.config import ConfigError, builtin_profiles, profiles
+
+    while True:
+        every = profiles(ctx.env)
+        options = [Option(n, p.label + (" (yours)" if p.path else ""), p.summary) for n, p in every.items()]
+        options.append(
+            Option(CUSTOM, "Custom…", "make your own: shape the tiers and watch the cost as you go")
+        )
+        options.append(
+            Option(IMPORT, "Import a shared profile…", "paste a share code, or give a profile file")
+        )
+        names = list(every)
+        at = names.index(current.profile) if current.profile in names else 0
+        choice = ctx.term.choose("How should prompts be shared between models?", options, at)
+        if choice not in (CUSTOM, IMPORT):
+            return choice
+        try:
+            if choice == CUSTOM:
+                start = every.get(current.profile) or builtin_profiles()["balanced"]
+                made = make_profile(ctx, current, start)
+            else:
+                source = ctx.term.ask(
+                    "Paste the share code (imr1.…) or the path of a profile file:",
+                    check=lambda t: None if t.strip() else "paste the code, or give a file",
+                )
+                made = import_profile(ctx, source)
+        except (CliError, ConfigError) as err:
+            hint = f" ({err.hint})" if isinstance(err, CliError) and err.hint else ""
+            problems = err.problems if isinstance(err, ConfigError) else [f"{err}{hint}"]
+            for problem in problems:
+                ctx.warn(problem)
+            made = None
+        if made is not None:
+            return made.name
+        ctx.say()
 
 
 def _show_profile(ctx: Ctx, name: str) -> None:
-    from intelligent_model_router.config import profiles, shares
+    from intelligent_model_router.config import find_profile, shares
 
-    p = profiles()[name]
+    p = find_profile(name, ctx.env)
     ctx.say(f"  {ctx.style.bold(p.label)}: {p.summary}")
     for model, share in shares(p.config["tiers"]):
         ctx.say(f"    {model:<7} {percent(share):>4} {ctx.style.accent(bar(share, 24))}")
@@ -358,15 +402,15 @@ def custom(ctx: Ctx, current, profile: str, changes: dict, asking: bool) -> dict
     from intelligent_model_router.config import (
         ConfigError,
         changes_between,
+        find_profile,
         format_tiers,
         model_table,
         parse_tiers,
-        profiles,
     )
 
     if not asking:
         return changes
-    base = profiles()[profile].config
+    base = find_profile(profile, ctx.env).config
     tiers_now = current["tiers"] if profile == current.profile else base["tiers"]
     names = model_table(current.data).names()
     out = dict(changes)

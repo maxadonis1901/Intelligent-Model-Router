@@ -104,7 +104,7 @@ def _settings(ctx: Ctx) -> list[Check]:
     except ConfigError as err:
         listed = "; ".join(err.problems[:3]) + (" …" if len(err.problems) > 3 else "")
         return [Check("settings", BAD, listed, "fix them, or see each with: imr config show")]
-    from intelligent_model_router.config import profiles
+    from intelligent_model_router.config import find_profile
 
     files = [str(p) for p in (user if user.exists() else None, project) if p]
     where = ", ".join(files) if files else "no settings files yet (the defaults apply)"
@@ -113,7 +113,7 @@ def _settings(ctx: Ctx) -> list[Check]:
         Check(
             "settings",
             OK,
-            f"profile {profiles()[config.profile].label}{own}, mode {config.get('mode')}; {where}",
+            f"profile {find_profile(config.profile, ctx.env).label}{own}, mode {config.get('mode')}; {where}",
         )
     ]
     if config.get("mode") == "shadow":

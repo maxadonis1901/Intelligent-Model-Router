@@ -40,6 +40,7 @@ def parser() -> argparse.ArgumentParser:
         openai,
         page,
         plugin,
+        profiles,
         proxyctl,
         scoring,
         serve,
@@ -55,7 +56,7 @@ def parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--version", action="version", version=f"imr {__version__}")
     sub = p.add_subparsers(dest="command", metavar="COMMAND")
-    for module in (setup, proxyctl, scoring, page, settings, serve, openai, plugin, doctor):
+    for module in (setup, proxyctl, scoring, page, settings, profiles, serve, openai, plugin, doctor):
         module.register(sub)
     p.usage = "imr COMMAND [options]   (imr COMMAND --help for each)"
     return p

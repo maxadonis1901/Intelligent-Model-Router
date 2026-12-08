@@ -52,7 +52,7 @@ imr setup [--profile PROFILE] [--mode {proxy,shadow,launcher}] [--custom] [--sta
 
 | Argument | What it does |
 |---|---|
-| `--profile PROFILE` | best-quality, balanced, save-money or max-savings |
+| `--profile PROFILE` | best-quality, balanced, save-money, max-savings, or one of yours |
 | `--mode {proxy,shadow,launcher}` | proxy (default), shadow or launcher |
 | `--custom` | also set your own tiers, limits and log |
 | `--statusline, --no-statusline` | show the routed model in Claude Code's status bar (asked if not given) |
@@ -303,7 +303,7 @@ imr config path
 
 ### `imr profile`
 
-Pick a profile: how much goes to each model.
+Pick a profile, make your own, share it.
 
 ```
 imr profile [ACTION]
@@ -311,7 +311,7 @@ imr profile [ACTION]
 
 #### `imr profile list`
 
-The profiles, and the one in use.
+The profiles, yours too, and the one in use.
 
 ```
 imr profile list
@@ -327,8 +327,77 @@ imr profile use name [--project]
 
 | Argument | What it does |
 |---|---|
-| `name` | best-quality, balanced, save-money or max-savings |
+| `name` | best-quality, balanced, save-money, max-savings, or one of yours |
 | `--project` | change this folder's shared settings, not your own |
+
+#### `imr profile new`
+
+Make your own profile in the editor.
+
+```
+imr profile new [--from NAME] [--use] [--project]
+```
+
+| Argument | What it does |
+|---|---|
+| `--from NAME` | start from this profile (default: the one in use) |
+| `--use` | switch to it once it is saved |
+| `--project` | change this folder's shared settings, not your own |
+
+#### `imr profile edit`
+
+Change one of your profiles (a built-in one is copied first).
+
+```
+imr profile edit name
+```
+
+| Argument | What it does |
+|---|---|
+| `name` |  |
+
+#### `imr profile share`
+
+A profile's file and share code, to use it on another computer.
+
+```
+imr profile share [name] [--code] [--copy]
+```
+
+| Argument | What it does |
+|---|---|
+| `name` | default: the one in use |
+| `--code` | print only the share code |
+| `--copy` | also put the share code on the clipboard |
+
+#### `imr profile import`
+
+Add a profile from a file or a share code.
+
+```
+imr profile import source [--name NAME] [--use] [--force] [--project]
+```
+
+| Argument | What it does |
+|---|---|
+| `source` | a profile file, a share code (imr1....), or - to read it from stdin |
+| `--name NAME` | save it under this name instead |
+| `--use` | switch to it too |
+| `--force` | replace one of yours with the same name |
+| `--project` | change this folder's shared settings, not your own |
+
+#### `imr profile remove`
+
+Delete one of your profiles.
+
+```
+imr profile remove name [--yes]
+```
+
+| Argument | What it does |
+|---|---|
+| `name` |  |
+| `--yes` | do not ask first |
 
 ### `imr tiers`
 

@@ -209,6 +209,63 @@ imr report                  # where your prompts went, and what that saved
 `imr profile use save-money` switches. It clears the tiers, type settings, default model and `unsure`
 settings you set yourself in that file, so the profile's apply, and says which it cleared; the rest of your settings stay.
 
+### Your own profiles
+
+Choose **Custom…** in `imr setup`, or run `imr profile new`. A full-screen editor opens with the
+tiers as one bar. As you change it, it shows what the mix costs next to sending everything to Opus,
+and where five sample prompts would go.
+
+| Key | What it does |
+|---|---|
+| `←` `→` (`[` `]` for 5%) | move the edge on the right of the chosen tier |
+| `↑` `↓`, `tab`, `1`-`9` | choose a tier |
+| `m` (`M` back) | change the chosen tier's model |
+| `+` / `-` | split the chosen tier in two / remove it |
+| `s`, `u`, `d` | the lowest model for security prompts, what to do when unsure, the model when imr cannot run |
+| `p` | start again from another profile |
+| `r` | undo everything |
+| `enter` / `esc` | name it and save / leave without saving |
+
+When input or output is piped, the same choices are asked one line at a time.
+
+The profile is saved as a short text file in the `profiles` folder of your settings folder
+(`imr profile list` prints where). Its name is the file's name:
+
+```text
+name: night-owl
+label: Night owl
+about: haiku 50% · sonnet 45% · opus 5%. Security at least opus.
+tiers: haiku 50%, sonnet 45%, opus 5%
+default: haiku
+unsure: escalate
+type security: at least opus
+```
+
+You can edit it by hand: `type NAME:` takes `always X`, `at least X`, `at most X` or its own tiers.
+A running proxy uses the change from the next prompt. A file that does not read back is listed by
+`imr profile list` with the reason, and is not used.
+
+To use a profile on another computer, send the file, or the share code `imr profile share` prints (it
+starts with `imr1.` and holds the same text, compressed):
+
+```sh
+imr profile share night-owl --copy       # print the code and copy it
+imr profile import imr1.eNpV... --use    # on the other computer; also takes a file, or - for stdin
+imr profile import night-owl.txt --name owl2   # keep both when the name is taken
+```
+
+A profile is checked against the models on the computer that imports it: one that names a model that
+computer does not have is refused, with the model to add first. Imports never replace a profile of the
+same name unless you say `--force`; one that is the same is left as it is.
+
+```sh
+imr profile list                  # built-in and yours
+imr profile use night-owl         # --project for this project only
+imr profile new --from save-money # start from another profile
+imr profile edit night-owl        # a built-in one is copied first
+imr profile remove night-owl
+```
+
 ## Every setting
 
 <!-- generated: settings -->
@@ -220,7 +277,7 @@ project's file may not set. Defaults marked *from the profile* depend on the pro
 | Setting | Values | Default | Environment | What it does |
 |---|---|---|---|---|
 | `version` | `1` | `1` |  | Config format version. |
-| `profile` | `best-quality`, `balanced`, `save-money`, `max-savings` | `"balanced"` | `IMR_PROFILE` | The starting point, applied just above the built-in defaults. Anything set in this file or a higher layer wins over it. |
+| `profile` | string | `"balanced"` | `IMR_PROFILE` | The starting point, applied just above the built-in defaults: best-quality, balanced, save-money, max-savings, or one of your own (`imr profile list`). Anything set in this file or a higher layer wins over it. |
 | `target` *yours only* | `claude-code`, `command` | `"claude-code"` | `IMR_TARGET` | What `imr run` launches: Claude Code, or the `command` template. |
 | `mode` | `proxy`, `launcher`, `shadow` | `"proxy"` | `IMR_MODE` | How `imr claude` routes Claude Code. proxy (default): every prompt you type, through a local proxy. launcher: the first prompt picks the model for the whole session. shadow: the proxy changes nothing and logs what it would have done, for `imr report`. |
 | `tiers` | list | from the profile | `IMR_TIERS` | Which model answers which part of the complexity scale. Set by the profile; `imr tiers set` changes it. |
@@ -299,6 +356,23 @@ whole number`.
 Two more are read by imr itself, not as settings: `IMR_CONFIG_HOME` (your settings folder) and
 `IMR_STATE_HOME` (the log and the proxy's files). The model is kept in the Hugging Face cache
 (`~/.cache/huggingface`, or `HF_HOME`).
+
+## Newer versions of a model
+
+Each name stands for a family, not one version: `opus` means the newest Opus. When Anthropic releases
+a new version (say `claude-opus-5-6` after `claude-opus-5-5`), imr starts using it on its own:
+
+- `imr models update` fetches the current model list with its ids and prices.
+- The proxy also learns it from traffic. When Claude Code asks for a newer version of a family than the
+  list has and Anthropic answers, imr remembers that version (in `models-seen.json` in its state
+  folder) and routes that family's prompts to it from then on. Only an answered request counts, so a
+  version your account cannot use is never learned.
+- A version is only ever replaced by a later one of the same family. `imr models` marks a learned one
+  `✓ newer`.
+
+A new family (a new name, not a new version of Haiku, Sonnet, Opus or Fable) needs a new release of
+imr, which places it on the ladder with the others. Until then you can add it yourself under
+[`models`](#other-models) with a `rank`.
 
 ## Models and prices
 

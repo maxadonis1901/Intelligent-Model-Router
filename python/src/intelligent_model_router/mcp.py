@@ -129,7 +129,7 @@ def _type_names() -> list[str]:
 def _profile_names() -> list[str]:
     from intelligent_model_router.config import profiles
 
-    return list(profiles())
+    return list(profiles())  # the tool's list of choices: yours are taken too, by name (see use_profile)
 
 
 def tools() -> dict[str, Tool]:
@@ -355,6 +355,7 @@ class Tools:
     def config_summary(self) -> dict:
         from intelligent_model_router.config import (
             describe_setting,
+            find_profile,
             find_project_config,
             format_tiers,
             model_table,
@@ -374,11 +375,11 @@ class Tools:
         return {
             "profile": {
                 "name": config.profile,
-                "label": profiles()[config.profile].label,
+                "label": find_profile(config.profile, self.env).label,
                 "custom": bool(own),
                 "changed_from_profile": own,
             },
-            "profiles": [_profile(p) for p in profiles().values()],
+            "profiles": [_profile(p) for p in profiles(self.env).values()],
             "mode": config.get("mode", "proxy"),
             "tiers": {"text": format_tiers(config["tiers"]), "set_by": config.origin("tiers")},
             "types": {name: describe_setting(s) for name, s in (config.get("types") or {}).items()},
@@ -400,8 +401,9 @@ class Tools:
     def use_profile(self, name: str, scope: str) -> dict:
         from intelligent_model_router.config import PROFILE_KEYS, UNSET, profiles
 
-        if name not in profiles():
-            raise ToolError(f"No profile named '{name}'. The profiles: {', '.join(profiles())}.")
+        every = profiles(self.env)
+        if name not in every:
+            raise ToolError(f"No profile named '{name}'. The profiles: {', '.join(every)}.")
         return self._save(scope, {"profile": name, **dict.fromkeys(PROFILE_KEYS, UNSET)})
 
     def set_tiers(self, text: str, type_: str | None, scope: str) -> dict:

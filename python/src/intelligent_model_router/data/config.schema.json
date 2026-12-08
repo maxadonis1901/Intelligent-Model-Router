@@ -9,8 +9,9 @@
     "$schema": { "type": "string" },
     "version": { "const": 1, "description": "Config format version." },
     "profile": {
-      "enum": ["best-quality", "balanced", "save-money", "max-savings"],
-      "description": "The starting point, applied just above the built-in defaults. Anything set in this file or a higher layer wins over it."
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+      "description": "The starting point, applied just above the built-in defaults: best-quality, balanced, save-money, max-savings, or one of your own (`imr profile list`). Anything set in this file or a higher layer wins over it."
     },
     "target": {
       "enum": ["claude-code", "command"],

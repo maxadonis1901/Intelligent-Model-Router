@@ -1,7 +1,7 @@
 """Commands that read and change your settings. Each change is checked whole before it is saved.
 
 imr config    show, set, unset, path
-imr profile   list, use
+imr profile   list, use, new, edit, share, import, remove (cli/profiles.py)
 imr tiers     show, set
 imr types     list, set, reset, off
 imr rules     list, add, remove
@@ -50,17 +50,6 @@ def register(sub: argparse._SubParsersAction) -> None:
     q = cs.add_parser("path", help="where the settings, the log and the proxy's files are")
     q.set_defaults(run=config_path)
     p.set_defaults(run=config_show, json=False, origin=False)
-
-    # profile --------------------------------------------------------------------------------
-    p = sub.add_parser("profile", help="pick a profile: how much goes to each model")
-    ps = p.add_subparsers(dest="action", metavar="ACTION")
-    q = ps.add_parser("list", help="the profiles, and the one in use")
-    q.set_defaults(run=profile_list)
-    q = ps.add_parser("use", help="switch profile (your own tiers and type settings are cleared)")
-    q.add_argument("name", help="best-quality, balanced, save-money or max-savings")
-    _scope(q)
-    q.set_defaults(run=profile_use)
-    p.set_defaults(run=profile_list)
 
     # tiers ----------------------------------------------------------------------------------
     p = sub.add_parser("tiers", help="the share of prompts each model gets")
@@ -237,11 +226,11 @@ def config_show(ctx: Ctx, args: argparse.Namespace) -> int:
 
 
 def describe(ctx: Ctx, config: LoadedConfig) -> None:
-    from intelligent_model_router.config import format_tiers, profiles
+    from intelligent_model_router.config import find_profile, format_tiers
 
     s = ctx.style
     own = config.own_changes()
-    label = profiles()[config.profile].label
+    label = find_profile(config.profile, ctx.env).label
     profile = f"Custom, based on {label}" if own else label
     rows: list[list[str]] = [["profile", s.bold(profile)]]
     rows.append(["mode", str(config.get("mode", "proxy"))])
@@ -326,59 +315,6 @@ def config_path(ctx: Ctx, args: argparse.Namespace) -> int:
         ["proxy log", mark(state_dir(ctx.env) / "proxy.log")],
     ]
     ctx.say(table(rows))
-    return 0
-
-
-# ---------------------------------------------------------------------------------- profile
-
-
-def profile_list(ctx: Ctx, args: argparse.Namespace) -> int:
-    from intelligent_model_router.config import profiles, shares
-
-    try:
-        current = ctx.config().profile
-    except Exception:  # settings with a problem still let you see the profiles
-        current = None
-    s = ctx.style
-    for name, p in profiles().items():
-        here = name == current
-        head = f"{s.accent('❯') if here else ' '} {s.bold(p.label)}  {s.dim(name)}"
-        ctx.say(head + (s.dim("  (in use)") if here else ""))
-        ctx.say(f"    {p.summary}")
-        for model, share in shares(p.config["tiers"]):
-            ctx.say(f"    {model:<7} {percent(share):>4} {s.accent(bar(share, 30))}")
-        ctx.say()
-    ctx.say(s.dim("Switch with: imr profile use NAME"))
-    return 0
-
-
-def profile_use(ctx: Ctx, args: argparse.Namespace) -> int:
-    from intelligent_model_router.config import (
-        PROFILE_KEYS,
-        UNSET,
-        ConfigError,
-        profiles,
-        read_file,
-        scope_path,
-    )
-
-    name = args.name.strip().lower().replace(" ", "-")
-    if name not in profiles():
-        import difflib
-
-        close = difflib.get_close_matches(name, list(profiles()), n=1)
-        hint = (f"did you mean {close[0]}? " if close else "") + "profiles: " + ", ".join(profiles())
-        raise CliError(f"no profile named '{args.name}'", USAGE, hint=hint)
-    path = scope_path(args.scope, cwd=ctx.cwd, env=ctx.env)
-    try:
-        before = read_file(path)
-    except ConfigError:
-        before = {}
-    cleared = [k for k in PROFILE_KEYS if k in before]
-    save(ctx, args.scope, {"profile": name, **dict.fromkeys(PROFILE_KEYS, UNSET)})
-    ctx.say(f"Profile: {ctx.style.bold(profiles()[name].label)}")
-    if cleared:
-        ctx.say(ctx.style.dim(f"Your own {', '.join(cleared)} were cleared, so the profile's apply."))
     return 0
 
 
@@ -604,6 +540,8 @@ def models_list(ctx: Ctx, args: argparse.Namespace) -> int:
                 "context": m.context,
                 "effort": m.effort,
                 "price": None if m.price is None else {"input": m.price.input, "output": m.price.output},
+                "seen": m.seen,
+                "listed_id": m.listed_id,
             }
             for m in infos
         ]
@@ -613,9 +551,25 @@ def models_list(ctx: Ctx, args: argparse.Namespace) -> int:
     for m in infos:
         price = f"${m.price.input:g} / ${m.price.output:g}" if m.price else "-"
         context = f"{m.context // 1000}k" if m.context else "-"
-        rows.append([m.name, m.id, context, m.effort or "-", price])
+        mark = ctx.style.ok(" ✓ newer") if m.seen else ""
+        rows.append([m.name, m.id + mark, context, m.effort or "-", price])
     ctx.say(table(rows, ["name", "id", "context", "effort", "price in / out per M"]))
+    for m in infos:
+        if m.seen:
+            ctx.say(
+                ctx.style.dim(
+                    f"✓ {m.id}: a newer {m.name} than the list's {m.listed_id}, used since it answered"
+                    f" Claude Code on {m.seen}. To keep the old one: imr config set models.{m.name}.id"
+                    f" {m.listed_id}"
+                )
+            )
     ctx.say(ctx.style.dim(f"list of {shipped(ctx.env)['updated']}; get the newest with: imr models update"))
+    ctx.say(
+        ctx.style.dim(
+            "A newer version of haiku, sonnet, opus or fable is used on its own once Claude Code uses it;"
+            " a new family comes with an update of imr."
+        )
+    )
     return 0
 
 

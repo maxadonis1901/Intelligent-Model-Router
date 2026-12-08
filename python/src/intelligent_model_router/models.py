@@ -93,6 +93,112 @@ def list_problems(data: Any) -> list[str]:
     return out
 
 
+# ------------------------------------------------------------------- newer versions of a family
+
+SEEN_FILE = "models-seen.json"  # in the state folder: the newest version of each family seen answering
+_VERSIONED = re.compile(r"claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-(\d{8}))?")
+
+
+def version_of(model_id: str) -> tuple[str, tuple[int, int]] | None:
+    """The family and version of a Claude model id: claude-opus-5-5 -> ("opus", (5, 5)); else None."""
+    m = _VERSIONED.fullmatch(model_id or "")
+    if m is None:
+        return None
+    return m.group(1), (int(m.group(2)), int(m.group(3) or 0))
+
+
+def is_newer(model_id: str, than: str) -> bool:
+    """Whether `model_id` is a later version of the same family as `than` (claude-opus-5-6 > -5-5)."""
+    a, b = version_of(model_id), version_of(than)
+    return a is not None and b is not None and a[0] == b[0] and a[1] > b[1]
+
+
+def seen_path(env: Mapping[str, str] | None = None) -> Path:
+    from intelligent_model_router.config import state_dir
+
+    return state_dir(env) / SEEN_FILE
+
+
+def seen(env: Mapping[str, str] | None = None) -> dict[str, dict[str, str]]:
+    """The newer versions learned so far: {family: {"id": ..., "seen": date}}."""
+    path = seen_path(env)
+    try:
+        stamp = path.stat().st_mtime_ns
+    except OSError:
+        return {}
+    return dict(_read_seen(str(path), stamp))
+
+
+@cache
+def _read_seen(path: str, _stamp: int) -> dict[str, dict[str, str]]:
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {
+        k: {"id": v["id"], "seen": str(v.get("seen", ""))}
+        for k, v in data.items()
+        if isinstance(v, dict) and isinstance(v.get("id"), str) and version_of(v["id"]) is not None
+    }
+
+
+def learn(model_id: str, env: Mapping[str, str] | None = None, *, today: str | None = None) -> str | None:
+    """Remember `model_id` as its family's model if it is a newer version than the one in use.
+
+    Called with the id of a model that just answered a request unchanged, so the account can use it.
+    Only families the list knows are learned: a new family (a new name) comes with a library update.
+    Returns the family when something was learned, else None.
+    """
+    found = version_of(model_id)
+    if found is None:
+        return None
+    family = found[0]
+    listed = shipped(env)["models"].get(family)
+    if listed is None or not is_newer(model_id, listed["id"]):
+        return None
+    known = seen(env)
+    if family in known and not is_newer(model_id, known[family]["id"]):
+        return None
+    import datetime as _dt
+
+    known[family] = {"id": model_id, "seen": today or _dt.date.today().isoformat()}
+    path = seen_path(env)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(json.dumps(known, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+    return family
+
+
+def _with_seen(raw: dict[str, dict], env: Mapping[str, str] | None = None) -> dict[str, dict]:
+    """The list with each family's newest seen version in place of the listed one."""
+    for family, entry in seen(env).items():
+        listed = raw.get(family)
+        if listed is None or not listed.get("id") or not is_newer(entry["id"], listed["id"]):
+            continue
+        raw[family] = {
+            **listed,
+            "id": entry["id"],
+            "label": _relabel(listed.get("label"), listed["id"], entry["id"]),
+            "seen": entry["seen"],
+            "listed_id": listed["id"],
+        }
+    return raw
+
+
+def _relabel(label: str | None, old_id: str, new_id: str) -> str:
+    old, new = version_of(old_id), version_of(new_id)
+    if not label or old is None or new is None:
+        return new_id
+
+    def text(v: tuple[int, int]) -> str:
+        return f"{v[0]}.{v[1]}" if v[1] else str(v[0])
+
+    return label.replace(text(old[1]), text(new[1])) if text(old[1]) in label else new_id
+
+
 def install_update(data: Any, env: Mapping[str, str] | None = None) -> bool:
     """Save a fetched list if it is usable and newer than the one in use. True when it was saved.
 
@@ -175,6 +281,8 @@ class ModelInfo:
     effort: str | None = None
     price: Price | None = None
     known: bool = True
+    seen: str | None = None  # the date a newer version than the list's was seen answering
+    listed_id: str | None = None  # then, the list's own id for this family
 
 
 class ModelTable:
@@ -193,12 +301,14 @@ class ModelTable:
 
     @classmethod
     def build_checked(cls, overrides: Mapping[str, Any] | None = None) -> tuple[ModelTable, list[str]]:
-        raw: dict[str, dict] = {k: dict(v) for k, v in shipped()["models"].items()}
+        listed: dict[str, dict] = {k: dict(v) for k, v in shipped()["models"].items()}
+        raw = _with_seen(dict(listed))
         for name, change in (overrides or {}).items():
             if change is None:
                 raw.pop(name, None)
             else:
-                merged = dict(raw.get(name, {}))
+                # Your own id wins over a version seen answering, and starts from the list's entry.
+                merged = dict((listed if "id" in change else raw).get(name, {}))
                 merged.update(change)
                 raw[name] = merged
         entries, problems = {}, []
@@ -218,8 +328,15 @@ class ModelTable:
                 context=int(data["context"]) if data.get("context") is not None else None,
                 effort=data.get("effort"),
                 price=Price.read(price) if price is not None else None,
+                seen=data.get("seen"),
+                listed_id=data.get("listed_id"),
             )
         return cls(entries), problems
+
+    def family(self, model_id: str) -> str | None:
+        """The short name of the family a Claude model id belongs to (claude-opus-9-1 -> opus), if listed."""
+        found = version_of(model_id)
+        return found[0] if found is not None and found[0] in self._entries else None
 
     def get(self, name: str) -> ModelInfo:
         if name in self._entries:

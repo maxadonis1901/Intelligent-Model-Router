@@ -636,3 +636,26 @@ Code; here that is `imr claude …`, and `imr run` is one prompt for any tool. `
   not running, routing off, shadow mode), then prints imr's line; a command that fails, prints
   nothing or takes over 5 s is left out and imr's line still shows. Setup asks before wrapping;
   `--yes` alone leaves your line alone; `imr uninstall-hooks` restores the setting exactly.
+
+### The library: your own profiles, and newer model versions (2026-12-07)
+
+- **A profile of your own is a short text file**, one setting per line, in the `profiles` folder of
+  the settings folder. Text rather than JSON so it can be read, mailed and edited by hand; it holds
+  only the four profile settings (tiers, types, default model, unsure), never keys, paths or the
+  proxy's settings, so sharing one shares nothing private.
+- **Share codes** are `imr1.` plus the file's text, compressed and base64url-encoded, so a profile
+  fits in a chat message. The prefix gives the format a version. A code is unpacked to at most
+  20,000 characters, so a crafted one cannot blow up in memory; labels and notes are cut to size and
+  terminal control characters are removed, since a shared profile's text is printed.
+- **An import is checked against the models of the computer that imports it.** A model it does not
+  have is refused with the name of the model to add, instead of being sent to the API as an unknown id.
+  Built-in names are refused; an existing profile is replaced only with `--force`.
+- **The editor is a full-screen view** with the tiers as one bar, the cost and the five sample prompts
+  updating on each key. It keeps every tier at 1% or more, warns when a harder tier has a weaker model,
+  and falls back to plain questions without a full terminal. Its state, its drawing and its key loop
+  are separate, so tests drive it with a list of keys.
+- **The proxy reloads a profile file when it changes**, like the settings files.
+- **A model name means its family's newest version.** A new version of a family the list knows is
+  learned from traffic once Anthropic has answered a request for it, so a version the account cannot
+  use is never learned; `imr models update` also brings it. A new family needs a release, since its
+  place among the others has to be decided.

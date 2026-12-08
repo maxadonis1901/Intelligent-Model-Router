@@ -24,9 +24,12 @@ from intelligent_model_router.config import (
     ConfigError,
     LoadedConfig,
     Scope,
+    builtin_profiles,
     changes_between,
+    defaults,
     find_project_config,
     load_config,
+    merge,
     model_table,
     profiles,
     read_file,
@@ -147,7 +150,7 @@ class Settings:
             "check": checked,
             "start": start,
             "readable": not problems,
-            "profiles": profile_cards(),
+            "profiles": profile_cards(self.env),
             "models": models_info(table),
             "types": types_info(),
             "log": self.log_info(),
@@ -472,28 +475,37 @@ def _type_origin(config: LoadedConfig, name: str) -> str:
     return "defaults"
 
 
+def _card(name: str, label: str, summary: str, config: Mapping) -> dict:
+    loaded = LoadedConfig(merge(defaults(), config))
+    policy = Policy(loaded)
+    mix = balanced_mix(policy)
+    return {
+        "name": name,
+        "label": label,
+        "summary": summary,
+        "tiers": [{"model": m, "share": s} for m, s in shares(loaded["tiers"])],
+        "mix": mix,
+        "cost": relative_cost(policy, mix),
+        "yours": False,
+    }
+
+
 @cache
-def _profile_cards() -> str:
-    cards = []
-    for name, p in profiles().items():
-        loaded = load_config(use_files=False, env={}, flags={"profile": name})
-        policy = Policy(loaded)
-        mix = balanced_mix(policy)
-        cards.append(
-            {
-                "name": name,
-                "label": p.label,
-                "summary": p.summary,
-                "tiers": [{"model": m, "share": s} for m, s in shares(loaded["tiers"])],
-                "mix": mix,
-                "cost": relative_cost(policy, mix),
-            }
-        )
-    return json.dumps(cards)
+def _builtin_cards() -> str:
+    return json.dumps([_card(n, p.label, p.summary, p.config) for n, p in builtin_profiles().items()])
 
 
-def profile_cards() -> list[dict]:
-    return json.loads(_profile_cards())
+def profile_cards(env: Mapping[str, str] | None = None) -> list[dict]:
+    """A card for each profile: the built-in ones, then yours (read again each time, as they change)."""
+    cards = json.loads(_builtin_cards())
+    for name, p in profiles(env).items():
+        if p.path is None:
+            continue
+        try:
+            cards.append({**_card(name, p.label, p.summary, p.config), "yours": True})
+        except Exception:  # noqa: BLE001, S112 - one that cannot be drawn is left out; imr profile list says why
+            continue
+    return cards
 
 
 @dataclass(frozen=True)

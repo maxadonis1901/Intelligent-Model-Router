@@ -12,7 +12,7 @@ imr setup                                 # about a minute
 imr claude                                # Claude Code, routed
 ```
 
-`imr setup` asks a few things (a profile, how to route, whether to show the routed model in Claude
+`imr setup` asks a few things (a profile, or one of your own made with **Custom…**, how to route, whether to show the routed model in Claude
 Code's status bar, and whether `claude` should mean `imr claude` in your shell), downloads the model
 (about 840 MB, once) and shows where five sample prompts would go with your new settings. It changes
 nothing outside imr's own files without asking. `imr setup --yes` takes the defaults without asking and
