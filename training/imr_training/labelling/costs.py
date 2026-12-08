@@ -21,6 +21,13 @@ PRICES = {
     "claude-sonnet-5-5": Price(2.00, 10.00),
     # OpenAI: cached input $0.10 (0.05x), 30-minute cache write $2.50 (1.25x), verified 2026-11-28
     "gpt-6.2-sol": Price(2.00, 10.00, cache_read_factor=0.05),
+    # Only the comparison (eval/compare) uses these three. Opus 5.5: $4 / $20, cache reads $0.20
+    # (claude-api model notes, read 2026-12-07); thinking is billed as output.
+    "claude-opus-5-5": Price(4.00, 20.00, cache_read_factor=0.05),
+    # The Decisions API's model: input only, output free (OpenAI pricing, read 2026-12-07)
+    "gpt-6-luna": Price(0.10, 0.0),
+    # TypeSafe System One: input only, output free (typesafe.ai pricing, read 2026-12-07)
+    "jev-latest": Price(0.042, 0.0),
     # the fake judges are priced like the real ones so the spend lines in tests mean something
     "fake-a": Price(2.00, 10.00),
     "fake-b": Price(2.00, 10.00),
