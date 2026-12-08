@@ -237,8 +237,17 @@ API), Claude Opus 5.5 and GPT-6.2 Sol asked directly with one rubric, and the tw
 prompts: the 1,706 EmbedLLM test questions not in our dataset (real difficulty known) and 200 of our
 labelled test prompts. The judges score the exam questions only; they made the labels of ours.
 
-Keys in `.env`, only for the providers you run: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
-`TYPESAFE_API_KEY`.
+Keys in `.env` (repo root, never committed), only for the providers you run: `ANTHROPIC_API_KEY`,
+`OPENAI_API_KEY`, `TYPESAFE_API_KEY` (the jev key). One per line, `NAME=value`, no quotes or spaces.
+
+```sh
+./test_comparison.sh                    # is it ready? an easy and a hard prompt to every scorer; a few cents
+./test_comparison.sh --skip openai      # the same, leaving a provider out
+```
+
+Each scorer prints OK (it answered and put the hard prompt higher), WARN (it answered, but not in
+that order) or FAIL with the reason: a missing key, a refused key or model, no credit, the network.
+Nothing is saved. Fix every FAIL and run it again until it says Ready.
 
 ```sh
 ./start_comparison.sh plan              # what it would ask and roughly cost; free

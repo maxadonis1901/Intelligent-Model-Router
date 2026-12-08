@@ -502,3 +502,82 @@ def test_the_script_passes_options_through_and_names_its_stops():
     assert '$COMPARE run --yes "$@"' in text and '$COMPARE plan "$@"' in text
     assert "\n  7)" in text and "\n  12)" in text and "stopped" in text
     assert ".env" in text and "cat .env" not in text and "source .env" not in text
+
+
+# ------------------------------------------------------------------ the readiness check
+
+
+def _fixed(easy, hard, usage=None, model="m"):
+    from imr_training.eval.compare import ping
+
+    return lambda text: Scored(easy if text == ping.EASY else hard, usage or {}, None, model)
+
+
+def test_ping_is_ok_when_the_hard_prompt_scores_higher_and_warns_when_not():
+    from imr_training.eval.compare import ping
+
+    ok = ping.check("opus", _fixed(0.1, 0.9, {"input_tokens": 300, "output_tokens": 200}, "claude-opus-5-5"))
+    assert ok["ok"] and not ok["warn"] and "easy 0.10, hard 0.90" in ok["detail"] and "$0." in ok["detail"]
+    flipped = ping.check("jev", _fixed(0.7, 0.3))
+    assert flipped["ok"] and flipped["warn"]
+    assert ping.lines([ok, flipped])[1].startswith("WARN jev")
+
+
+def test_ping_names_each_failure_and_checks_every_scorer():
+    from imr_training.eval.compare import ping
+
+    def refused(text):
+        raise AccessRefused("TypeSafe", "TYPESAFE_API_KEY", "HTTP 401: the key", "jev-latest")
+
+    def broke(text):
+        raise OutOfCredits("OpenAI", "no credit")
+
+    results = ping.ping(
+        {
+            "jev": refused,
+            "gpt": broke,
+            "opus": lambda text: Scored(None, {}, "errored:unreadable"),
+            "laya": lambda text: Scored(0.2 if text == ping.EASY else 0.8),
+        }
+    )
+    assert [r["ok"] for r in results] == [False, False, False, True]
+    assert results[0]["code"] == 12 and "TYPESAFE_API_KEY" in results[0]["detail"]
+    assert results[1]["code"] == 6
+    assert "errored:unreadable" in results[2]["detail"]
+    assert "$" not in results[3]["detail"]  # laya is free
+
+
+def test_ping_needs_yes_and_a_missing_key_is_a_fail_line(monkeypatch, capsys):
+    with pytest.raises(SystemExit) as e:
+        cli.main(["ping"])
+    assert e.value.code == 2
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    monkeypatch.setattr(cli, "load_env", lambda: None)
+    monkeypatch.setattr(scorers, "paid", lambda name: pytest.fail("nothing may be asked"))
+    assert cli.main(["ping", "--yes", "--only", "jev"]) == 12
+    assert "FAIL jev" in capsys.readouterr().out
+
+
+def test_ping_asks_each_paid_scorer_with_its_real_client(monkeypatch, capsys):
+    monkeypatch.setenv("TYPESAFE_API_KEY", "k")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    monkeypatch.setattr(cli, "load_env", lambda: None)
+    asked = []
+
+    def paid(name):
+        asked.append(name)
+        return SimpleNamespace(score_one=_fixed(0.1, 0.9))
+
+    monkeypatch.setattr(scorers, "paid", paid)
+    assert cli.main(["ping", "--yes", "--only", "jev,opus"]) == 0
+    assert asked == ["jev", "opus"]
+    out = capsys.readouterr().out
+    assert "OK   jev" in out and "OK   opus" in out
+
+
+def test_the_readiness_script_reads_key_names_only():
+    text = (run.REPO_ROOT / "test_comparison.sh").read_text()
+    assert 'compare ping --yes "$@"' in text
+    for key in ("TYPESAFE_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
+        assert key in text
+    assert "cat .env" not in text and "source .env" not in text and ". ./.env" not in text

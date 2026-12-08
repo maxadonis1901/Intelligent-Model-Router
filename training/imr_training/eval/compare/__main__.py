@@ -1,5 +1,7 @@
 """Comparison commands. Run from the repo root (./start_comparison.sh runs them for you):
 
+    python -m imr_training.eval.compare ping --yes is every scorer ready: an easy and a hard prompt each
+                                                  (a few cents; ./test_comparison.sh runs it)
     python -m imr_training.eval.compare sample    draw the prompts once and save them
     python -m imr_training.eval.compare plan      what is left to ask, its rough cost, and the caps
     python -m imr_training.eval.compare run --yes ask every scorer what it has not answered yet
@@ -9,8 +11,8 @@
 --only and --skip take scorer names (laya, length, random, tfidf, jev, luna, opus, gpt, judge-claude,
 judge-openai) or providers (free, typesafe, openai, anthropic), comma separated: --skip openai.
 
-Only `run` spends money, and it needs --yes. Every command can be rerun: answers are saved every 25
-prompts, and nothing is asked or paid for twice.
+Only `run` and `ping` spend money, and they need --yes. Every command can be rerun: answers are saved
+every 25 prompts, and nothing is asked or paid for twice.
 
 Exit codes: 0 done, 1 a crash, 2 bad arguments, 4 a provider down for an hour, 6 out of credits,
 7 a spend cap reached, 12 access refused (a key or a model), 130 Ctrl-C.
@@ -27,10 +29,10 @@ from ...labelling.judge import AccessRefused, OutOfCredits, TransientError
 from ...shared import load_env
 from . import report as report_page
 from . import run
-from .scorers import FREE, INFO, KEYS, PROVIDER_NAMES, pick
+from .scorers import FREE, INFO, KEYS, PROVIDER_NAMES, Scored, pick
 
 RERUN = "./start_comparison.sh"
-COMMANDS = ("sample", "plan", "run", "status", "report")
+COMMANDS = ("ping", "sample", "plan", "run", "status", "report")
 
 
 def _words(raw: str | None) -> list[str]:
@@ -138,6 +140,42 @@ def run_all(
     return out, capped
 
 
+def ping_all(names: list[str], model_dir: str | None) -> int:
+    """laya and each paid scorer, two prompts each. A missing key is a FAIL line, not a stop, so one
+    run lists everything there is to fix."""
+    from .ping import lines, ping
+    from .scorers import laya_scorer, paid
+
+    checks: dict = {}
+    missing: list[str] = []
+    for name in names:
+        provider = INFO[name].provider
+        if provider == FREE:
+            if name == "laya":
+                try:
+                    fn = laya_scorer(model_dir)
+                except Exception as e:  # noqa: BLE001  the model download or the library is missing
+                    print(f"FAIL laya          local     could not load ({type(e).__name__}: {e})")
+                    missing.append("laya")
+                    continue
+                checks[name] = lambda text, fn=fn: Scored(fn([text])[0])
+            continue  # length, random and tfidf need no check
+        if not os.environ.get(KEYS[provider]):
+            print(f"FAIL {name:<13} {PROVIDER_NAMES[provider]:<9} {KEYS[provider]} is not in .env")
+            missing.append(name)
+            continue
+        checks[name] = paid(name).score_one
+    try:
+        results = ping(checks)
+    except KeyboardInterrupt:
+        print(f"\n{interrupted('./test_comparison.sh')}", file=sys.stderr)
+        return INTERRUPTED
+    print("\n".join(lines(results)))
+    if missing:
+        return 12 if any(n != "laya" for n in missing) else 1
+    return next((r["code"] for r in results if not r["ok"]), 0)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="python -m imr_training.eval.compare", description=(__doc__ or "").split("\n")[0]
@@ -157,8 +195,12 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--limit must be 1 or more")
     if args.command == "run" and not args.yes:
         ap.error(f"`run` spends money. Start it through {RERUN}, or add --yes.")
+    if args.command == "ping" and not args.yes:
+        ap.error("`ping` sends two short paid requests per scorer (a few cents in all); add --yes.")
 
     load_env()
+    if args.command == "ping":
+        return ping_all(names, args.model)
     try:
         sample = run.load_sample()
         if args.command == "sample":
