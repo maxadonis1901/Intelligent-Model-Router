@@ -90,3 +90,15 @@ def test_level_probabilities_are_a_distribution(scored):
     for s in scored:
         assert len(s.level_probabilities) == 5
         assert sum(s.level_probabilities) == pytest.approx(1.0, abs=1e-3)
+
+
+@needs_model
+def test_setup_shows_the_scores_this_model_gives(engine):
+    # `imr setup` shows its five prompts from stored scores; they must be the pinned model's own.
+    from intelligent_model_router.cli.setup import SAMPLE_SCORES
+
+    stored = SAMPLE_SCORES[DEFAULT_REVISION]
+    for text, score in zip(stored, engine.score_many(list(stored)), strict=True):
+        assert score.type == stored[text].type, text
+        assert abs(score.complexity - stored[text].complexity) <= TOLERANCE, text
+        assert score.band == stored[text].band, text

@@ -24,18 +24,88 @@ from typing import Any
 from intelligent_model_router.cli.base import USAGE, CliError, Ctx
 from intelligent_model_router.cli.output import bar, percent, table
 from intelligent_model_router.cli.terminal import Option
+from intelligent_model_router.engine.score import Score
+from intelligent_model_router.engine.source import DEFAULT_REVISION
 
 MARK_BEGIN = "# >>> intelligent-model-router >>>"
 MARK_END = "# <<< intelligent-model-router <<<"
 
 SAMPLES = (
     "Fix the typo in the README heading.",
-    "Add a --verbose flag to the CLI that prints each file as it is processed.",
+    "Move the database settings into environment variables and document them in the README.",
+    "Write a unit test for the parse_date helper covering empty input and time zones.",
     "The login test passes locally but fails on CI about one run in five. Find out why and fix it.",
-    "Refactor the payment module so refunds and partial captures share one code path, keeping the API.",
     "Design a rate limiter for our API gateway that holds across three regions and survives one going "
     "down, with the data model, the failure cases and a migration plan.",
 )
+
+
+def _stored(type_: str, conf: float, cx: float, raw: float, band: str, probs: tuple[float, ...]) -> Score:
+    return Score(type_, conf, cx, raw, band, False, probs)
+
+
+# What the pinned model says about SAMPLES, by model revision, so setup shows the five at once instead
+# of loading the model for a few seconds (a still screen reads as "type something"). Routing them is
+# still done live, with your settings. tests/test_engine_vectors.py checks these against the model.
+SAMPLE_SCORES: dict[str, dict[str, Score]] = {
+    DEFAULT_REVISION: dict(
+        zip(
+            SAMPLES,
+            (
+                _stored(
+                    "writing_editing",
+                    0.5883,
+                    0.0472,
+                    0.0725,
+                    "trivial",
+                    (0.7215, 0.2706, 0.0053, 0.0017, 0.0009),
+                ),
+                _stored(
+                    "code_explain_review",
+                    0.6588,
+                    0.3311,
+                    0.3635,
+                    "simple",
+                    (0.0815, 0.4803, 0.3463, 0.0864, 0.0054),
+                ),
+                _stored(
+                    "testing", 0.9934, 0.4412, 0.4679, "moderate", (0.0151, 0.2716, 0.5487, 0.1557, 0.0089)
+                ),
+                _stored(
+                    "debugging", 0.9939, 0.6476, 0.6474, "hard", (0.0095, 0.0687, 0.3328, 0.5008, 0.0883)
+                ),
+                _stored(
+                    "architecture_planning",
+                    0.9395,
+                    0.9764,
+                    0.9355,
+                    "expert",
+                    (0.0017, 0.0048, 0.011, 0.2148, 0.7678),
+                ),
+            ),
+            strict=True,
+        )
+    )
+}
+
+
+class StoredScores:
+    """An engine that answers from stored scores only (for SAMPLES), so nothing is loaded."""
+
+    device = "stored"
+
+    def __init__(self, scores: Mapping[str, Score]):
+        self.scores = scores
+
+    def score(self, text: str) -> Score:
+        return self.scores[text]
+
+    def score_many(self, texts, batch_size: int = 32) -> list[Score]:
+        return [self.scores[t] for t in texts]
+
+    def warm_up(self) -> None:
+        pass
+
 
 MODES = {
     "proxy": ("Route every prompt", "each prompt you type goes to the model it needs (recommended)"),
@@ -166,8 +236,7 @@ def setup(ctx: Ctx, args: argparse.Namespace) -> int:
 
     saved_path, loaded = save(args.scope, changes, cwd=ctx.cwd, env=ctx.env)  # type: ignore[arg-type]
     ctx.say(f"{s.ok('✓')} Saved to {saved_path}")
-    if model_ready:
-        _self_test(ctx, loaded)
+    _self_test(ctx, loaded, model_ready=model_ready)
 
     # 6. Claude Code: the status line and the alias ------------------------------------------------
     ctx.say()
@@ -242,11 +311,27 @@ def _get_model(ctx: Ctx, config, asking: bool, skip: bool) -> bool:
     return True
 
 
-def _self_test(ctx: Ctx, config) -> None:
+def stored_sample_scores(config) -> Mapping[str, Score] | None:
+    """SAMPLES' scores when the model in use is one they were stored for (the pinned one), else None."""
+    from intelligent_model_router.engine import ModelSource
+
+    source = ModelSource.from_config(config["model_source"])
+    if source.path or source.repo != ModelSource().repo:
+        return None
+    return SAMPLE_SCORES.get(source.revision)
+
+
+def _self_test(ctx: Ctx, config, *, model_ready: bool) -> None:
+    stored = stored_sample_scores(config)
+    if stored is None and not model_ready:
+        return
     ctx.say()
     ctx.say(ctx.style.bold("A test on five prompts, with your settings:"))
     try:
-        router = ctx.router(config=config, log=False)
+        if stored is not None:
+            router = ctx.router(config=config, log=False, engine=StoredScores(stored))
+        else:
+            router = ctx.router(config=config, log=False)
         routes = router.route_many(list(SAMPLES))
     except Exception as err:  # noqa: BLE001 - setup still finishes; doctor says more
         ctx.warn(f"the test could not run: {err}")
@@ -366,17 +451,38 @@ def imr_command(ctx: Ctx) -> str:
     return f"{shlex.quote(sys.executable)} -m intelligent_model_router.cli"
 
 
-def is_our_status_line(line: object) -> bool:
-    """Whether Claude Code's status line is the one setup adds (`.../imr statusline`)."""
+def _our_status_line_args(line: object) -> list[str] | None:
+    """What follows `statusline` in a status line setup added, or None when it is not one of ours.
+
+    Setup adds `<imr> statusline`, or `<imr> statusline --wrap '<your own command>'` when you had one.
+    """
     command = line.get("command") if isinstance(line, dict) else None
     if not isinstance(command, str):
-        return False
-    parts = command.split()
-    return (
-        bool(parts)
-        and parts[-1] == "statusline"
-        and ("imr" in command or "intelligent_model_router" in command)
-    )
+        return None
+    try:
+        parts = shlex.split(command)
+    except ValueError:
+        return None
+    if "statusline" not in parts:
+        return None
+    at = parts.index("statusline")
+    head, rest = parts[:at], parts[at + 1 :]
+    if not any("imr" in p or "intelligent_model_router" in p for p in head):
+        return None
+    if rest and not (len(rest) == 2 and rest[0] == "--wrap" and rest[1].strip()):
+        return None
+    return rest
+
+
+def is_our_status_line(line: object) -> bool:
+    """Whether Claude Code's status line is one setup added (`.../imr statusline`, maybe wrapping yours)."""
+    return _our_status_line_args(line) is not None
+
+
+def wrapped_status_line(line: object) -> str | None:
+    """Your own status line command, when setup wrapped it; None otherwise."""
+    rest = _our_status_line_args(line)
+    return rest[1] if rest else None
 
 
 def _offer_status_line(ctx: Ctx, wanted: bool | None, asking: bool) -> None:
@@ -391,16 +497,11 @@ def _offer_status_line(ctx: Ctx, wanted: bool | None, asking: bool) -> None:
         return
     existing = data.get("statusLine")
     command = f"{imr_command(ctx)} statusline"
+    if existing and is_our_status_line(existing):
+        ctx.say(f"{ctx.style.ok('✓')} Claude Code's status bar shows where each prompt went.")
+        return
     if existing:
-        if is_our_status_line(existing):
-            ctx.say(f"{ctx.style.ok('✓')} Claude Code's status bar shows where each prompt went.")
-        else:
-            ctx.say(
-                ctx.style.dim(
-                    f"You have your own status line, so it was left alone. To show routing, "
-                    f"call `{command}` from it."
-                )
-            )
+        _wrap_your_status_line(ctx, path, data, command, wanted, asking)
         return
     if wanted is None:
         wanted = asking and ctx.term.confirm(
@@ -412,6 +513,38 @@ def _offer_status_line(ctx: Ctx, wanted: bool | None, asking: bool) -> None:
     data["statusLine"] = {"type": "command", "command": command, "padding": 0}
     _write_json(path, data)
     ctx.say(f"{ctx.style.ok('✓')} Status line added to {path}")
+
+
+def _wrap_your_status_line(
+    ctx: Ctx, path: Path, data: dict, command: str, wanted: bool | None, asking: bool
+) -> None:
+    """You have a status line of your own. It shows the model Claude Code asks for, which routing
+    changes; with your yes, imr runs your command with the model that answered and adds its line."""
+    existing = data["statusLine"]
+    yours = existing.get("command") if isinstance(existing, dict) else None
+    if not isinstance(yours, str) or not yours.strip() or existing.get("type", "command") != "command":
+        ctx.say(ctx.style.dim("You have your own status line, so it was left alone."))
+        return
+    if wanted is None and asking:
+        ctx.say("Your status bar shows the model Claude Code asks for, not the one that answers.")
+        wanted = ctx.term.confirm(
+            "Show the model that answered in it, with imr's line under it? Your script is not changed.",
+            default=True,
+        )
+    if not wanted:
+        ctx.say(
+            ctx.style.dim(
+                "You have your own status line, so it was left alone. To show routing in it: "
+                "imr setup --statusline"
+            )
+        )
+        return
+    data["statusLine"] = {**existing, "command": f"{command} --wrap {shlex.quote(yours)}"}
+    _write_json(path, data)
+    ctx.say(
+        f"{ctx.style.ok('✓')} Your status line now shows the model that answered "
+        f"(imr uninstall-hooks puts it back as it was)."
+    )
 
 
 def _write_json(path: Path, data: dict) -> None:
@@ -487,9 +620,14 @@ def uninstall_hooks(ctx: Ctx, args: argparse.Namespace) -> int:
     if is_our_status_line(line):
         from intelligent_model_router.config import write_file
 
-        del data["statusLine"]
+        yours = wrapped_status_line(line)
+        if yours is not None:
+            data["statusLine"] = {**line, "command": yours}
+            ctx.say(f"Put your own status line back in {path}")
+        else:
+            del data["statusLine"]
+            ctx.say(f"Removed the status line from {path}")
         write_file(path, data)
-        ctx.say(f"Removed the status line from {path}")
         did = True
     found = rc_file(ctx.env)
     if found:

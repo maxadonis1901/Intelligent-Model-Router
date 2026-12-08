@@ -20,8 +20,15 @@ from conftest import posix_only
 
 from intelligent_model_router.cli import EXIT_CODES, main, parser
 from intelligent_model_router.cli.base import FAILED, PROXY, SETTINGS, USAGE, CliError, Ctx
+from intelligent_model_router.cli.output import command_line
 from intelligent_model_router.cli.proxyctl import _check_api_setup, _prompt_in, command_argv
-from intelligent_model_router.cli.setup import MARK_BEGIN, MARK_END, is_our_status_line, rc_file
+from intelligent_model_router.cli.setup import (
+    MARK_BEGIN,
+    MARK_END,
+    is_our_status_line,
+    rc_file,
+    wrapped_status_line,
+)
 from intelligent_model_router.models import bundled, install_update, list_problems, shipped
 from intelligent_model_router.proxy.state import status_path, write_json
 
@@ -331,6 +338,57 @@ def test_statusline_shows_this_sessions_route(env):
     )
     assert imr(env, "statusline", inp='{"session_id": "abc"}').out.strip() == "imr · opus · hard 0.71"
     assert imr(env, "statusline", inp='{"session_id": "zzz"}').out.strip() == "imr · waiting for a prompt"
+
+
+def your_status_line(tmp_path, body: str) -> str:
+    """A status line of your own: a script reading Claude Code's JSON, as a command for the shell."""
+    script = tmp_path / "my_status.py"
+    script.write_text(f"import json, sys, time\ninfo = json.load(sys.stdin)\n{body}\n", encoding="utf-8")
+    return command_line([sys.executable, str(script)])
+
+
+CLAUDE_JSON = json.dumps(
+    {"session_id": "abc", "model": {"id": "claude-opus-5-5", "display_name": "Opus 5.5"}}
+)
+
+
+def routed(env, **entry) -> None:
+    line = "imr · haiku · trivial 0.03 · general knowledge"
+    write_json(
+        status_path(env),
+        {"running": True, "pid": os.getpid(), "sessions": {"abc": {"model": "haiku", "line": line, **entry}}},
+    )
+
+
+def test_statusline_wrap_shows_the_model_that_answered_in_your_own_line(env, tmp_path):
+    mine = your_status_line(tmp_path, 'print(info["model"]["display_name"], "| my bar")')
+    routed(env)
+    r = imr(env, "statusline", "--wrap", mine, inp=CLAUDE_JSON)
+    assert r.code == 0
+    assert r.out.splitlines() == ["Haiku | my bar", "imr · haiku · trivial 0.03 · general knowledge"]
+
+
+def test_statusline_wrap_names_the_fallback_and_leaves_shadow_mode_alone(env, tmp_path):
+    mine = your_status_line(tmp_path, 'print(info["model"]["display_name"])')
+    routed(env, model="opus", fallback="fable busy")
+    assert imr(env, "statusline", "--wrap", mine, inp=CLAUDE_JSON).out.splitlines()[0] == "Opus"
+    routed(env, shadow=True)  # in shadow mode Claude Code's own model answered
+    assert imr(env, "statusline", "--wrap", mine, inp=CLAUDE_JSON).out.splitlines()[0] == "Opus 5.5"
+
+
+def test_statusline_wrap_without_the_proxy_leaves_your_line_as_it_is(env, tmp_path):
+    mine = your_status_line(tmp_path, 'print(info["model"]["display_name"], "| my bar")')
+    r = imr(env, "statusline", "--wrap", mine, inp=CLAUDE_JSON)
+    assert r.out.splitlines() == ["Opus 5.5 | my bar", "imr · proxy not running"]
+
+
+@pytest.mark.parametrize("body", ["sys.exit(3)", "raise SystemExit('broken')", "time.sleep(30)"])
+def test_statusline_wrap_never_fails_when_your_line_does(env, tmp_path, monkeypatch, body):
+    monkeypatch.setattr("intelligent_model_router.cli.proxyctl.WRAPPED_TIMEOUT", 1.0)
+    routed(env)
+    r = imr(env, "statusline", "--wrap", your_status_line(tmp_path, body), inp=CLAUDE_JSON)
+    assert r.code == 0
+    assert r.out.splitlines() == ["imr · haiku · trivial 0.03 · general knowledge"]
 
 
 # ---------------------------------------------------------------------------------- the proxy
@@ -752,6 +810,46 @@ def test_setup_unattended_saves_the_profile_and_adds_nothing_unasked(env):
     assert not (Path(env["HOME"]) / ".zshrc").exists()
 
 
+def test_setup_shows_the_five_prompts_at_once_from_stored_scores(env, monkeypatch):
+    # The pinned model's scores are stored with the samples: setup never loads the model to show them,
+    # so the screen never sits still looking as if it waits for you to type.
+    def no_model(*a, **k):
+        raise AssertionError("setup loaded the model")
+
+    monkeypatch.setattr("intelligent_model_router.router.load_engine", no_model)
+    r = imr(env, "setup", "--yes", "--profile", "balanced", "--no-download")
+    assert r.code == 0, r.err
+    rows = r.out.split("A test on five prompts", 1)[1].splitlines()[1:6]
+    assert [row.split()[0] for row in rows] == ["haiku", "sonnet", "sonnet", "opus", "fable"]
+    assert rows[0].split()[1:3] == ["trivial", "0.05"]
+
+
+def test_the_sample_prompts_cover_every_model_of_the_default_profile():
+    from intelligent_model_router.cli.setup import SAMPLE_SCORES, SAMPLES
+    from intelligent_model_router.engine.source import DEFAULT_REVISION
+    from intelligent_model_router.router import Router
+
+    assert set(SAMPLE_SCORES) == {DEFAULT_REVISION}
+    assert list(SAMPLE_SCORES[DEFAULT_REVISION]) == list(SAMPLES)
+    routes = Router({"profile": "balanced"}, engine=_stored_engine()).route_many(list(SAMPLES))
+    assert {r.model for r in routes} == {"haiku", "sonnet", "opus", "fable"}
+
+
+def _stored_engine():
+    from intelligent_model_router.cli.setup import SAMPLE_SCORES, StoredScores
+    from intelligent_model_router.engine.source import DEFAULT_REVISION
+
+    return StoredScores(SAMPLE_SCORES[DEFAULT_REVISION])
+
+
+def test_setup_scores_a_model_of_your_own_live(env, tmp_path):
+    # A model folder of your own has no stored scores: the prompts are scored by it (here the stand-in).
+    imr(env, "config", "set", "model_source.path", str(tmp_path))
+    r = imr(env, "setup", "--yes", "--no-statusline", "--no-alias")
+    assert r.code == 0, r.err
+    assert "A test on five prompts" in r.out
+
+
 def test_setup_refuses_to_ask_without_a_terminal(env):
     closed = io.StringIO()
     closed.close()
@@ -799,15 +897,46 @@ def test_setup_custom_checks_tiers_and_saves_them(env):
     assert [t["model"] for t in saved["tiers"]] == ["haiku", "sonnet", "opus"]
 
 
-def test_setup_never_replaces_your_own_status_line(env):
+def test_setup_leaves_your_own_status_line_unless_asked(env):
     path = claude_settings(env)
     path.parent.mkdir(parents=True)
     mine = {"statusLine": {"type": "command", "command": "~/bin/my-status"}, "theme": "dark"}
     path.write_text(json.dumps(mine), encoding="utf-8")
-    r = imr(env, "setup", "--yes", "--statusline", "--no-alias")
+    r = imr(env, "setup", "--yes", "--no-alias")
     assert r.code == 0
     assert json.loads(path.read_text(encoding="utf-8")) == mine
-    assert "your own status line" in r.out
+    assert "your own status line" in r.out and "--statusline" in r.out
+
+
+def test_setup_wraps_your_own_status_line_and_uninstall_puts_it_back(env):
+    path = claude_settings(env)
+    path.parent.mkdir(parents=True)
+    mine = {
+        "statusLine": {"type": "command", "command": "bash ~/.claude/my status.sh", "padding": 2},
+        "theme": "dark",
+    }
+    path.write_text(json.dumps(mine), encoding="utf-8")
+    r = imr(env, "setup", "--yes", "--statusline", "--no-alias")
+    assert r.code == 0, r.err
+    line = json.loads(path.read_text(encoding="utf-8"))["statusLine"]
+    assert is_our_status_line(line) and wrapped_status_line(line) == "bash ~/.claude/my status.sh"
+    assert line["padding"] == 2
+    assert imr(env, "setup", "--yes", "--statusline", "--no-alias").code == 0  # never wrapped twice
+    assert json.loads(path.read_text(encoding="utf-8"))["statusLine"] == line
+
+    assert imr(env, "uninstall-hooks").code == 0
+    assert json.loads(path.read_text(encoding="utf-8")) == mine
+
+
+def test_setup_asks_before_wrapping_your_own_status_line(env):
+    path = claude_settings(env)
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"statusLine": {"type": "command", "command": "my-status"}}), encoding="utf-8")
+    # profile 2, mode 1, wrap the status line: yes, alias: no
+    r = imr(env, "setup", inp="2\n1\ny\nn\n")
+    assert r.code == 0, r.err
+    assert "asks for, not the one" in r.out
+    assert wrapped_status_line(json.loads(path.read_text(encoding="utf-8"))["statusLine"]) == "my-status"
 
 
 def test_setup_keeps_other_claude_settings_and_a_backup(env):
@@ -829,6 +958,11 @@ def test_is_our_status_line():
     assert not is_our_status_line({"command": "imr status"})
     assert not is_our_status_line("imr statusline")
     assert not is_our_status_line(None)
+    wrapped = {"command": "/usr/local/bin/imr statusline --wrap 'bash ~/s.sh'"}
+    assert is_our_status_line(wrapped) and wrapped_status_line(wrapped) == "bash ~/s.sh"
+    assert wrapped_status_line({"command": "/usr/local/bin/imr statusline"}) is None
+    assert not is_our_status_line({"command": "~/bin/my-status --wrap 'imr statusline'"})
+    assert not is_our_status_line({"command": "imr statusline --wrap 'unclosed"})
 
 
 def test_rc_file_per_shell(tmp_path):

@@ -14,10 +14,9 @@ imr claude                                # Claude Code, routed
 
 `imr setup` asks a few things (a profile, how to route, whether to show the routed model in Claude
 Code's status bar, and whether `claude` should mean `imr claude` in your shell), downloads the model
-(about 840 MB, once) and routes five sample prompts with your new settings so you can see what it
-will do. It
-changes nothing outside imr's own files without asking, and never replaces a status line you already
-have. `imr setup --yes` takes the defaults without asking.
+(about 840 MB, once) and shows where five sample prompts would go with your new settings. It changes
+nothing outside imr's own files without asking. `imr setup --yes` takes the defaults without asking and
+leaves a status line of your own as it is.
 
 `imr claude` takes every option Claude Code does (`imr claude --resume`, `imr claude -p "fix it"`).
 Claude Code's own subcommands (`imr claude mcp list`, `imr claude update`) go straight through.
@@ -36,6 +35,12 @@ imr · opus · hard 0.71 · debugging
 
 the model this prompt went to, how hard it scored (0 to 1) and its type. After a fallback the model
 reads `opus (fable busy)` or `opus (fable unavailable)`; when pinned, `opus (pinned)`.
+
+Claude Code's own model name (in its header, and in a status line of your own) is the model it asked
+for, not the one that answered: a prompt routed to Haiku still shows Opus there. If you have your own
+status line, `imr setup` offers to wrap it (`imr setup --statusline` does it without asking): your
+script runs as before, given the model that answered, and imr's line is added under it. Your script is
+not changed, and `imr uninstall-hooks` puts the setting back as it was.
 
 ## While you work
 

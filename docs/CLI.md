@@ -780,8 +780,12 @@ imr download
 The line for Claude Code's status bar (reads its JSON on stdin).
 
 ```
-imr statusline
+imr statusline [--wrap COMMAND]
 ```
+
+| Argument | What it does |
+|---|---|
+| `--wrap COMMAND` | your own status line command: it is run with the model that answered, and imr's line is added under its output (imr setup --statusline sets this up) |
 
 ### `imr uninstall-hooks`
 

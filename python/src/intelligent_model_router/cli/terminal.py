@@ -79,6 +79,7 @@ class Terminal:
     # ------------------------------------------------------------------------------- line mode
 
     def _line(self, prompt: str) -> str:
+        _drop_typed_ahead(self.inp)
         self.out.write(prompt)
         self.out.flush()
         line = self.inp.readline()
@@ -114,6 +115,7 @@ class Terminal:
 
     def _menu(self, question: str, options: Sequence[Option], default: int) -> int:
         chosen = default
+        _drop_typed_ahead(self.inp)
         hint = self.style.dim("↑↓ to move, Enter to choose")
         self.out.write(f"{self.style.bold('?')} {question}  {hint}\n")
         self.out.write("\x1b[?25l")  # hide the cursor while the menu is drawn
@@ -163,6 +165,25 @@ def _is_tty(stream: TextIO) -> bool:
         return bool(isatty and isatty())
     except ValueError:  # a closed stream
         return False
+
+
+def _drop_typed_ahead(stream: TextIO) -> None:
+    """Throw away keys typed before a question was shown, so text typed while imr was busy (loading,
+    downloading) never answers it. Only in a terminal: piped answers are given in advance on purpose."""
+    if not _is_tty(stream):
+        return
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            while msvcrt.kbhit():  # type: ignore[attr-defined]
+                msvcrt.getwch()  # type: ignore[attr-defined]
+        else:
+            import termios
+
+            termios.tcflush(stream.fileno(), termios.TCIFLUSH)
+    except (ImportError, OSError, ValueError):
+        pass  # nothing to drop, or no way to; the question is still asked
 
 
 def _raw_keys_available() -> bool:

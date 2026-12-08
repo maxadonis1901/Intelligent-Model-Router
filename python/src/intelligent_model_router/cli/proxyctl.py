@@ -83,6 +83,12 @@ def register(sub: argparse._SubParsersAction) -> None:
     p.set_defaults(run=status)
 
     p = sub.add_parser("statusline", help="the line for Claude Code's status bar (reads its JSON on stdin)")
+    p.add_argument(
+        "--wrap",
+        metavar="COMMAND",
+        help="your own status line command: it is run with the model that answered, and imr's line "
+        "is added under its output (imr setup --statusline sets this up)",
+    )
     p.set_defaults(run=statusline)
 
     p = sub.add_parser("proxy", help="start, stop or run the local proxy Claude Code talks to")
@@ -332,39 +338,110 @@ def _switches(ctx: Ctx, control) -> None:
         ctx.say(ctx.style.warn(f"Pinned to {control.pin} (imr unpin to route again)."))
 
 
+WRAPPED_TIMEOUT = 5.0  # seconds your own status line may take before only imr's line is shown
+
+
 def statusline(ctx: Ctx, args: argparse.Namespace) -> int:
-    """For Claude Code's statusLine setting. Always prints one line and exits 0: a status bar that
-    errors would be worse than one that says less."""
+    """For Claude Code's statusLine setting. Always prints imr's line and exits 0: a status bar that
+    errors would be worse than one that says less.
+
+    With --wrap, your own status line command runs first with Claude Code's JSON, its model's name
+    changed to the model that answered (Claude Code only knows the one it asked for), and its output
+    is printed above imr's line."""
+    raw = ""
+    if not ctx.interactive:
+        try:
+            raw = ctx.inp.read(1_000_000)
+        except (OSError, ValueError):
+            raw = ""
     try:
-        line = _statusline(ctx)
+        info = json.loads(raw) if raw.strip() else {}
+    except ValueError:
+        info = {}
+    if not isinstance(info, dict):
+        info = {}
+    try:
+        line, entry = _statusline(ctx, info.get("session_id"))
     except Exception:  # noqa: BLE001 - never break Claude Code's status bar
-        line = "imr"
+        line, entry = "imr", None
+    if args.wrap:
+        try:
+            yours = _run_your_status_line(ctx, args.wrap, _with_routed_model(raw, info, entry))
+        except Exception:  # noqa: BLE001 - same: your line is left out, imr's is still shown
+            yours = None
+        if yours:
+            ctx.say(yours)
     ctx.say(line)
     return 0
 
 
-def _statusline(ctx: Ctx) -> str:
-    session = None
-    if not ctx.interactive:
-        try:
-            raw = ctx.inp.read(1_000_000)
-            info = json.loads(raw) if raw.strip() else {}
-            session = info.get("session_id") if isinstance(info, dict) else None
-        except ValueError:
-            session = None
+def _statusline(ctx: Ctx, session: object) -> tuple[str, dict | None]:
+    """imr's line, and this session's last route when routing decided it."""
     data = _status_file(ctx)
     if not data or not data.get("running"):
-        return "imr · proxy not running"
+        return "imr · proxy not running", None
     _, control = _control(ctx)
     if not control.enabled:
-        return "imr off"
+        return "imr off", None
     sessions = data.get("sessions") or {}
-    entry = sessions.get(session) if session else None
+    entry = sessions.get(session) if isinstance(session, str) else None
     if entry is None and len(sessions) == 1:
         entry = next(iter(sessions.values()))  # one session: it is this one
-    if entry is None:
-        return f"imr · pinned {control.pin}" if control.pin else "imr · waiting for a prompt"
-    return str(entry.get("line") or "imr")
+    if not isinstance(entry, dict):
+        return (f"imr · pinned {control.pin}" if control.pin else "imr · waiting for a prompt"), None
+    return str(entry.get("line") or "imr"), entry
+
+
+def _with_routed_model(raw: str, info: dict, entry: dict | None) -> str:
+    """Claude Code's JSON for your own status line, naming the model that answered. Unchanged when
+    imr did not choose it: the proxy is not running, routing is off, or shadow mode only watched."""
+    if not entry or entry.get("shadow"):
+        return raw
+    model, shown = entry.get("model"), info.get("model")
+    if not isinstance(model, str) or not model or not isinstance(shown, dict):
+        return raw
+    name = model[:1].upper() + model[1:] if model.isalpha() else model
+    return json.dumps({**info, "model": {**shown, "display_name": name}})
+
+
+def _run_your_status_line(ctx: Ctx, command: str, stdin: str) -> str | None:
+    """Your own status line's output, or None if it failed, printed nothing or took too long."""
+    bash = shutil.which("bash", path=ctx.env.get("PATH")) if os.name != "nt" else None
+    try:
+        proc = subprocess.Popen(
+            [bash, "-c", command] if bash else command,
+            shell=not bash,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            env=dict(ctx.env),
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            start_new_session=os.name != "nt",  # so a timeout stops everything it started
+        )
+    except OSError:
+        return None
+    try:
+        out, _ = proc.communicate(stdin, timeout=WRAPPED_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        _stop(proc)
+        return None
+    out = out.rstrip("\n")
+    return out if proc.returncode == 0 and out.strip() else None
+
+
+def _stop(proc: subprocess.Popen) -> None:
+    try:
+        if os.name != "nt":
+            import signal
+
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:
+            proc.kill()
+        proc.communicate(timeout=1)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
 
 
 # ------------------------------------------------------------------------------- start and stop

@@ -618,3 +618,21 @@ Code; here that is `imr claude …`, and `imr run` is one prompt for any tool. `
   every request it makes); their warnings still show.
 - **`imr claude --version` and `--help` go straight to Claude Code**, like its subcommands: no proxy
   is started for them.
+
+### The library: what the first setup by hand showed (2026-12-07)
+
+- **Setup's five sample prompts are shown from stored scores**, the pinned model's own scores for
+  them, so the table appears at once, before or without the download. A pause while the model scored
+  them read as a prompt for input. A test checks the stored scores against the real model; a model of
+  your own (`model_source.path`, another repo or revision) is still scored live.
+- **The samples cover every model of the default profile** (Haiku, Sonnet, Opus, Fable), checked by a
+  test.
+- **Keys typed before a question is shown are dropped** (in a terminal only), so text typed while
+  imr was busy never answers the next question. Piped answers are kept: they are given in advance on
+  purpose.
+- **A status line of your own can be wrapped.** Claude Code's model name is the one it asked for, so
+  a routed prompt still showed Opus in a status line of the user's own. `imr statusline --wrap CMD`
+  runs that command with the model that answered (left as it is when imr did not choose it: proxy
+  not running, routing off, shadow mode), then prints imr's line; a command that fails, prints
+  nothing or takes over 5 s is left out and imr's line still shows. Setup asks before wrapping;
+  `--yes` alone leaves your line alone; `imr uninstall-hooks` restores the setting exactly.
