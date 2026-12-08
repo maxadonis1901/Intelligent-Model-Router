@@ -1,6 +1,6 @@
 # Runbook: label, train, upload, try the proxy
 
-Eight commands, all run by the owner, in this order (section 11, the comparison, is optional). Each is safe to stop (Ctrl-C, shutdown, lost
+Eight commands, all run by the owner, in this order. Each is safe to stop (Ctrl-C, shutdown, lost
 network) and is continued by running the same command again. Keys live in `.env` only; never paste
 them anywhere else.
 
@@ -233,48 +233,3 @@ The first release:
 
 Every later release: raise `__version__` and the plugin's version in
 `integrations/claude-code/.claude-plugin/plugin.json` (a test keeps them equal), push, then step 5.
-
-## 11. Compare laya with other scorers: `./start_comparison.sh` (this laptop, optional)
-
-How well does each scorer tell easy prompts from hard ones? laya and four free baselines (prompt
-length, random, TF-IDF ridge) against jev (TypeSafe System One), gpt-6-luna (the OpenAI Decisions
-API), Claude Opus 5.5 and GPT-6.2 Sol asked directly with one rubric, and the two v4 judges. The
-prompts: the 1,706 EmbedLLM test questions not in our dataset (real difficulty known) and 200 of our
-labelled test prompts. The judges score the exam questions only; they made the labels of ours.
-
-Keys in `.env` (repo root, never committed), only for the providers you run: `ANTHROPIC_API_KEY`,
-`OPENAI_API_KEY`, `TYPESAFE_API_KEY` (the jev key). One per line, `NAME=value`, no quotes or spaces.
-
-```sh
-./test_comparison.sh                    # is it ready? an easy and a hard prompt to every scorer; a few cents
-./test_comparison.sh --skip openai      # the same, leaving a provider out
-```
-
-Each scorer prints OK (it answered and put the hard prompt higher), WARN (it answered, but not in
-that order) or FAIL with the reason: a missing key, a refused key or model, no credit, the network.
-Nothing is saved. Fix every FAIL and run it again until it says Ready.
-
-```sh
-./start_comparison.sh plan              # what it would ask and roughly cost; free
-./start_comparison.sh --limit 5         # a trial: 5 prompts of each set per scorer, a few cents
-./start_comparison.sh plan              # the estimate again, now from the trial's real costs
-./start_comparison.sh                   # everything; shows the plan and asks once before spending
-./start_comparison.sh --skip openai     # leave out every OpenAI scorer (also: anthropic, typesafe,
-                                        # or names: jev, luna, opus, gpt, judge-claude, judge-openai)
-./start_comparison.sh status            # answers saved and dollars spent; free
-./start_comparison.sh report            # write docs/COMPARISON-REPORT.md again; free
-```
-
-The first estimate is about $24: Anthropic about $12, OpenAI about $12, TypeSafe about two cents.
-Spend caps per provider, in dollars, in `.env`: `IMR_COMPARE_CAP_ANTHROPIC` (default 15),
-`IMR_COMPARE_CAP_OPENAI` (15), `IMR_COMPARE_CAP_TYPESAFE` (2). Before each batch of 25 the batch's
-cost is estimated; a batch that could pass the cap is not sent, and that provider's remaining scorers
-are skipped while the others go on. Answers are saved every 25 prompts in `artifacts/compare/`; run it
-again to continue, nothing is paid twice. The report is written after every run.
-
-Stops: 4 a provider down for an hour, 6 out of credits, 7 a spend cap reached (raise it in `.env`),
-12 a key missing or refused (fix it, or `--skip` that provider), 130 Ctrl-C. Each is continued by
-running the same command again.
-
-Not compared: RouteLLM, NVIDIA's prompt task and complexity classifier, Arch-Router and
-semantic-router. They run locally for free and can be added later.

@@ -10,8 +10,6 @@ All notable changes to Intelligent Model Router. The format follows
 
 - A website: a live funnel of prompts through IMR-MODEL to Haiku, Sonnet, Opus and Fable, what
   happens to one prompt, the 24 kinds of work, a bill calculator and the results.
-- `./start_comparison.sh` and `./test_comparison.sh`: the scoring model against free baselines, other
-  routers and the judges, on exam questions with known difficulty and on our own test prompts.
 - `./publish_model.sh --card-only`: rebuild the Hugging Face model card and upload it with its banner,
   never the weights.
 - A code of conduct, a changelog, a notice file, issue and pull request templates, and Dependabot.
