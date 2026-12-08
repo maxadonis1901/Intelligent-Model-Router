@@ -4,321 +4,437 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'">
-<title>imr · Every prompt to the right Claude model</title>
-<meta name="description" content="imr scores every prompt on your machine and sends it to Haiku, Sonnet, Opus or Fable. Easy prompts stop paying Opus prices. Two commands to start.">
+<title>imr: every prompt to the right Claude model</title>
+<meta name="description" content="imr scores every prompt on your machine and sends it to Haiku, Sonnet, Opus or Fable. Easy prompts stop paying Opus prices. Three commands to start.">
 <meta property="og:title" content="imr: every prompt to the right Claude model">
 <meta property="og:description" content="A small local model reads each prompt and picks the model it needs. The balanced profile costs 29% less than sending everything to Opus.">
 <meta property="og:image" content="https://sherwinvishesh.github.io/Intelligent-Model-Router/assets/social.png">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#060818">
+<meta name="theme-color" content="#000000">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-<link rel="preload" href="assets/fonts/unbounded.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/anton.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/work-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/site.css">
 <script src="assets/site.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
-<div class="heatbar" aria-hidden="true"></div>
+<div class="progress" aria-hidden="true"></div>
 
-<header class="nav">
-  <a class="brand" href="#top" aria-label="imr home">
-    <img src="assets/icon.svg" alt="" width="28" height="28">
-    <span>imr</span>
-  </a>
+<header class="top">
+  <a class="mark" href="#top">imr</a>
   <nav aria-label="Sections">
-    <a href="#try">Try it</a>
-    <a href="#save">Savings</a>
-    <a href="#proof">Results</a>
-    <a href="#tools">Works with</a>
+    <a href="#how">How it works</a>
+    <a class="opt" href="#save">Profiles</a>
+    <a class="opt" href="#proof">Proof</a>
+    <a class="opt" href="#install">Install</a>
     <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a>
   </nav>
-  <a class="btn btn-small magnetic" href="#install">Install</a>
 </header>
 
 <main id="main">
 
-<!-- HERO -->
-<section class="hero" id="top">
-  <canvas class="router" aria-hidden="true"></canvas>
-  <div class="hero-copy">
-    <p class="kicker"><span class="dot"></span>For Claude Code and every tool that speaks the API</p>
-    <h1 class="split">Stop paying Opus prices for&nbsp;<span class="typo">“fix&nbsp;the&nbsp;typo”</span></h1>
-    <p class="lede">imr reads every prompt on your machine and sends it to the model it needs. Easy ones go to Haiku. The hard ones go to Fable. You just keep typing.</p>
-    <div class="cta-row">
-      <button class="cmd magnetic" type="button" data-copy="pipx install intelligent-model-router">
-        <span class="prompt">$</span> pipx install intelligent-model-router
-        <span class="copied" aria-live="polite">Copy</span>
-      </button>
-      <a class="btn btn-ghost" href="#try">See it route</a>
-    </div>
-    <ul class="hero-facts">
-      <li><b data-count="29" data-suffix="%">29%</b> cheaper than all-Opus, on the balanced profile</li>
-      <li><b>0</b> prompts leave your machine to be scored</li>
-      <li><b data-count="2">2</b> commands to start</li>
-    </ul>
+<section class="hero" id="top" aria-labelledby="hero-title">
+  <h1 id="hero-title" aria-label="Don’t pay Opus for the easy prompts">
+    <span class="l1">Don’t pay Opus</span>
+    <span class="l2"><span class="for">for</span><span class="slot" data-ui aria-hidden="true"><span class="slot-in m-haiku" data-p="rename the variable usr to user in auth.py" data-m="Haiku 0.04"></span></span></span>
+  </h1>
+  <div class="hero-foot">
+    <p class="lead">imr scores every prompt on your machine and sends it to the cheapest Claude model that does it well. On the balanced profile you pay 71% of the all-Opus bill.</p>
+    <a class="btn" href="#install">Install imr</a>
   </div>
-  <div class="lanes-legend" aria-hidden="true">
-    <span class="l-haiku">Haiku</span><span class="l-sonnet">Sonnet</span><span class="l-opus">Opus</span><span class="l-fable">Fable</span>
+
+  <div class="flow" id="flow">
+    <div class="flow-top">
+      <div class="tabs" role="radiogroup" aria-label="Profile the live router uses">
+        <button class="tab" type="button" role="radio" aria-checked="false" tabindex="-1" data-p="best-quality">Best quality</button>
+        <button class="tab" type="button" role="radio" aria-checked="true" tabindex="0" data-p="balanced">Balanced</button>
+        <button class="tab" type="button" role="radio" aria-checked="false" tabindex="-1" data-p="save-money">Save money</button>
+        <button class="tab" type="button" role="radio" aria-checked="false" tabindex="-1" data-p="max-savings">Max savings</button>
+      </div>
+      <p class="meter"><span class="meter-n">71%</span> <span class="meter-t">of the all-Opus bill on this profile</span></p>
+    </div>
+    <div class="stage" data-ui>
+      <canvas class="router" aria-hidden="true"></canvas>
+      <p class="readout" aria-hidden="true"><span class="ro-p">what are my upcoming tasks</span><span class="ro-m"><span class="ro-t">agent and tools</span>, scored <span class="ro-s">0.01</span>, sent to <b class="ro-k m-haiku">Haiku</b></span></p>
+      <ol class="lanes" aria-label="Where prompts go on this profile">
+        <li class="lane k-haiku"><b>Haiku</b><span class="lane-s"><span class="lane-pc">19%</span><span class="lane-of"> of prompts</span></span><small><span class="lane-n">0</span> routed here, 1/40 the price of Opus</small></li>
+        <li class="lane k-sonnet"><b>Sonnet</b><span class="lane-s"><span class="lane-pc">41%</span><span class="lane-of"> of prompts</span></span><small><span class="lane-n">0</span> routed here, half the price of Opus</small></li>
+        <li class="lane k-opus"><b>Opus</b><span class="lane-s"><span class="lane-pc">30%</span><span class="lane-of"> of prompts</span></span><small><span class="lane-n">0</span> routed here, the price of Opus</small></li>
+        <li class="lane k-fable"><b>Fable</b><span class="lane-s"><span class="lane-pc">10%</span><span class="lane-of"> of prompts</span></span><small><span class="lane-n">0</span> routed here, twice the price of Opus</small></li>
+      </ol>
+    </div>
+    <p class="flow-note">Every dot is a prompt. They pour through laya, which scores each one, and the profile sends it down a lane. The stream is a simulation of an even mix of prompts on the real profile splits; the labelled ones carry the score the real model gave them. Move your pointer over the funnel to push prompts around.</p>
+  </div>
+
+  <div class="ticker" role="region" aria-label="Twenty prompts, the score laya gives each, and where the balanced profile sends it">
+    <ul class="ticker-track">
+      <li><span class="tk-p">hi</span><span class="tk-s">0.00</span><span class="tk-m m-haiku">Haiku</span></li>
+      <li><span class="tk-p">Find and fix the data race in this lock-free queue; it only shows up under heavy load on ARM</span><span class="tk-s">0.95</span><span class="tk-m m-fable">Fable</span></li>
+      <li><span class="tk-p">what are my upcoming tasks</span><span class="tk-s">0.01</span><span class="tk-m m-haiku">Haiku</span></li>
+      <li><span class="tk-p">Why does my React component re-render every time the parent’s state changes?</span><span class="tk-s">0.53</span><span class="tk-m m-sonnet">Sonnet</span></li>
+      <li><span class="tk-p">translate ‘good morning, see you soon’ into Spanish</span><span class="tk-s">0.04</span><span class="tk-m m-haiku">Haiku</span></li>
+      <li><span class="tk-p">Prove that there are infinitely many primes of the form 4k+3</span><span class="tk-s">0.73</span><span class="tk-m m-opus">Opus</span></li>
+      <li><span class="tk-p">fix the typo in the README: it says ‘recieve’</span><span class="tk-s">0.07</span><span class="tk-m m-haiku">Haiku</span></li>
+      <li><span class="tk-p">Write a SQL query for the top 3 customers by revenue in each region</span><span class="tk-s">0.58</span><span class="tk-m m-sonnet">Sonnet</span></li>
+      <li><span class="tk-p">set a timer for 10 minutes</span><span class="tk-s">0.01</span><span class="tk-m m-haiku">Haiku</span></li>
+      <li><span class="tk-p">Design a sharded, multi-region rate limiter that stays correct under clock skew</span><span class="tk-s">0.98</span><span class="tk-m m-fable">Fable</span></li>
+      <li><span class="tk-p">What is the capital of Australia?</span><span class="tk-s">0.02</span><span class="tk-m m-haiku">Haiku</span></li>
+      <li><span class="tk-p">Refactor this 600-line Express server into modules with dependency injection</span><span class="tk-s">0.89</span><span class="tk-m m-opus">Opus</span></li>
+      <li><span class="tk-p">Write a haiku about autumn rain.</span><span class="tk-s">0.12</span><span class="tk-m m-haiku">Haiku</span></li>
+      <li><span class="tk-p">Fix the failing test in utils/date.py: it expects UTC but gets local time</span><span class="tk-s">0.41</span><span class="tk-m m-sonnet">Sonnet</span></li>
+      <li><span class="tk-p">thanks, that worked!</span><span class="tk-s">0.00</span><span class="tk-m m-haiku">Haiku</span></li>
+      <li><span class="tk-p">Derive the evidence lower bound for a hierarchical VAE with a learned prior</span><span class="tk-s">0.98</span><span class="tk-m m-fable">Fable</span></li>
+      <li><span class="tk-p">Write a Python function that removes duplicates from a list and keeps the order</span><span class="tk-s">0.13</span><span class="tk-m m-haiku">Haiku</span></li>
+      <li><span class="tk-p">Explain the difference between a process and a thread</span><span class="tk-s">0.12</span><span class="tk-m m-haiku">Haiku</span></li>
+      <li><span class="tk-p">Prove or refute: every bounded operator on a separable Hilbert space has a closed invariant subspace</span><span class="tk-s">0.98</span><span class="tk-m m-fable">Fable</span></li>
+      <li><span class="tk-p">Summarize in one sentence: the meeting moved to Thursday because two people were out sick</span><span class="tk-s">0.09</span><span class="tk-m m-haiku">Haiku</span></li>
+    </ul>
   </div>
 </section>
 
-<!-- TICKER -->
-<div class="ticker" aria-label="Prompts and where they went">
-  <div class="ticker-track">
-    <span class="t-haiku">what are my upcoming tasks <i>haiku 0.01</i></span>
-    <span class="t-haiku">rename usr to user in auth.py <i>haiku 0.04</i></span>
-    <span class="t-sonnet">write a unit test for parse_date <i>sonnet 0.36</i></span>
-    <span class="t-sonnet">why does my React component re-render? <i>sonnet 0.43</i></span>
-    <span class="t-opus">rate-limit the login endpoint <i>opus 0.68</i></span>
-    <span class="t-opus">multi-tenant row level security, no downtime <i>opus 0.84</i></span>
-    <span class="t-fable">a sharded, multi-region rate limiter <i>fable 0.95</i></span>
-    <span class="t-fable">prove this lock-free queue is linearizable <i>fable 0.91</i></span>
-  </div>
-</div>
-
-<!-- TRY IT -->
 <section class="try" id="try" aria-labelledby="try-title">
-  <div class="sec-head">
-    <h2 id="try-title">Pick a prompt. Watch it route.</h2>
-    <p>Real answers from the real model, with the balanced profile. Every score is 0 to 1: how hard the prompt is next to a broad mix of others.</p>
+  <h2 id="try-title" class="rise">Where would yours go?</h2>
+  <p class="intro rise">Eight real prompts, scored by the real model on the balanced profile. Pick one, or type your own and get the command that scores it on your machine.</p>
+  <div class="line rise" data-ui>
+    <span class="pr" aria-hidden="true">›</span>
+    <label class="sr" for="prompt">Prompt</label>
+    <input id="prompt" class="line-in" type="text" value="add rate limiting to the login endpoint so brute force attempts get blocked" spellcheck="false" autocomplete="off">
   </div>
-  <div class="console">
-    <div class="picks" role="radiogroup" aria-label="Sample prompts"></div>
-    <div class="readout" aria-live="polite">
-      <div class="read-prompt"><span class="caret">›</span> <span class="typed"></span></div>
-      <div class="gauge">
-        <div class="gauge-scale">
-          <span class="zone z-haiku">Haiku</span><span class="zone z-sonnet">Sonnet</span><span class="zone z-opus">Opus</span><span class="zone z-fable">Fable</span>
+  <div class="answer" data-m="opus">
+    <div class="scale rise" data-ui aria-hidden="true">
+      <span class="z z-haiku">Haiku</span><span class="z z-sonnet">Sonnet</span><span class="z z-opus">Opus</span><span class="z z-fable">Fable</span>
+      <span class="needle"><span class="nv">0.68</span></span>
+    </div>
+    <div class="answer-body">
+      <div class="result rise" aria-live="polite">
+        <dl class="rows">
+          <div><dt>Type</dt><dd><span class="v-type">security</span>, <span class="v-sure">88</span>% sure</dd></div>
+          <div><dt>Score</dt><dd><span class="v-score">0.68</span> of 1</dd></div>
+          <div><dt>Goes to</dt><dd><span class="chip v-model">Opus</span></dd></div>
+          <div><dt>Effort</dt><dd class="v-effort">high</dd></div>
+        </dl>
+        <div class="own">
+          <p>That one is not in the samples. Score it on your machine:</p>
+          <p class="own-line"><code class="own-cmd">imr route "…"</code> <button class="tbtn copy" type="button" data-copy-from=".own-cmd">Copy</button></p>
         </div>
-        <div class="gauge-track"><div class="gauge-fill"></div><div class="gauge-needle"><span class="needle-val">0.00</span></div></div>
-        <div class="gauge-ticks"><span>0</span><span>0.2</span><span>0.6</span><span>0.9</span><span>1</span></div>
       </div>
-      <dl class="verdict">
-        <div><dt>Type</dt><dd class="v-type">–</dd></div>
-        <div><dt>Sure of the type</dt><dd class="v-sure">–</dd></div>
-        <div><dt>Goes to</dt><dd class="v-model">–</dd></div>
-        <div><dt>Effort</dt><dd class="v-effort">–</dd></div>
-      </dl>
-      <p class="why"></p>
+      <div class="picks rise">
+        <p>Or pick one of these:</p>
+        <ul>
+          <li><button class="tbtn pick" type="button" data-i="0" aria-pressed="false">what are my upcoming tasks</button></li>
+          <li><button class="tbtn pick" type="button" data-i="1" aria-pressed="false">rename usr to user</button></li>
+          <li><button class="tbtn pick" type="button" data-i="2" aria-pressed="false">a unit test for parse_date</button></li>
+          <li><button class="tbtn pick" type="button" data-i="3" aria-pressed="false">why React re-renders</button></li>
+          <li><button class="tbtn pick" type="button" data-i="4" aria-pressed="true">rate limiting the login</button></li>
+          <li><button class="tbtn pick" type="button" data-i="5" aria-pressed="false">multi-tenant Postgres</button></li>
+          <li><button class="tbtn pick" type="button" data-i="6" aria-pressed="false">a sharded rate limiter</button></li>
+          <li><button class="tbtn pick" type="button" data-i="7" aria-pressed="false">a lock-free queue proof</button></li>
+        </ul>
+      </div>
     </div>
   </div>
 </section>
 
-<!-- SAVINGS -->
-<section class="save" id="save" aria-labelledby="save-title">
-  <div class="sec-head">
-    <h2 id="save-title">Choose how much you save</h2>
-    <p>Four built-in profiles. Each one is a split of a broad mix of prompts, easiest first. Cost is shown against sending every prompt to Opus, at list prices.</p>
+<section class="how" id="how" aria-labelledby="how-title">
+  <div class="how-head">
+    <h2 id="how-title" class="rise">What happens to one prompt</h2>
+    <p class="rise">Four steps, all before the request leaves your machine. Watch a real prompt go through them, then the next.</p>
   </div>
-  <div class="profiles" role="tablist" aria-label="Profiles">
-    <button role="tab" data-p="best-quality" aria-selected="false">Best quality</button>
-    <button role="tab" data-p="balanced" aria-selected="true">Balanced</button>
-    <button role="tab" data-p="save-money" aria-selected="false">Save money</button>
-    <button role="tab" data-p="max-savings" aria-selected="false">Max savings</button>
+  <div class="pipe r2 r3 r4">
+    <div class="track" aria-hidden="true"><i></i></div>
+    <ol class="steps">
+      <li class="step st-1">
+        <h3><span class="sn">1</span> You type</h3>
+        <div class="box b-type" data-ui><p class="typed">Why does my React component re-render every time the parent’s state changes?</p></div>
+        <p class="sc">In Claude Code, Codex, aider or your own script. Nothing about how you work changes.</p>
+      </li>
+      <li class="step st-2">
+        <h3><span class="sn">2</span> laya reads it</h3>
+        <div class="box b-read" data-ui>
+          <span class="scan" aria-hidden="true"></span>
+          <dl>
+            <div><dt>Type</dt><dd class="pp-type">debugging</dd></div>
+            <div><dt>Sure</dt><dd class="pp-sure">96%</dd></div>
+            <div><dt>Score</dt><dd class="pp-score">0.43</dd></div>
+          </dl>
+        </div>
+        <p class="sc">A small model on your machine names the kind of work, one of 24, and scores how hard it is from 0 to 1. No GPU needed, and nothing is sent anywhere to do it.</p>
+      </li>
+      <li class="step st-3">
+        <h3><span class="sn">3</span> Your profile picks</h3>
+        <div class="box b-pick" data-ui>
+          <div class="mini" aria-hidden="true"><i class="z-haiku"></i><i class="z-sonnet"></i><i class="z-opus"></i><i class="z-fable"></i><span class="mneedle"></span></div>
+          <p class="pick-why"><span class="pp-band">0.43 is between 0.20 and 0.60</span>, so <b class="pp-model chip m-sonnet">Sonnet</b></p>
+        </div>
+        <p class="sc">A profile cuts the scale into bands, one per model; this one is balanced. Rules for a type sit on top: on balanced, security never goes below Sonnet.</p>
+      </li>
+      <li class="step st-4">
+        <h3><span class="sn">4</span> The proxy swaps one line</h3>
+        <div class="box b-json" data-ui>
+<pre><code>POST /v1/messages
+{
+  "model":
+    <s class="was">"claude-opus-5-5"</s>
+    <span class="now m-sonnet">"claude-sonnet-5-5"</span>,
+  "messages": [ … ]
+}</code></pre>
+        </div>
+        <p class="sc">A proxy on 127.0.0.1 changes the model and nothing else, then streams the answer back. Your tool asked for Opus and never knows. When the pick is the model it asked for, nothing changes.</p>
+      </li>
+    </ol>
   </div>
-  <div class="mixer">
-    <div class="mix-bar" aria-hidden="true">
-      <div class="seg s-haiku"><span></span></div><div class="seg s-sonnet"><span></span></div><div class="seg s-opus"><span></span></div><div class="seg s-fable"><span></span></div>
+
+  <div class="kinds">
+    <div class="kinds-head">
+      <h3 class="rise">It knows 24 kinds of work</h3>
+      <p class="rise">A score alone would treat “rename a variable” and “rotate the signing keys” the same if they are equally short. laya also names the kind of work, right 90.9% of the time, so a profile can keep security on a strong model whatever the score. The one lit is the prompt above.</p>
     </div>
-    <div class="mix-out">
-      <div class="big"><span class="cost-num">71</span><small>% of the all-Opus bill</small></div>
-      <p class="mix-summary"></p>
-      <table class="mix-table">
-        <caption class="sr">Share of prompts per model</caption>
-        <tbody></tbody>
-      </table>
-    </div>
-  </div>
-  <p class="fine">Your own split is one line: <code>imr tiers set 'haiku 40%, sonnet 45%, opus 15%'</code>. Security prompts never go below Sonnet unless you say so.</p>
-</section>
-
-<!-- HOW -->
-<section class="how" aria-labelledby="how-title">
-  <div class="sec-head">
-    <h2 id="how-title">What happens to one prompt</h2>
-  </div>
-  <ol class="steps">
-    <li class="step">
-      <div class="step-n">1</div>
-      <h3>You type</h3>
-      <p>In Claude Code, Codex, aider or your own script. Nothing about how you work changes.</p>
-    </li>
-    <li class="step">
-      <div class="step-n">2</div>
-      <h3>laya reads it, locally</h3>
-      <p>A small model on your machine gives the prompt a type, one of 24, and a score from 0 to 1. No GPU needed. Nothing is sent anywhere to do this.</p>
-    </li>
-    <li class="step">
-      <div class="step-n">3</div>
-      <h3>The right model answers</h3>
-      <p>A proxy on 127.0.0.1 sends the request to the model your profile picks. The rest of that task stays on the same model, so the prompt cache stays warm.</p>
-    </li>
-  </ol>
-  <div class="flow" aria-hidden="true"><div class="pulse"></div></div>
-</section>
-
-<!-- PROOF -->
-<section class="proof" id="proof" aria-labelledby="proof-title">
-  <div class="sec-head">
-    <h2 id="proof-title">Measured, not promised</h2>
-    <p>laya was trained on 33,000 prompts, each scored by two large judge models. Then it was tested on prompts it never saw.</p>
-  </div>
-  <div class="stats">
-    <article class="stat tilt">
-      <div class="stat-num" data-count="0.906" data-dec="3">0.906</div>
-      <h3>Orders prompts like the judges</h3>
-      <p>Rank correlation with the judges' scores. The two judges agree with each other at 0.893.</p>
-    </article>
-    <article class="stat tilt">
-      <div class="stat-num" data-count="90.9" data-dec="1" data-suffix="%">90.9%</div>
-      <h3>Gets the type right</h3>
-      <p>93.1% when it is at least 60% sure, which it is for 94% of prompts.</p>
-    </article>
-    <article class="stat tilt">
-      <div class="stat-num" data-count="0.99" data-dec="2">0.99</div>
-      <h3>Agrees with a human order</h3>
-      <p>Twenty prompts, from “hi” to a hard design task, put in order by hand.</p>
-    </article>
-  </div>
-
-  <div class="charts">
-    <figure class="chart spread">
-      <figcaption>
-        <h3>Scores spread evenly</h3>
-        <p>Share of unseen test prompts in each fifth of the scale. A pile-up in the middle would make every prompt look “moderate”.</p>
-      </figcaption>
-      <div class="bars" role="img" aria-label="Trivial 19.1%, simple 22.4%, moderate 22.6%, hard 17.9%, expert 18.1%">
-        <div class="bar" data-v="19.1"><span class="bv">19.1%</span><span class="bl">trivial</span></div>
-        <div class="bar" data-v="22.4"><span class="bv">22.4%</span><span class="bl">simple</span></div>
-        <div class="bar" data-v="22.6"><span class="bv">22.6%</span><span class="bl">moderate</span></div>
-        <div class="bar" data-v="17.9"><span class="bv">17.9%</span><span class="bl">hard</span></div>
-        <div class="bar" data-v="18.1"><span class="bv">18.1%</span><span class="bl">expert</span></div>
-      </div>
-    </figure>
-    <figure class="chart half">
-      <figcaption>
-        <h3>It sends the right half to the cheap model</h3>
-        <p>1,706 exam questions it never saw. Send half to the cheap model: how many of 112 open models get those wrong? Lower is better.</p>
-      </figcaption>
-      <div class="hbars" role="img" aria-label="By laya's score 45.4%, by prompt length 50.6%, at random 51.2%">
-        <div class="hbar me" data-v="45.4"><span class="hl">By laya's score</span><span class="hf"></span><span class="hv">45.4%</span></div>
-        <div class="hbar" data-v="50.6"><span class="hl">By prompt length</span><span class="hf"></span><span class="hv">50.6%</span></div>
-        <div class="hbar" data-v="51.2"><span class="hl">At random</span><span class="hf"></span><span class="hv">51.2%</span></div>
-      </div>
-    </figure>
-  </div>
-  <p class="fine honest">Fair warning, in our own words: on exam questions, how well the score tracks real difficulty (0.115) is not clearly better than prompt length (0.070) yet. The full reports, with the method and the weak spots, are in <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/MODEL-REPORT.md">the model report</a>.</p>
-</section>
-
-<!-- TOOLS -->
-<section class="tools" id="tools" aria-labelledby="tools-title">
-  <div class="sec-head">
-    <h2 id="tools-title">Works where you already work</h2>
-  </div>
-  <div class="tool-grid">
-    <article class="tool glow wide">
-      <h3>Claude Code</h3>
-      <p><code>imr claude</code> starts it with routing. Your subscription or API key works as it is. The status line shows where each prompt went.</p>
-    </article>
-    <article class="tool glow">
-      <h3>OpenAI-style tools</h3>
-      <p>Codex, aider, OpenCode, Hermes, Pi: point them at <code>imr openai</code> and ask for the model <code>imr</code>.</p>
-    </article>
-    <article class="tool glow">
-      <h3>Any command</h3>
-      <p><code>imr run "…"</code> picks the model, then starts your tool with it.</p>
-    </article>
-    <article class="tool glow">
-      <h3>Any language</h3>
-      <p><code>imr serve</code> answers <code>POST /route</code> on 127.0.0.1 with the model and the reason.</p>
-    </article>
-    <article class="tool glow">
-      <h3>Python</h3>
-      <p><code>from intelligent_model_router import Router</code>, then route in one line.</p>
-    </article>
-  </div>
-</section>
-
-<!-- PRIVATE -->
-<section class="private" aria-labelledby="private-title">
-  <div class="shield" aria-hidden="true">
-    <svg viewBox="0 0 120 120"><circle class="ring r1" cx="60" cy="60" r="56"/><circle class="ring r2" cx="60" cy="60" r="42"/><circle class="ring r3" cx="60" cy="60" r="28"/><circle class="core" cx="60" cy="60" r="10"/></svg>
-  </div>
-  <div>
-    <h2 id="private-title">Your prompts stay yours</h2>
-    <ul class="checks">
-      <li>Scoring runs on your machine. No prompt is sent anywhere to be scored.</li>
-      <li>The proxies listen on 127.0.0.1 only.</li>
-      <li>imr never stores your keys. Your sign-in passes straight through.</li>
-      <li>Open source: MIT code, Apache-2.0 model. Read every line.</li>
+    <ul class="wall">
+      <li data-t="frontend_ui"><b>Frontend and UI</b><span>Components, styling, layout, accessibility</span></li>
+      <li data-t="backend_logic"><b>Backend logic</b><span>APIs, services, business logic, algorithms</span></li>
+      <li data-t="debugging"><b>Debugging</b><span>Errors, crashes, wrong output, failing tests</span></li>
+      <li data-t="testing"><b>Testing</b><span>Writing tests, test strategy, mocking</span></li>
+      <li data-t="devops_shell"><b>DevOps and shell</b><span>Shell, CI, containers, cloud, deploys</span></li>
+      <li data-t="data_sql"><b>Data and SQL</b><span>Databases, pipelines, data wrangling</span></li>
+      <li data-t="ml_data_science"><b>ML and data science</b><span>Training, evaluation, prompting models</span></li>
+      <li data-t="security"><b>Security</b><span>Vulnerabilities, auth, cryptography</span></li>
+      <li data-t="architecture_planning"><b>Architecture</b><span>System design, plans, trade-offs</span></li>
+      <li data-t="code_explain_review"><b>Explain and review</b><span>Reading, reviewing, documenting code</span></li>
+      <li data-t="math_quant"><b>Math</b><span>Proofs, statistics, calculations</span></li>
+      <li data-t="reasoning"><b>Reasoning</b><span>Logic puzzles, multi-step reasoning</span></li>
+      <li data-t="science_engineering"><b>Science</b><span>Physics, chemistry, biology, engineering</span></li>
+      <li data-t="medical_health"><b>Health</b><span>Medicine, symptoms, treatments</span></li>
+      <li data-t="law_finance"><b>Law and finance</b><span>Contracts, regulation, accounting</span></li>
+      <li data-t="general_knowledge"><b>General knowledge</b><span>History, geography, everyday facts</span></li>
+      <li data-t="writing_editing"><b>Writing</b><span>Drafts, rewrites, emails, proofreading</span></li>
+      <li data-t="summarization"><b>Summaries</b><span>Condensing a text, meeting or document</span></li>
+      <li data-t="translation"><b>Translation</b><span>Between languages</span></li>
+      <li data-t="extraction_classification"><b>Extraction</b><span>Fields, entities, tags, sentiment</span></li>
+      <li data-t="creative"><b>Creative</b><span>Fiction, poetry, brainstorming</span></li>
+      <li data-t="agent_tool_use"><b>Agent and tools</b><span>Tool calls, multi-step actions</span></li>
+      <li data-t="conversation"><b>Conversation</b><span>Chat, advice, short follow-ups</span></li>
+      <li data-t="other"><b>Other</b><span>When nothing above fits</span></li>
     </ul>
   </div>
 </section>
 
-<!-- INSTALL -->
+<section class="session" id="session" aria-labelledby="session-title">
+  <div class="session-head">
+    <h2 id="session-title" class="rise">It follows the whole task</h2>
+    <p class="rise">Scored alone, “continue” looks trivial and would drop to Haiku halfway through a hard fix. imr sees a conversation: follow-ups keep the level of the task they belong to, moving up is always allowed, and moving down waits until it pays.</p>
+    <p class="rise">Why wait? Earlier turns are cached for the model in use, and the next prompt on that model reads them at a tenth of the price. A cheaper model would read them in full. So imr steps down when the cache has gone cold or the switch still costs less.</p>
+  </div>
+  <ol class="chat" data-ui aria-label="One conversation, prompt by prompt">
+    <li class="msg"><p class="mq">the checkout page crashes when the cart is empty</p><p class="ma"><span class="chip m-opus">Opus</span> a hard debugging task</p></li>
+    <li class="msg"><p class="mq">continue</p><p class="ma"><span class="chip m-opus">Opus</span> a follow-up, so the task’s model</p></li>
+    <li class="msg"><p class="mq">now add tests for the empty cart</p><p class="ma"><span class="chip m-opus">Opus</span> a follow-up again</p></li>
+    <li class="msg"><p class="mq">what does this regex match?</p><p class="ma"><span class="chip m-opus">Opus</span> easy, but the warm cache is worth more</p></li>
+    <li class="pause">Ten minutes later</li>
+    <li class="msg"><p class="mq">what are my upcoming tasks</p><p class="ma"><span class="chip m-haiku">Haiku</span> a new task after a pause: the cache has gone cold</p></li>
+  </ol>
+</section>
+
+<section class="save" id="save" aria-labelledby="save-title">
+  <div class="save-head">
+    <h2 id="save-title" class="rise">Choose how much you save</h2>
+    <p class="rise">Four built-in profiles. Each splits a broad mix of prompts, easiest first. Cost is against sending every prompt to Opus, at list prices, three input tokens to each output token.</p>
+  </div>
+  <div class="board">
+    <div class="waffle-wrap rise">
+      <div class="waffle" data-ui role="img" aria-label="120 prompts, easiest on the left, coloured by the model the chosen profile sends them to"></div>
+      <p class="waffle-cap">120 prompts, one square each, from easiest to hardest</p>
+    </div>
+    <div class="board-side rise">
+      <p class="bb"><span class="bb-n">71%</span> of the all-Opus bill</p>
+      <p class="bb-mix">Of 120 prompts: <span class="bb-list">23 to Haiku, 49 to Sonnet, 36 to Opus and 12 to Fable.</span></p>
+      <div class="calc">
+        <label for="spend">If sending everything to Opus cost you <output class="calc-in" for="spend">$2,000</output> a month</label>
+        <input id="spend" type="range" min="100" max="20000" step="100" value="2000">
+        <p class="calc-out" aria-live="polite">On <span class="calc-p">Balanced</span> you would pay <b class="calc-pay">$1,418</b><span class="calc-mid">, and keep </span><b class="calc-keep">$582</b><span class="calc-end">.</span></p>
+      </div>
+    </div>
+  </div>
+  <div class="bands" role="radiogroup" aria-label="Profile">
+    <div class="band p-best rise" data-p="best-quality">
+      <button class="sw" type="button" role="radio" aria-checked="false" tabindex="-1" aria-labelledby="pb-name"></button>
+      <p class="band-text"><b id="pb-name">Best quality.</b> No Haiku. The hardest 40% go to Fable, and security and architecture never go below Opus. It costs more than all-Opus and buys the strongest answers.</p>
+      <div class="band-out">
+        <p class="cost"><span class="cost-n">131%</span> of the all-Opus bill</p>
+        <div class="mix" data-ui aria-hidden="true"><i class="s-haiku"></i><i class="s-sonnet"></i><i class="s-opus"></i><i class="s-fable"></i></div>
+        <p class="legend"><span class="k-sonnet">Sonnet 18%</span> <span class="k-opus">Opus 42%</span> <span class="k-fable">Fable 40%</span></p>
+      </div>
+    </div>
+    <div class="band p-balanced on rise" data-p="balanced">
+      <button class="sw" type="button" role="radio" aria-checked="true" tabindex="0" aria-labelledby="pn-name"></button>
+      <p class="band-text"><b id="pn-name">Balanced.</b> Easy prompts to Haiku, most to Sonnet and Opus, and the hardest 10% to Fable, which is stronger than Opus. Still cheaper than all-Opus.</p>
+      <div class="band-out">
+        <p class="cost"><span class="cost-n">71%</span> of the all-Opus bill</p>
+        <div class="mix" data-ui aria-hidden="true"><i class="s-haiku"></i><i class="s-sonnet"></i><i class="s-opus"></i><i class="s-fable"></i></div>
+        <p class="legend"><span class="k-haiku">Haiku 19%</span> <span class="k-sonnet">Sonnet 41%</span> <span class="k-opus">Opus 30%</span> <span class="k-fable">Fable 10%</span></p>
+      </div>
+    </div>
+    <div class="band p-save rise" data-p="save-money">
+      <button class="sw" type="button" role="radio" aria-checked="false" tabindex="-1" aria-labelledby="ps-name"></button>
+      <p class="band-text"><b id="ps-name">Save money.</b> The easiest 40% to Haiku, the hardest 15% to Opus, and no Fable.</p>
+      <div class="band-out">
+        <p class="cost"><span class="cost-n">39%</span> of the all-Opus bill</p>
+        <div class="mix" data-ui aria-hidden="true"><i class="s-haiku"></i><i class="s-sonnet"></i><i class="s-opus"></i><i class="s-fable"></i></div>
+        <p class="legend"><span class="k-haiku">Haiku 40%</span> <span class="k-sonnet">Sonnet 45%</span> <span class="k-opus">Opus 15%</span></p>
+      </div>
+    </div>
+    <div class="band p-max rise" data-p="max-savings">
+      <button class="sw" type="button" role="radio" aria-checked="false" tabindex="-1" aria-labelledby="pm-name"></button>
+      <p class="band-text"><b id="pm-name">Max savings.</b> The easiest 60% to Haiku, only the hardest 5% to Opus, and no Fable.</p>
+      <div class="band-out">
+        <p class="cost"><span class="cost-n">24%</span> of the all-Opus bill</p>
+        <div class="mix" data-ui aria-hidden="true"><i class="s-haiku"></i><i class="s-sonnet"></i><i class="s-opus"></i><i class="s-fable"></i></div>
+        <p class="legend"><span class="k-haiku">Haiku 60%</span> <span class="k-sonnet">Sonnet 35%</span> <span class="k-opus">Opus 5%</span></p>
+      </div>
+    </div>
+  </div>
+  <p class="fine rise">Your own split is one line: <code>imr tiers set 'haiku 40%, sonnet 45%, opus 15%'</code>. Security prompts never go below Sonnet unless you say so. When laya is unsure of a prompt, balanced and best quality move it one model up.</p>
+</section>
+
+<section class="proof" id="proof" aria-labelledby="proof-title">
+  <div class="proof-head">
+    <h2 id="proof-title" class="rise">Measured, not promised</h2>
+    <p class="rise">laya is ModernBERT-large, fine-tuned on 33,000 prompts that two large judge models scored, then tested on prompts it never saw.</p>
+  </div>
+  <div class="figs">
+    <span class="i rise" data-v="0.906" data-d="3">0</span><span class="f rise">.906</span>
+    <p class="c rise">Orders prompts like the judges do. The two judges agree with each other at 0.893, so laya matches them about as well as they match each other.</p>
+    <span class="i rise" data-v="90.9" data-d="1" data-s="%">90</span><span class="f rise">.9%</span>
+    <p class="c rise">Gets the type right. 93.1% when it is at least 60% sure, which it is for 94% of prompts.</p>
+    <span class="i rise" data-v="0.99" data-d="2">0</span><span class="f rise">.99</span>
+    <p class="c rise">Agrees with a human order of twenty prompts, from “hi” to a hard design task. They are the twenty in the ticker at the top.</p>
+  </div>
+  <figure class="versus rise" data-ui>
+    <figcaption><b>Fewer wrong answers on the cheap model.</b> Send half of 1,706 exam questions to a cheap model, chosen three ways, and count how many it gets wrong. 112 open models answered every question.</figcaption>
+    <div class="vs-rows">
+      <div class="vs vs-laya"><span class="vs-k">laya</span><span class="vs-bar"><i></i></span><span class="vs-v">45.4%</span></div>
+      <div class="vs vs-len"><span class="vs-k">Prompt length</span><span class="vs-bar"><i></i></span><span class="vs-v">50.6%</span></div>
+      <div class="vs vs-rnd"><span class="vs-k">At random</span><span class="vs-bar"><i></i></span><span class="vs-v">51.2%</span></div>
+    </div>
+  </figure>
+  <figure class="spread rise">
+    <figcaption><b>Scores spread evenly.</b> Share of unseen test prompts in each fifth of the scale, so not every prompt looks “moderate” and a profile’s 20% comes close to 20% of your prompts.</figcaption>
+    <div class="bars" data-ui role="img" aria-label="Trivial 19.1%, simple 22.4%, moderate 22.6%, hard 17.9%, expert 18.1%">
+      <span class="b b1"><i></i><em>19.1%</em><small>trivial</small></span>
+      <span class="b b2"><i></i><em>22.4%</em><small>simple</small></span>
+      <span class="b b3"><i></i><em>22.6%</em><small>moderate</small></span>
+      <span class="b b4"><i></i><em>17.9%</em><small>hard</small></span>
+      <span class="b b5"><i></i><em>18.1%</em><small>expert</small></span>
+    </div>
+  </figure>
+  <p class="honest rise">Fair warning, in our own words: on exam questions, how well the score tracks real difficulty (0.115) is not yet clearly better than prompt length (0.070). The method and the weak spots are in <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/MODEL-REPORT.md">the model report</a>.</p>
+</section>
+
+<section class="tools" id="tools" aria-labelledby="tools-title">
+  <h2 id="tools-title" class="rise">Works where you already work</h2>
+  <p class="run-on rise">Use it in <span class="nm" data-k="cc">Claude Code</span>, <span class="nm" data-k="oa">Codex</span>, <span class="nm" data-k="oa">aider</span>, <span class="nm" data-k="oa">OpenCode</span>, <span class="nm" data-k="oa">Hermes</span> or <span class="nm" data-k="oa">Pi</span>, or from your own code with <span class="nm" data-k="run">imr run</span>, <span class="nm" data-k="serve">imr serve</span> and <span class="nm" data-k="py">Python</span>.</p>
+  <dl class="uses">
+    <div class="rise" data-k="cc"><dt>Claude Code</dt><dd><code>imr claude</code> starts it with routing. Your subscription or API key works as it is, and the status line shows where each prompt went.</dd></div>
+    <div class="rise" data-k="oa"><dt>OpenAI-style tools</dt><dd>Codex, aider, OpenCode, Hermes and Pi: point them at <code>imr openai</code> and ask for the model <code>imr</code>.</dd></div>
+    <div class="rise" data-k="run"><dt>Any command</dt><dd><code>imr run "…"</code> picks the model, then starts your tool with it.</dd></div>
+    <div class="rise" data-k="serve"><dt>Any language</dt><dd><code>imr serve</code> answers <code>POST /route</code> on 127.0.0.1 with the model and the reason.</dd></div>
+    <div class="rise" data-k="py"><dt>Python</dt><dd><code>from intelligent_model_router import Router</code>, then route in one line.</dd></div>
+  </dl>
+</section>
+
+<section class="private" id="private" aria-labelledby="private-title">
+  <h2 id="private-title" class="rise">Your prompts stay yours</h2>
+  <div class="priv-body">
+    <dl class="lock rise" data-ui>
+      <div><dt>Scored on</dt><dd>this machine</dd></div>
+      <div><dt>Proxy listens on</dt><dd>127.0.0.1 only</dd></div>
+      <div><dt>Keys stored</dt><dd>none</dd></div>
+      <div><dt>Code</dt><dd>MIT</dd></div>
+      <div><dt>Model</dt><dd>Apache-2.0</dd></div>
+    </dl>
+    <p class="rise">Scoring runs on your machine, so no prompt is sent anywhere to be scored. The proxies listen on 127.0.0.1 only. imr never stores your keys: your sign-in passes straight through. The code is MIT and the model is Apache-2.0, so you can read every line.</p>
+    <p class="rise">You stay in charge. <code>imr off</code> passes every request through unchanged. <code>imr pin opus</code> holds one model for a session. Shadow mode logs where each prompt would have gone and changes nothing.</p> <!-- taste-skill-ignore: shadow mode is an imr feature -->
+  </div>
+</section>
+
 <section class="install" id="install" aria-labelledby="install-title">
-  <div class="sec-head">
-    <h2 id="install-title">Two commands. Then just work.</h2>
-    <p>Python 3.11 or newer, on macOS, Linux or Windows. The model is about 840 MB and downloads once.</p>
+  <div class="install-head">
+    <h2 id="install-title" class="rise">Set up in three commands</h2>
+    <p class="rise">Python 3.11 or newer, on macOS, Linux or Windows. The model is about 840 MB and downloads once.</p>
+    <ul class="cmds">
+      <li class="rise"><code>pipx install intelligent-model-router</code> <button class="tbtn copy" type="button" data-copy="pipx install intelligent-model-router">Copy</button></li>
+      <li class="rise"><code>imr setup</code> <button class="tbtn copy" type="button" data-copy="imr setup">Copy</button></li>
+      <li class="rise"><code>imr claude</code> <button class="tbtn copy" type="button" data-copy="imr claude">Copy</button></li>
+    </ul>
+    <p class="fine rise">With uv: <code>uv tool install intelligent-model-router</code>. Turn it off any time with <code>imr off</code>.</p>
   </div>
-  <div class="term" aria-label="Terminal">
-    <div class="term-bar"><i></i><i></i><i></i><span>~/your-project</span></div>
-    <pre class="term-body"><code><span class="ln" data-type="pipx install intelligent-model-router"></span>
+  <div class="term rise" data-ui aria-label="A terminal running the three commands" role="img">
+    <p class="term-top">~/your-project</p>
+    <pre><code><span class="ln" data-type="pipx install intelligent-model-router">$ pipx install intelligent-model-router</span>
 <span class="out">  installed package intelligent-model-router</span>
-<span class="ln" data-type="imr setup"></span>
-<span class="out">  profile: balanced · status line on · model ready</span>
-<span class="ln" data-type="imr claude"></span>
-<span class="out route-line">  › rename usr to user      <b class="t-haiku">haiku</b>  0.04</span>
-<span class="out route-line">  › add rate limiting       <b class="t-opus">opus</b>   0.68</span></code></pre>
+<span class="ln" data-type="imr setup">$ imr setup</span>
+<span class="out">  profile: balanced, status line on, model ready</span>
+<span class="ln" data-type="imr claude">$ imr claude</span>
+<span class="out">  › rename usr to user      <b class="t-haiku">haiku</b>   0.04</span>
+<span class="out">  › unit test parse_date    <b class="t-sonnet">sonnet</b>  0.36</span>
+<span class="out">  › add rate limiting       <b class="t-opus">opus</b>    0.68</span>
+<span class="out">  › sharded rate limiter    <b class="t-fable">fable</b>   0.95</span></code></pre>
   </div>
-  <div class="copy-row">
-    <button class="cmd magnetic" type="button" data-copy="pipx install intelligent-model-router &amp;&amp; imr setup &amp;&amp; imr claude">
-      <span class="prompt">$</span> pipx install intelligent-model-router &amp;&amp; imr setup &amp;&amp; imr claude
-      <span class="copied" aria-live="polite">Copy</span>
-    </button>
-  </div>
-  <p class="fine">With uv: <code>uv tool install intelligent-model-router</code>. Turn it off any time with <code>imr off</code>; every request then passes through unchanged.</p>
 </section>
 
-<!-- FAQ -->
-<section class="faq" aria-labelledby="faq-title">
-  <h2 id="faq-title">Questions</h2>
-  <details>
-    <summary>Will easy prompts get worse answers?</summary>
-    <p>Only the prompts a small model handles well go to it, and you choose how many. Pin a model for a session with <code>imr pin opus</code>, or try shadow mode first: it logs where each prompt would have gone and changes nothing.</p>
-  </details>
-  <details>
-    <summary>Does it slow me down?</summary>
-    <p>Scoring happens on your machine before the request goes out, with no network round trip. The answer itself comes from the same Anthropic servers as before.</p>
-  </details>
-  <details>
-    <summary>Does it work with my Claude subscription?</summary>
-    <p>Yes. Your sign-in, a subscription or an API key, is used as it is. If a model is not on your plan, a fallback you set is used instead.</p>
-  </details>
-  <details>
-    <summary>Can I see why a prompt went where it went?</summary>
-    <p><code>imr why</code> explains any logged decision. <code>imr report</code> shows where prompts went and what that saved.</p>
-  </details>
-  <details>
-    <summary>Can I change the rules?</summary>
-    <p>Yes: profiles, tiers, per-type floors, pattern rules, fallbacks. <code>imr settings</code> opens a page that shows what each change does before you save it. Profiles can be shared as one short code.</p>
-  </details>
+<section class="faq" id="faq" aria-labelledby="faq-title">
+  <h2 id="faq-title" class="rise">Fair questions</h2>
+  <div class="qs">
+    <details class="rise">
+      <summary>Will easy prompts get worse answers?</summary>
+      <p>Only the prompts a small model handles well go to it, and you choose how many. Pin a model for a session with <code>imr pin opus</code>, or try shadow mode first: it logs where each prompt would have gone and changes nothing.</p> <!-- taste-skill-ignore: shadow mode is an imr feature -->
+    </details>
+    <details class="rise">
+      <summary>What is laya?</summary>
+      <p>The model inside imr: ModernBERT-large, fine-tuned to give each prompt a type and a score from 0 to 1. It is about 840 MB, runs on a laptop CPU or GPU, and is Apache-2.0. The model report has how it was trained and where it is weak.</p>
+    </details>
+    <details class="rise">
+      <summary>What if laya is unsure?</summary>
+      <p>When it is less than 20% sure of a prompt’s level, balanced and best quality send it one model up, so doubt costs a little more rather than a worse answer. The two saving profiles keep the band’s model. You can change either.</p>
+    </details>
+    <details class="rise">
+      <summary>Does it work with my Claude subscription?</summary>
+      <p>Yes. Your sign-in, a subscription or an API key, is used as it is. If a model is not on your plan, a fallback you set is used instead: Fable falls back to Opus by default.</p>
+    </details>
+    <details class="rise">
+      <summary>Can I see why a prompt went where it went?</summary>
+      <p><code>imr why</code> explains any logged decision, step by step. <code>imr report</code> shows where prompts went and what that saved.</p>
+    </details>
+    <details class="rise">
+      <summary>Can I change the rules?</summary>
+      <p>Yes: profiles, tiers, per-type floors, pattern rules and fallbacks. <code>imr settings</code> opens a page that shows what each change does before you save it. Profiles can be shared as one short code.</p>
+    </details>
+    <details class="rise">
+      <summary>Does it slow me down?</summary>
+      <p>Scoring happens on your machine before the request goes out, with no network round trip. The answer itself comes from the same Anthropic servers as before.</p>
+    </details>
+  </div>
 </section>
 
-<section class="final" aria-labelledby="final-title">
-  <h2 id="final-title">Every prompt to the right model.</h2>
-  <div class="cta-row center">
-    <a class="btn magnetic" href="#install">Install imr</a>
-    <a class="btn btn-ghost" href="https://github.com/sherwinvishesh/Intelligent-Model-Router">Read the code</a>
+<section class="ask" aria-labelledby="ask-title">
+  <h2 id="ask-title"><span class="q1 rise">Route it yourself,</span> <span class="q2 rise">or read the code?</span></h2>
+  <div class="ask-row rise">
+    <a class="btn" href="#install">Install imr</a>
+    <span>or</span>
+    <a class="btn alt" href="https://github.com/sherwinvishesh/Intelligent-Model-Router">Read the code</a>
   </div>
 </section>
 
 </main>
 
-<footer class="foot">
-  <span>imr, the Intelligent Model Router. MIT code, Apache-2.0 model.</span>
-  <span><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a> <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/GUIDE.md">Guide</a> <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/MODEL-REPORT.md">Model report</a></span>
+<footer class="foot" aria-labelledby="foot-title">
+  <h2 id="foot-title" class="cmdline">pipx install intelligent-model-router</h2>
+  <button class="btn dark copy" type="button" data-copy="pipx install intelligent-model-router">Copy the command</button>
+  <div class="meta">
+    <p>imr, the Intelligent Model Router. MIT code, Apache-2.0 model.</p>
+    <p class="links"><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a> <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/GUIDE.md">Guide</a> <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/MODEL-REPORT.md">Model report</a></p>
+  </div>
 </footer>
 </body>
 </html>
