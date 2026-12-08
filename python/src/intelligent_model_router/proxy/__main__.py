@@ -10,6 +10,16 @@ import sys
 from intelligent_model_router.proxy import ProxyError, build, openai_base_url, warm_up
 
 
+def set_up_logging(*, verbose: bool) -> None:
+    """Warnings from everything; with `verbose`, also imr's own notes (where each prompt went). Other
+    libraries' notes stay out: Hugging Face's HTTP client, for one, logs every request it makes."""
+    logging.basicConfig(level=logging.WARNING, format="imr: %(message)s")
+    logging.getLogger("intelligent_model_router").setLevel(logging.INFO if verbose else logging.WARNING)
+    # PyTorch warns at import that "redirects are not supported" on macOS. It is about a tool the proxy
+    # never uses and would only puzzle people.
+    logging.getLogger("torch.distributed.elastic.multiprocessing.redirects").setLevel(logging.ERROR)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m intelligent_model_router.proxy",
@@ -25,10 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("-v", "--verbose", action="store_true", help="say what each prompt was routed to")
     args = parser.parse_args(argv)
 
-    logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING, format="imr: %(message)s")
-    # PyTorch warns at import that "redirects are not supported" on macOS. It is about a tool the proxy
-    # never uses and would only puzzle people.
-    logging.getLogger("torch.distributed.elastic.multiprocessing.redirects").setLevel(logging.ERROR)
+    set_up_logging(verbose=args.verbose)
     try:
         server = build(port=args.port, upstream=args.upstream, openai_upstream=args.openai_upstream)
     except ProxyError as err:

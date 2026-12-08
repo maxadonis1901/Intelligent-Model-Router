@@ -91,15 +91,37 @@ def test_local_path_that_is_not_a_folder(tmp_path):
         resolve(ModelSource(path=str(tmp_path / "nowhere")))
 
 
-def test_download_is_used_when_online(model_folder, hub):
-    fake = hub(model_folder, RuntimeError("cache not needed"))
+def test_a_pinned_commit_already_downloaded_never_goes_online(model_folder, hub):
+    """A commit never changes, so a complete downloaded copy is the model: starting needs no network."""
+    fake = hub(RuntimeError("went online"), model_folder)
     assert resolve(ModelSource()) == model_folder
+    assert fake.calls == [True]
+
+
+def test_a_pinned_commit_not_downloaded_yet_is_downloaded(model_folder, hub):
+    fake = hub(model_folder, _hub_error(LocalEntryNotFoundError))
+    assert resolve(ModelSource()) == model_folder
+    assert fake.calls == [True, False]
+
+
+def test_a_pinned_commit_with_a_partial_download_is_downloaded_again(tmp_path, model_folder, hub):
+    partial = write_model_folder(tmp_path / "partial")
+    (partial / "model.safetensors").unlink()
+    fake = hub(model_folder, partial)
+    assert resolve(ModelSource()) == model_folder
+    assert fake.calls == [True, False]
+
+
+def test_a_branch_is_asked_for_online_even_when_downloaded(model_folder, hub):
+    """A branch such as main moves, so the hub is asked which commit it names now."""
+    fake = hub(model_folder, model_folder)
+    assert resolve(ModelSource(revision="main")) == model_folder
     assert fake.calls == [False]
 
 
 def test_network_trouble_falls_back_to_the_cache(model_folder, hub):
     fake = hub(ConnectionError("no route to host"), model_folder)
-    assert resolve(ModelSource()) == model_folder
+    assert resolve(ModelSource(revision="main")) == model_folder
     assert fake.calls == [False, True]
 
 
@@ -132,13 +154,13 @@ def test_offline_and_not_downloaded_says_run_download(hub):
 def test_hub_refusals_are_explained_and_not_hidden_by_the_cache(model_folder, hub, error, message):
     fake = hub(_hub_error(error), model_folder)
     with pytest.raises(ModelError, match=message):
-        resolve(ModelSource())
+        resolve(ModelSource(revision="main"))
     assert fake.calls == [False]
 
 
 def test_private_model_error_mentions_the_token_but_never_its_value(hub, monkeypatch):
     monkeypatch.setenv("HF_TOKEN", "hf_secret_value_123")
-    hub(_hub_error(RepositoryNotFoundError), None)
+    hub(_hub_error(RepositoryNotFoundError), _hub_error(LocalEntryNotFoundError))
     with pytest.raises(ModelError) as info:
         resolve(ModelSource())
     assert "HF_TOKEN" in str(info.value)

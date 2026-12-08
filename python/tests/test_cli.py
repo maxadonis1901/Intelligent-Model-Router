@@ -443,11 +443,15 @@ def test_claude_without_claude_installed_says_how_to_get_it(env):
 
 
 def test_claude_subcommands_pass_straight_through(env, tmp_path):
+    """Claude Code's own subcommands, its version and its help never talk to a model: no proxy starts."""
     marker = tmp_path / "args.txt"
     fake_claude(env, f'echo "$@" > "{marker}"')
-    r = imr({**env, "IMR_NO_EXEC": "1"}, "claude", "--version")
-    assert r.code == 0
-    assert marker.read_text(encoding="utf-8").strip() == "--version"
+    for argv in (["--version"], ["-v"], ["--help"], ["-h"], ["mcp", "list"], ["update"]):
+        r = imr({**env, "IMR_NO_EXEC": "1"}, "claude", *argv)
+        assert r.code == 0, (argv, r.err)
+        assert marker.read_text(encoding="utf-8").split() == argv
+    with socket.socket() as s:
+        assert s.connect_ex(("127.0.0.1", int(env["IMR_PORT"]))) != 0, "a proxy was started"
 
 
 def test_launcher_mode_gives_claude_the_routed_model(env, tmp_path):

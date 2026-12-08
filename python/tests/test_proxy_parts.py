@@ -409,3 +409,28 @@ def test_a_lone_surrogate_is_written_back_as_the_same_json():
     body = json.loads('{"model":"m","messages":[{"role":"user","content":"cut \\ud83d"}]}')
     out = anthropic.encode(anthropic.with_model(body, "claude-haiku-5-5", "medium"))
     assert json.loads(out)["messages"][0]["content"] == "cut \ud83d"
+
+
+def test_verbose_shows_imr_and_not_what_other_libraries_log():
+    """`-v` says where each prompt went; it must not fill the log with every library's HTTP requests."""
+    import logging
+
+    from intelligent_model_router.proxy.__main__ import set_up_logging
+
+    ours, theirs, root = (
+        logging.getLogger("intelligent_model_router"),
+        logging.getLogger("httpx"),
+        logging.getLogger(),
+    )
+    saved = ours.level, theirs.level, root.level
+    try:
+        root.setLevel(logging.WARNING)
+        set_up_logging(verbose=True)
+        assert ours.isEnabledFor(logging.INFO)
+        assert logging.getLogger("intelligent_model_router.proxy.server").isEnabledFor(logging.INFO)
+        assert not theirs.isEnabledFor(logging.INFO)
+        assert not logging.getLogger("huggingface_hub").isEnabledFor(logging.INFO)
+        set_up_logging(verbose=False)
+        assert not ours.isEnabledFor(logging.INFO) and ours.isEnabledFor(logging.WARNING)
+    finally:
+        ours.setLevel(saved[0]), theirs.setLevel(saved[1]), root.setLevel(saved[2])

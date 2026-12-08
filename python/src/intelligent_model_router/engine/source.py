@@ -134,10 +134,21 @@ def _explain(err: Exception, source: ModelSource) -> str:
     return f"Could not download the model {source.label} ({type(err).__name__}: {err})"
 
 
+def is_commit(revision: str) -> bool:
+    """Whether `revision` names one commit (40 hex digits), which never changes, rather than a branch."""
+    return len(revision) == 40 and all(c in "0123456789abcdef" for c in revision)
+
+
 def resolve(source: ModelSource, *, progress: bool = True) -> Path:
-    """The local folder holding the model, downloading it first if needed."""
+    """The local folder holding the model, downloading it first if needed.
+
+    A commit already downloaded whole is used as it is, without asking Hugging Face: a commit never
+    changes, so starting needs no network. A branch is asked for online, since it moves.
+    """
     if source.path:
         return check_folder(Path(source.path).expanduser(), "model_source.path")
+    if is_commit(source.revision) and (cached := is_cached(source)) is not None:
+        return cached
     from huggingface_hub.errors import GatedRepoError, RepositoryNotFoundError, RevisionNotFoundError
 
     try:

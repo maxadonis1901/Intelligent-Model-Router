@@ -49,6 +49,8 @@ CLAUDE_SUBCOMMANDS = {
     "update",
     "upgrade",
 }
+# Flags that make Claude Code print something and stop, so `imr claude` passes them on as they are too.
+CLAUDE_INFO_FLAGS = {"--version", "-v", "--help", "-h"}
 
 
 def register(sub: argparse._SubParsersAction) -> None:
@@ -565,7 +567,7 @@ def claude(ctx: Ctx, args: argparse.Namespace) -> int:
         rest = rest[1:]
     binary = _claude_binary(ctx)
     env = dict(ctx.env)
-    if rest and rest[0] in CLAUDE_SUBCOMMANDS:
+    if rest and (rest[0] in CLAUDE_SUBCOMMANDS or rest[0] in CLAUDE_INFO_FLAGS):
         return _exec(ctx, [binary, *rest], env)  # nothing to route
 
     config = ctx.config()

@@ -611,3 +611,10 @@ Code; here that is `imr claude …`, and `imr run` is one prompt for any tool. `
   instead of quietly sharing it.
 - **The proxy records what a reply cost before the reply's last event reaches the tool**, so the next
   request, sent the moment a reply ends, is routed knowing the conversation's size and cache.
+- **A pinned model already downloaded is used without asking Hugging Face.** The default revision is a
+  commit, which never changes, so starting the proxy or `imr route` needs no network once the model is
+  downloaded. A branch (`model_source.revision: main`) is still asked for online, since it moves.
+- **`-v` shows imr's own notes only.** Other libraries' notes stay out (Hugging Face's HTTP client logs
+  every request it makes); their warnings still show.
+- **`imr claude --version` and `--help` go straight to Claude Code**, like its subcommands: no proxy
+  is started for them.
