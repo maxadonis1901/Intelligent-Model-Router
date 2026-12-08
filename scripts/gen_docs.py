@@ -370,21 +370,27 @@ def render(text: str, name: str, body: str) -> str:
 
 
 GITHUB = "https://github.com/sherwinvishesh/Intelligent-Model-Router"
-_RELATIVE_LINK = re.compile(r"(\]\()(?![a-z]+:|#)([^)\s]+)(\))")
-_RELATIVE_ATTR = re.compile(r'(\b(?:href|src)=")(?![a-z]+:|#)([^"\s]+)(")')
+_RELATIVE_LINK = re.compile(r"(\]\()(?![a-z]+:)([^)\s]+)(\))")
+_RELATIVE_ATTR = re.compile(r'(\b(?:href|src)=")(?![a-z]+:)([^"\s]+)(")')
 _PYPI_SKIP = re.compile(r"<!-- pypi: skip -->\n.*?<!-- pypi: end skip -->\n*", re.DOTALL)
+
+
+def _absolute(target: str) -> str:
+    """Where a link in the README leads when the page is read away from the repository."""
+    return f"{GITHUB}{target}" if target.startswith("#") else f"{GITHUB}/blob/main/{target}"
 
 
 def pypi_readme(repo: Path = REPO) -> str:
     """The README for PyPI: the repository's, with each relative link made absolute.
 
-    PyPI shows the page on its own, where `docs/CONFIG.md` would lead nowhere. HTML links are made
-    absolute too, and a part between `<!-- pypi: skip -->` and `<!-- pypi: end skip -->` (the
-    banner, a file in this repository) is left out.
+    PyPI shows the page on its own, where `docs/CONFIG.md` would lead nowhere; a link to a heading
+    (`#faq`) goes to that heading of the README on GitHub. HTML links are made absolute too, and a
+    part between `<!-- pypi: skip -->` and `<!-- pypi: end skip -->` (the banner and the diagram,
+    which PyPI cannot show) is left out.
     """
     text = _PYPI_SKIP.sub("", (repo / "README.md").read_text(encoding="utf-8"))
-    text = _RELATIVE_LINK.sub(lambda m: f"{m[1]}{GITHUB}/blob/main/{m[2]}{m[3]}", text)
-    text = _RELATIVE_ATTR.sub(lambda m: f"{m[1]}{GITHUB}/blob/main/{m[2]}{m[3]}", text)
+    text = _RELATIVE_LINK.sub(lambda m: f"{m[1]}{_absolute(m[2])}{m[3]}", text)
+    text = _RELATIVE_ATTR.sub(lambda m: f"{m[1]}{_absolute(m[2])}{m[3]}", text)
     note = "<!-- Written by scripts/gen_docs.py from the repository's README.md; edit that one. -->\n"
     return note + text
 

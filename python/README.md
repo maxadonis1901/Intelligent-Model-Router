@@ -1,41 +1,116 @@
 <!-- Written by scripts/gen_docs.py from the repository's README.md; edit that one. -->
-<h1 align="center">Intelligent Model Router</h1>
+<div align="center">
 
-<p align="center">
-  <b>A free, open-source router for Claude: every prompt goes to the model it needs, scored on your own machine.</b><br>
-  Haiku for a typo, Fable for a multi-region rate limiter. You keep working as before.
-</p>
+# Intelligent Model Router
 
-<p align="center">
-  <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-93F1F7?style=flat-square" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/python-3.11%2B-9AE187?style=flat-square" alt="Python 3.11 or newer">
-  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-FBB65C?style=flat-square" alt="macOS, Linux and Windows">
-  <img src="https://img.shields.io/badge/scoring-100%25%20local-B9C8FF?style=flat-square" alt="Scoring runs locally">
-</p>
+**Stop paying Opus prices for easy prompts.**
 
-<p align="center">
-  <a href="https://sherwinvishesh.github.io/Intelligent-Model-Router/"><b>Website</b></a> ·
-  <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/GUIDE.md">Guide</a> ·
-  <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CLAUDE-CODE.md">Claude Code</a> ·
-  <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CLI.md">Commands</a> ·
-  <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/MODEL-REPORT.md">Model report</a>
-</p>
+The right Claude for every prompt, chosen on your own machine.
 
-## Start
+</div>
+
+`imr` is a free, open-source router. A small model on your computer reads each prompt you send, works
+out what kind of work it is and how hard it is, and sends it to the cheapest model that will do it
+well: Haiku for a typo, Sonnet for a bug, Opus for a hard one and Fable for a multi-region rate
+limiter. You keep working as before. Your sign-in, your messages and your tools are untouched; only
+the model changes. It works with Claude Code, with tools that speak the OpenAI API, with any command
+line and from Python.
+
+<div align="center">
+
+<a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-93F1F7?style=flat-square" alt="License: Apache-2.0"></a>
+<img src="https://img.shields.io/badge/python-3.11%2B-9AE187?style=flat-square" alt="Python 3.11 or newer">
+<img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-FBB65C?style=flat-square" alt="macOS, Linux and Windows">
+<img src="https://img.shields.io/badge/scoring-100%25%20local-B9C8FF?style=flat-square" alt="Scoring runs locally">
+<a href="https://github.com/sherwinvishesh/Intelligent-Model-Router#what-imr-can-and-cannot-do-on-your-machine"><img src="https://img.shields.io/badge/telemetry-none-9AE187?style=flat-square" alt="Telemetry: none"></a>
+
+**[Website](https://sherwinvishesh.github.io/Intelligent-Model-Router/)** ·
+**[Start in a minute](https://github.com/sherwinvishesh/Intelligent-Model-Router#start-in-a-minute)** ·
+**[Guide](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/GUIDE.md)** ·
+**[Claude Code](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CLAUDE-CODE.md)** ·
+**[Commands](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CLI.md)** ·
+**[Settings](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CONFIG.md)** ·
+**[Model report](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/MODEL-REPORT.md)** ·
+**[Contributing](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CONTRIBUTING.md)**
+
+</div>
+
+<br>
+
+| | At a glance |
+| ---: | --- |
+| **29%** | less than sending everything to Opus, with the default profile, which still gives the hardest 10% of prompts to Fable |
+| **76%** | less with `max-savings`, where the easiest 60% go to Haiku |
+| **0** | prompts sent anywhere to be scored. No account, no telemetry, no server of ours in the path |
+| **24** | kinds of work it tells apart, from debugging and security to translation and small talk |
+| **4** | Claude models it chooses among: Haiku, Sonnet, Opus and Fable. Or the models you name, behind any OpenAI-style API |
+| **0.906** | agreement with two judge models' order of difficulty, on prompts it never saw. The judges agree with each other at 0.893 |
+| **33,000** | prompts it was trained on, each labelled by two judge models |
+| **< 0.1 s** | to score a prompt on a recent Mac GPU, once the model is loaded |
+| **1** | thing changed in each request: the model, and the effort that model gets. Never your messages, system prompt or tools |
+
+## Cheaper, and still right
+
+**Cheaper.** Most prompts don't need the strongest model. "Rename this variable" is done as well by
+Haiku as by Opus, at a fraction of the price. In a day of work most prompts are like that, and every
+one of them sent to Opus is money spent for nothing. imr sends the easy ones down and keeps the hard
+ones up, so the bill falls without you choosing a model by hand, prompt after prompt.
+
+**Still right.** "Find the data race in this lock-free queue" still goes to the best you have. A
+follow-up such as "now add tests" keeps the model of the task it continues; a conversation only moves
+to a cheaper model when that pays, so your prompt cache stays warm. Anything you want fixed stays
+fixed: pin a model, write a rule ("anything about migrations goes to Opus") or set a model per kind
+of work. And before you trust it, shadow mode logs what it would have done and changes nothing.
+
+<br>
+
+<details>
+<summary><b>Contents</b></summary>
+
+- [Cheaper, and still right](https://github.com/sherwinvishesh/Intelligent-Model-Router#cheaper-and-still-right)
+- [Start in a minute](https://github.com/sherwinvishesh/Intelligent-Model-Router#start-in-a-minute)
+- [What it does with a prompt](https://github.com/sherwinvishesh/Intelligent-Model-Router#what-it-does-with-a-prompt)
+- [You decide where the lines go](https://github.com/sherwinvishesh/Intelligent-Model-Router#you-decide-where-the-lines-go)
+- [Made for long sessions](https://github.com/sherwinvishesh/Intelligent-Model-Router#made-for-long-sessions)
+- [How well it works](https://github.com/sherwinvishesh/Intelligent-Model-Router#how-well-it-works)
+- [How it compares](https://github.com/sherwinvishesh/Intelligent-Model-Router#how-it-compares)
+- [How it works](https://github.com/sherwinvishesh/Intelligent-Model-Router#how-it-works)
+- [What imr can and cannot do on your machine](https://github.com/sherwinvishesh/Intelligent-Model-Router#what-imr-can-and-cannot-do-on-your-machine)
+- [Use it with](https://github.com/sherwinvishesh/Intelligent-Model-Router#use-it-with)
+- [Use it as a library](https://github.com/sherwinvishesh/Intelligent-Model-Router#use-it-as-a-library)
+- [Develop](https://github.com/sherwinvishesh/Intelligent-Model-Router#develop)
+- [FAQ](https://github.com/sherwinvishesh/Intelligent-Model-Router#faq)
+- [More](https://github.com/sherwinvishesh/Intelligent-Model-Router#more)
+- [Contributing](https://github.com/sherwinvishesh/Intelligent-Model-Router#contributing)
+- [License](https://github.com/sherwinvishesh/Intelligent-Model-Router#license)
+
+</details>
+
+## Start in a minute
 
 With Claude Code:
 
 ```sh
 pip install intelligent-model-router      # or: uv tool install intelligent-model-router
-imr setup && imr claude
+imr setup                                 # about a minute
+imr claude                                # Claude Code, routed
 ```
 
-`imr setup` asks which profile you want and how to route, downloads the scoring model (about 840 MB,
-once) and routes five sample prompts so you can see what it will do. `imr claude` starts Claude Code
-with every prompt you type routed; the status bar shows where each one went. Your sign-in, your
-messages and your tools are untouched: only the model changes.
+`imr setup` asks which profile you want (or lets you make your own with **Custom…**), how to route and
+whether to show the routed model in Claude Code's status bar. It downloads the scoring model (about
+840 MB, once) and shows where five sample prompts would go with your new settings. It changes nothing
+outside imr's own files without asking.
 
-You need Python 3.11 or newer on macOS, Linux or Windows. A GPU helps but is not needed.
+`imr claude` starts Claude Code with every prompt you type routed, and takes every option Claude Code
+does (`imr claude --resume`, `imr claude -p "fix it"`). A Claude subscription and an API key both
+work, and imr never stores either. The status bar shows where each prompt went:
+
+```
+imr · opus · hard 0.71 · debugging
+```
+
+You need Python 3.11 or newer on macOS, Linux or Windows. An NVIDIA GPU or a Mac GPU makes scoring
+faster; a CPU is enough.
 
 <details>
 <summary>Linux without an NVIDIA GPU</summary>
@@ -48,32 +123,25 @@ pip install intelligent-model-router --extra-index-url https://download.pytorch.
 
 </details>
 
-It also works with tools that speak the OpenAI API, with command-line tools, and from Python.
+Then, day to day:
 
-## Why
+```sh
+imr why            # the last prompt: model, score, type and the reason in one line
+imr pin opus       # every prompt to Opus for now, from the next prompt; no restart
+imr unpin          # route again
+imr off            # every request goes on exactly as Claude Code sent it
+imr on
+imr report         # where your prompts went this week, and what that saved
+imr settings       # a page in your browser: drag the lines, see prompts move and the cost change
+imr doctor         # checks everything and says what to do about each problem
+```
 
-Most prompts don't need the strongest model. "Rename this variable" is done as well by Haiku as by
-Opus, at a fraction of the price; "find the data race in this lock-free queue" needs the best you have.
-`imr` reads each prompt with a small model on your own machine, decides how hard it is and what kind of
-work it is, and sends it to the model it needs.
+`imr why` and `imr report` read the decision log, which is off until you turn it on:
+`imr config set log.enabled true`. It keeps scores and reasons, not your prompts.
 
-<table>
-  <tr>
-    <td align="center" width="25%"><h3>29% less</h3><sub>than sending everything to Opus, with the default profile, which still gives the hardest 10% to Fable</sub></td>
-    <td align="center" width="25%"><h3>Up to 76% less</h3><sub>with <code>max-savings</code>: the easiest 60% go to Haiku</sub></td>
-    <td align="center" width="25%"><h3>0.906</h3><sub>agreement with the judges' order of difficulty; the two judges agree with each other at 0.893</sub></td>
-    <td align="center" width="25%"><h3>0 prompts sent</h3><sub>to be scored: the 840 MB model runs on your machine</sub></td>
-  </tr>
-</table>
-
-| Profile | Where prompts go, easiest first | Cost against all Opus |
-|---|---|---|
-| `balanced` (default) | Haiku 20%, Sonnet 40%, Opus 30%, Fable 10% | 71% |
-| `save-money` | Haiku 40%, Sonnet 45%, Opus 15% | 38.5% |
-| `max-savings` | Haiku 60%, Sonnet 35%, Opus 5% | 24% |
-
-<sub>Costs are for a balanced mix of prompts at the shipped prices. `imr settings` shows what a mix
-would cost as you drag the lines.</sub>
+Or ask Claude Code itself: "where would 'add a retry to the uploader' go?", "spend less on easy
+prompts", "always use Opus for security work here". That is [the plugin](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/integrations/claude-code/README.md):
+`imr plugin install`.
 
 ## What it does with a prompt
 
@@ -96,16 +164,64 @@ fable  (claude-fable-5-2, effort xhigh)
   why architecture planning, 0.95 expert: above your 0.90 line, so fable
 ```
 
-The score runs from 0 to 1 and is spread evenly: 0.8 means "harder than 80% of a broad mix of
-prompts". The lines between models are yours to move. The default profile, `balanced`, sends the
-easiest 20% to Haiku, the next 40% to Sonnet, then 30% to Opus and the hardest 10% to Fable, and keeps
-security work at Sonnet or above. `imr profile use save-money` or `best-quality` changes the whole mix;
-`imr settings` opens a page where you drag the lines and see which prompts move and what a mix of
-prompts would cost. Or make your own profile: choose **Custom…** in `imr setup` (or `imr profile new`),
-shape the tiers with the arrow keys while the cost and five sample prompts update, and name it. `imr
-profile share NAME` prints a code that `imr profile import CODE` turns back into the same profile on
-another computer. When Anthropic releases a newer Opus, Sonnet, Haiku or Fable, imr picks it up on its
-own.
+Each prompt gets two things:
+
+- **A score from 0 to 1, spread evenly.** 0.8 means "harder than 80% of a broad mix of prompts". So a
+  line is a share of your traffic you can reason about: a line at 0.2 sends roughly the easiest fifth
+  of prompts below it.
+- **A type, one of 24**, with how sure the model is: `debugging`, `security`, `architecture_planning`,
+  `writing_editing`, `translation`, `conversation` and the rest ([all 24](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/TYPES.md)). Settings
+  per type let you say "security work never goes below Sonnet".
+
+`imr route -v "…"` shows every step of the decision.
+
+## You decide where the lines go
+
+A profile says which share of prompts each model gets, easiest first:
+
+| Profile | Where prompts go | Cost against all Opus |
+|---|---|---|
+| `balanced` (default) | Haiku 20%, Sonnet 40%, Opus 30%, Fable 10% | 71% |
+| `save-money` | Haiku 40%, Sonnet 45%, Opus 15% | 38.5% |
+| `max-savings` | Haiku 60%, Sonnet 35%, Opus 5% | 24% |
+| `best-quality` | Sonnet 20%, Opus 40%, Fable 40%: no Haiku | 130% |
+
+<sub>Costs are for a balanced mix of prompts at the shipped prices. `imr settings` shows what your mix
+would cost as you drag the lines.</sub>
+
+- **Switch in one command:** `imr profile use save-money`. Settings are read again within two seconds;
+  no restart.
+- **Make your own:** choose **Custom…** in `imr setup` (or `imr profile new`), shape the tiers with
+  the arrow keys while the cost and five sample prompts update, and name it.
+- **Share it:** `imr profile share NAME` prints a code; `imr profile import CODE` turns it back into
+  the same profile on another computer.
+- **Rules for what you already know:** `imr rules add 'migration|schema change' --min opus`, or
+  `imr rules add '^/quick\b' --model haiku`.
+- **Per project, for a team:** `.intelligent-model-router.json` in a repository applies to everyone
+  who works in it once it is committed, so a team can agree that security prompts in this codebase
+  always go to Opus.
+- **New models on their own:** when Anthropic releases a newer Opus, Sonnet, Haiku or Fable, imr picks
+  it up.
+
+Every setting, and the order they apply in, is in [Settings](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CONFIG.md).
+
+## Made for long sessions
+
+Routing each prompt on its own would break a coding session. imr knows it is in one.
+
+- **A task never changes model halfway.** Each prompt you type is routed; the rest of that task (tool
+  calls and their results, a compaction, a retry) stays on the same model.
+- **Short follow-ups keep the task's level.** "continue" or "now add tests" are not scored as trivial
+  on their own.
+- **The prompt cache decides when to step down.** A conversation is cached for the model it is on, and
+  a weaker model would read it all again at full price, so imr moves down only when that pays. Moving
+  up is immediate.
+- **If a model is busy or not in your plan, the next one answers.** A plan without Fable sends its
+  prompts to Opus, and imr stops trying Fable for an hour. The status bar says `opus (fable busy)` or
+  `opus (fable unavailable)`.
+- **If routing fails for any reason, the request goes on unchanged,** so Claude Code keeps working.
+- **What it leaves alone:** subagents (Claude Code or the agent's own file picks their model),
+  Claude Code's background calls such as titles, and token counting.
 
 ## How well it works
 
@@ -122,19 +238,77 @@ prompts it never saw. The full figures are in the [model report](https://github.
 
 The last row is the honest limit: the model judges how hard a prompt reads, and that is only partly
 the same as how hard a task turns out to be. A short prompt about a subtle bug can score low.
-`imr pin opus`, a rule ("anything mentioning migrations goes to Opus") or a setting per type covers
-the cases you know about. [The roadmap](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/ROADMAP.md#known-limits) lists the other limits.
+`imr pin opus`, a rule or a setting per type covers the cases you know about.
+[The roadmap](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/ROADMAP.md#known-limits) lists the other limits: English only, and a long prompt is
+read as its first and last 512 tokens.
+
+## How it compares
+
+Read from each project's own page in December 2026; the notes are in
+[the library idea](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/LIBRARY-IDEA.md#what-exists-today). If one of them is out of date, an issue
+saying so is welcome.
+
+| | imr | Choosing by hand (`/model`) | claude-code-router | RouteLLM | OpenRouter Auto, Not Diamond |
+|---|---|---|---|---|---|
+| How it decides | **A trained model reads each prompt: a type and a difficulty** | You, when you remember | Rules you write: background tasks, long context, "think" mode, web search | A learned strong-or-weak choice, trained on Chatbot Arena preferences | A trained router picks among models |
+| Models it chooses among | **Four tiers, Haiku to Fable, or any you name** | Any | Any your rules name | Two: strong or weak | Theirs |
+| Where your prompt is read | **On your machine** | Not read | On your machine | On your machine | On their servers |
+| Follow-ups and the prompt cache | **A task keeps its model; it steps down only when the cache says it pays** | A switch mid-conversation reads it all again at full price | Not described on its page | Not described on its page | Not described on its page |
+| Says why | **`imr why`, the status bar, `imr route -v`** | | Not described on its page | Not described on its page | Not described on its page |
+| A trial that changes nothing | **Shadow mode, with what it would have saved** | | Not described on its page | Not described on its page | Not described on its page |
+| Published checks against real difficulty | **Yes, against prompt length and random, in the [model report](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/MODEL-REPORT.md)** | | | | |
+| Price | **Free, Apache-2.0** | Free | Open source | Open source | Not Diamond is paid |
+
+Copilot "Auto" and Cursor "Auto" pick a model inside their own products, with no say in the matter
+and no view of why.
+
+## How it works
+
+1. **You type a prompt.** `imr claude` points that Claude Code at a small proxy on `127.0.0.1:4747`.
+   Only that Claude Code uses it; a `claude` started some other way does not.
+2. **IMR-MODEL reads it.** The scoring model, built on ModernBERT-large with laya, gives the prompt a
+   type and a score. It loads on the first prompt (a few seconds), then scores in well under a tenth
+   of a second on a recent Mac GPU, and lets go of its memory after 15 quiet minutes.
+3. **Your settings place it.** The profile's lines, your rules, your settings per type, a pin, and
+   whether stepping down pays for this conversation's cache.
+4. **One line changes.** The request goes on to the API you already use with the chosen model and the
+   effort Claude Code would send to it. Your messages, system prompt and tools are never touched.
+
+There are three modes: `proxy` (the default, as above), `shadow` (the proxy changes nothing and logs
+what it would have done) and `launcher` (no proxy: the first prompt picks the model for the whole
+session). [Claude Code](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CLAUDE-CODE.md#modes) has the details.
+
+## What imr can and cannot do on your machine
+
+- **It reads your prompts on your machine only.** The scoring model runs locally. No prompt is sent
+  anywhere to be scored, and there is no telemetry.
+- **The proxies listen on 127.0.0.1 only** and refuse requests from web pages.
+- **Your key or sign-in passes through** to the API you already use. imr never stores or logs it.
+- **The decision log is off until you turn it on,** and keeps scores and reasons, not your prompts,
+  unless you ask it to.
+- **It uses the network for three things only:** the API your requests were going to anyway, the
+  model download from Hugging Face (once, about 840 MB), and `imr models update` when you run it.
+- **It changes nothing outside its own files without asking.** `imr uninstall-hooks` takes out the
+  status line and the shell alias setup added, and nothing else.
+- **It does not route Bedrock or Vertex.** `imr route "…"` still tells you which model a prompt needs.
+
+To report a security problem privately, see [SECURITY.md](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/SECURITY.md).
 
 ## Use it with
 
 | | |
 |---|---|
-| **Claude Code** | `imr claude`. The proxy, shadow mode (log what it would do, change nothing), the status line, `imr why`, `imr pin`, `imr report`: [Claude Code](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CLAUDE-CODE.md). Ask Claude Code to change routing in plain words with [the plugin](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/integrations/claude-code/README.md). |
+| **Claude Code** | `imr claude`. The proxy, shadow mode, the status line, `imr why`, `imr pin`, `imr report`: [Claude Code](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CLAUDE-CODE.md). Change routing in plain words with [the plugin](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/integrations/claude-code/README.md). |
 | **Tools that speak the OpenAI API** | The tool asks for the model `imr`; each prompt goes to the model you named for that level: [other tools](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/OTHER-TOOLS.md#tools-that-speak-the-openai-api). |
+| **Codex, Hermes, Pi, OpenCode, aider** | A setup for each, written from that tool's own docs: [the guide](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/GUIDE.md). |
+| **Local models** | Easy prompts to a model on your machine, hard ones to Claude, or local only: [the guide](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/GUIDE.md#claude-code-with-a-local-model). |
 | **Command-line tools** | `imr run "…"` routes the prompt and starts the tool with that model: [other tools](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/OTHER-TOOLS.md#tools-that-take-a-model-on-the-command-line). |
 | **Any language** | `imr serve` answers `POST /route` on 127.0.0.1 with the model and why: [other tools](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/OTHER-TOOLS.md#any-language-imr-serve). |
-| **Python** | See below. |
-| **Codex, Hermes, Pi, OpenCode, local models** | Setups for each, local models behind Claude Code, the model on its own, and how to change imr: [the guide](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/GUIDE.md). |
+| **Python** | `Router`, below. |
+
+## Use it as a library
+
+Everything the command line does is in the package, as a typed Python library.
 
 ```python
 from intelligent_model_router import Router
@@ -145,15 +319,113 @@ print(route.model, route.score, route.type)  # sonnet 0.2303 backend_logic
 print(route.reason)
 ```
 
-## What stays on your machine
+Settings in code, several prompts at once, a whole conversation and the scoring model on its own are
+in [the guide](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/GUIDE.md#the-python-library).
 
-- The scoring model runs locally. Your prompts are never sent anywhere to be scored.
-- The proxies listen on 127.0.0.1 only and refuse requests from web pages.
-- Your API key or sign-in passes through to the API you already use; imr never stores or logs it.
-- The decision log is off until you turn it on, and keeps scores and reasons, not your prompts, unless
-  you ask it to.
+## Develop
 
-## Docs
+```sh
+./setup.sh --dev           # a project-local .venv with the library, the training code and the test tools
+sh scripts/check.sh        # every lint and test suite, in order
+```
+
+`scripts/check.sh` runs ruff and the tests for the library, the training code and the scripts, and
+checks that the website links only to files that exist and breaks none of its own CSP. The latest
+full run passed 836 library tests and 679 training tests.
+
+<details>
+<summary><b>Project structure</b></summary>
+
+```
+python/          the library and the imr command: router, scoring engine, proxies, settings page
+training/        the dataset, labelling by two judges, training on laya, evaluation, publishing
+integrations/    the Claude Code plugin: tools, a skill and three subagents
+website/         the landing page
+docs/            the user docs, the reports, the brief and the decisions
+scripts/         the checks and the docs generator
+```
+
+</details>
+
+How the model was made: the [dataset](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/DATASET-REPORT.md), the [labels](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/LABEL-REPORT.md) and
+the [model](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/MODEL-REPORT.md).
+
+## FAQ
+
+<details>
+<summary><b>Will my answers get worse?</b></summary>
+
+Hard prompts still go to the strong models; only the ones a smaller model does as well move down. If
+you want to see before you trust it, set `imr config set mode shadow`: nothing changes, and
+`imr report` shows where each prompt would have gone and what that would have saved. `imr pin opus`
+puts everything on one model whenever you want it.
+
+</details>
+
+<details>
+<summary><b>Does it work with a Claude subscription, or only with an API key?</b></summary>
+
+Both. Your sign-in passes through unchanged and imr never stores it. If your plan does not include a
+model, its prompts go to the next one down.
+
+</details>
+
+<details>
+<summary><b>Does it send my prompts anywhere?</b></summary>
+
+No. The scoring model runs on your machine. Your requests go to the API they were going to anyway,
+with only the model changed.
+
+</details>
+
+<details>
+<summary><b>Does it slow me down?</b></summary>
+
+The first prompt waits a few seconds while the model loads. After that a prompt is scored in well
+under a tenth of a second on a recent Mac GPU. The model takes about 2.5 GB of memory while loaded
+and lets go of it after 15 quiet minutes.
+
+</details>
+
+<details>
+<summary><b>Does switching models break the prompt cache?</b></summary>
+
+Not needlessly. A task keeps its model to the end, and a conversation steps down to a cheaper model
+only when the saving is larger than reading the conversation again at full price.
+
+</details>
+
+<details>
+<summary><b>Can I use it without Claude?</b></summary>
+
+Yes. Tools that speak the OpenAI API ask for the model `imr`, and you say which model each level
+means: OpenAI's, another provider's or one on your own machine. [The guide](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/GUIDE.md) has a setup
+for Codex, Hermes, Pi, OpenCode, aider and local models.
+
+</details>
+
+<details>
+<summary><b>What does it cost?</b></summary>
+
+Nothing. imr is free and open source under Apache-2.0, the scoring model too. You pay your API
+provider as before, just less.
+
+</details>
+
+<details>
+<summary><b>How do I undo it?</b></summary>
+
+```sh
+imr uninstall-hooks        # takes out the status line and the alias setup added; nothing else
+pip uninstall intelligent-model-router
+```
+
+Your settings, the log and the downloaded model stay until you delete them; `imr config path` says
+where they are.
+
+</details>
+
+## More
 
 - [The website](https://sherwinvishesh.github.io/Intelligent-Model-Router/): an overview.
 - [Claude Code](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CLAUDE-CODE.md): start, what you see, modes, the proxy, troubleshooting.
@@ -165,8 +437,6 @@ print(route.reason)
 - [The guide](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/GUIDE.md): every agent (Codex, Hermes, Pi, aider, OpenCode), local models, the
   library, the model on its own, and changing imr.
 - [Roadmap](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/ROADMAP.md): what 0.1 does and does not do, and the known limits.
-- How the model was made: [dataset](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/DATASET-REPORT.md), [labels](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/LABEL-REPORT.md),
-  [model](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/MODEL-REPORT.md).
 
 ## Contributing
 
