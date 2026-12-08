@@ -85,7 +85,7 @@ phase (the plan is kept locally).
   it: `docs/OTHER-TOOLS.md`.
 - Phase 9 (docs, CI, packaging): done. `README.md` with the two-command start and the honest results;
   `docs/CONFIG.md`, `CLI.md`, `CLAUDE-CODE.md`, `TYPES.md`, `OTHER-TOOLS.md`, `ROADMAP.md`;
-  `CONTRIBUTING.md`, `SECURITY.md`, `LICENSE` (MIT). The reference parts of the docs and the PyPI
+  `CONTRIBUTING.md`, `SECURITY.md`, `LICENSE` (Apache-2.0 since 2026-12-07, MIT before). The reference parts of the docs and the PyPI
   readme are written from the code by `scripts/gen_docs.py`; tests fail when they are stale or a link
   leads nowhere. CI (`.github/workflows/ci.yml`): lint, the tests on Linux, macOS and Windows with
   Python 3.11 to 3.13 (the stand-in engine, no download), a clean install of the built wheel, and a

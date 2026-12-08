@@ -140,18 +140,19 @@
     $$('.bars .b').forEach((b, i) => b.style.setProperty('--i', String(i)));
   }
 
-  // Hero: the shutter opens on the slot, then it cycles through easy prompts and where they went.
+  // Hero: the shutter opens on the slot, then it cycles from easy to hard prompts, one per model.
   const slot = $('.slot');
   const slotIn = $('.slot-in');
   if (slot && slotIn) {
     requestAnimationFrame(() => requestAnimationFrame(() => slot.classList.add('open')));
-    const cycle = [1, 0, 2, 3];
+    const cycle = [1, 2, 4, 6, 0, 3, 5, 7]; // Haiku, Sonnet, Opus, Fable, twice
     let k = 0;
     const show = (i) => {
       const [text, type, , score] = SAMPLES[i];
       const m = ORDER[route(score, type, BAL)];
       slotIn.dataset.p = text;
-      slotIn.dataset.m = cap(m) + ' ' + fmt(score);
+      $('.slot-s b', slotIn).textContent = fmt(score);
+      $('.slot-m', slotIn).textContent = cap(m);
       setModelClass(slotIn, m);
     };
     if (!still) {
@@ -372,7 +373,7 @@
       }
       ctx.globalAlpha = 1;
       // laya.
-      const cw = vert ? 104 : 124; const ch = vert ? 50 : 60;
+      const cw = vert ? 150 : 200; const ch = vert ? 50 : 60;
       const grow = 1 + pulse * 0.06;
       if (pulse > 0) {
         ctx.globalAlpha = pulse * 0.5; ctx.fillStyle = '#93f1f7';
@@ -383,8 +384,8 @@
       roundRect(g.x - (cw * grow) / 2, g.y - (ch * grow) / 2, cw * grow, ch * grow, 14); ctx.fill();
       ctx.fillStyle = '#000000';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = (vert ? 28 : 34) + 'px Anton, Impact, sans-serif';
-      ctx.fillText('LAYA', g.x, g.y + 1);
+      ctx.font = (vert ? 26 : 32) + 'px Anton, Impact, sans-serif';
+      ctx.fillText('IMR-MODEL', g.x, g.y + 1);
       ctx.font = '600 13px "Work Sans", system-ui, sans-serif';
       if (flash) {
         ctx.globalAlpha = Math.min(1, flash.a * 2); ctx.fillStyle = '#f3ea7a';
@@ -392,7 +393,7 @@
         ctx.globalAlpha = 1;
       }
       ctx.fillStyle = '#999999';
-      if (!vert) ctx.fillText('scores each prompt on your machine', g.x, g.y + ch / 2 + 22);
+      ctx.fillText(vert ? 'the model is laya' : 'the model is laya, scoring each prompt on your machine', g.x, g.y + ch / 2 + (vert ? 16 : 22));
       ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
       // Lanes on the page.
       for (let k = 0; k < 4; k++) {

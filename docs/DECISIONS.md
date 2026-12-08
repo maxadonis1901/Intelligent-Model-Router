@@ -602,7 +602,7 @@ Code; here that is `imr claude …`, and `imr run` is one prompt for any tool. `
   against the installed package.
 - **Releases use PyPI trusted publishing**, with no token stored anywhere, from a `pypi` environment.
   It is off until the owner sets `PYPI_PUBLISH`, and refuses a tag that is not `v` + the version.
-- **Licences:** the code MIT, the model Apache-2.0 (as on its Hugging Face card).
+- **Licences:** the code and the model both Apache-2.0 (the code was MIT until 2026-12-07; the owner moved it to match the model).
 - **The release workflow pins every action to a commit** and keeps no git credentials after checkout,
   since it is the one workflow that can publish.
 - **What CI found on Windows, fixed for everyone there:** a command `imr` prints for you to type is

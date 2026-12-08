@@ -23,7 +23,7 @@ is how you look at and change what routing does without leaving Claude Code.
 
 ## Install
 
-You need `imr` on the PATH Claude Code sees (`pipx install intelligent-model-router`), then, in your
+You need `imr` on the PATH Claude Code sees (`pip install intelligent-model-router`), then, in your
 project:
 
 ```sh
@@ -50,4 +50,4 @@ browser where you can drag the lines between models and see what each change doe
 
 - Run `imr doctor` in a terminal.
 - "The routing model is not on this machine yet": run `imr download` once.
-- `imr` not found: Claude Code starts the server from its own PATH. Install with pipx, then restart.
+- `imr` not found: Claude Code starts the server from its own PATH. Install with pip, then restart.

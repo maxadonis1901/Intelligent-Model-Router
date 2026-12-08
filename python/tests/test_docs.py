@@ -124,7 +124,7 @@ def test_the_pypi_readme_leaves_out_the_banner():
 def test_the_package_metadata_points_at_the_docs():
     meta = tomllib.loads((REPO / "python" / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     assert meta["readme"] == "README.md"
-    assert meta["license"] == "MIT"
+    assert meta["license"] == "Apache-2.0"
     assert (REPO / "python" / "LICENSE").read_text() == (REPO / "LICENSE").read_text()
     for url in meta["urls"].values():
         assert url.startswith(GITHUB) or url.startswith("https://huggingface.co/")

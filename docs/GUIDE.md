@@ -61,7 +61,7 @@ Each side passes your requests to exactly one address, its upstream:
 This is the main way imr is used, and it is fully tested.
 
 ```sh
-pipx install intelligent-model-router
+pip install intelligent-model-router
 imr setup          # a profile, the status line, the model download (about 840 MB, once)
 imr claude         # Claude Code, routed
 ```

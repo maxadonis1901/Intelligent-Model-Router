@@ -206,7 +206,7 @@ def card(
         " speak the OpenAI API, with command-line tools and from Python.",
         "",
         "```sh",
-        "pipx install intelligent-model-router",
+        "pip install intelligent-model-router",
         "imr setup && imr claude",
         "```",
         "",

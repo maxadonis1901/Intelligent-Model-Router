@@ -151,7 +151,7 @@ def test_plugin_install_warns_when_claude_code_cannot_start_imr(env):  # noqa: F
     fake_claude(env, "exit 0")
     run = imr(env, "plugin", "install")
     assert run.code == 0
-    assert "`imr` is not on PATH" in run.err and "pipx install" in run.err
+    assert "`imr` is not on PATH" in run.err and "pip install" in run.err
 
 
 def test_plugin_install_passes_on_a_failure(env):  # noqa: F811

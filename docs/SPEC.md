@@ -488,7 +488,7 @@ Mirror the Python library: the same API in TypeScript, the same config schema, t
 - `docs/CONFIG.md`, `docs/TYPES.md`, `docs/CLI.md`, `docs/CLAUDE-CODE.md`, `docs/TRAINING.md` (how to rebuild the dataset and retrain), `docs/EVAL.md`.
 - `docs/OTHER-TOOLS.md`: how to use the generic `command` adapter with Codex, Cursor and others, marked "in development, pull requests welcome", with what a proper adapter needs.
 - `docs/PAPER-NOTES.md` and `docs/EXPERIMENT-LOG.md`, complete and current.
-- `docs/ROADMAP.md`, `CONTRIBUTING.md`, `LICENSE` (MIT for code), `SECURITY.md`.
+- `docs/ROADMAP.md`, `CONTRIBUTING.md`, `LICENSE` (Apache-2.0), `SECURITY.md`.
 
 **GATE 6: Finished.** Give me a final report:
 

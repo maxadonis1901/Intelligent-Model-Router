@@ -3,7 +3,7 @@ name = "imr-training"
 version = "0.0.0"
 description = "Dataset build, judging, fine-tuning, evaluation and export for Intelligent Model Router (not published)."
 requires-python = ">=3.10"
-license = "MIT"
+license = "Apache-2.0"
 dependencies = ["numpy>=1.26", "pyarrow>=15", "huggingface_hub>=0.24", "requests>=2.31", "anthropic>=2.14", "openai>=3.59", "python-dotenv>=1.0"]
 
 [project.optional-dependencies]

@@ -2,12 +2,12 @@
 <h1 align="center">Intelligent Model Router</h1>
 
 <p align="center">
-  <b>Every prompt goes to the model it needs, scored on your own machine.</b><br>
+  <b>A free, open-source router for Claude: every prompt goes to the model it needs, scored on your own machine.</b><br>
   Haiku for a typo, Fable for a multi-region rate limiter. You keep working as before.
 </p>
 
 <p align="center">
-  <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-2EE6FF?style=flat-square" alt="License: MIT"></a>
+  <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2EE6FF?style=flat-square" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/python-3.11%2B-B6FF3B?style=flat-square" alt="Python 3.11 or newer">
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-FF7A1A?style=flat-square" alt="macOS, Linux and Windows">
   <img src="https://img.shields.io/badge/scoring-100%25%20local-FF2E63?style=flat-square" alt="Scoring runs locally">
@@ -26,7 +26,7 @@
 With Claude Code:
 
 ```sh
-pipx install intelligent-model-router     # or: uv tool install intelligent-model-router
+pip install intelligent-model-router      # or: uv tool install intelligent-model-router
 imr setup && imr claude
 ```
 
@@ -43,7 +43,7 @@ You need Python 3.11 or newer on macOS, Linux or Windows. A GPU helps but is not
 Install the smaller CPU build of PyTorch:
 
 ```sh
-pipx install intelligent-model-router --pip-args="--extra-index-url https://download.pytorch.org/whl/cpu"
+pip install intelligent-model-router --extra-index-url https://download.pytorch.org/whl/cpu
 ```
 
 </details>
@@ -175,5 +175,5 @@ run the checks. To report a security problem privately, see [SECURITY.md](https:
 
 ## License
 
-The code is MIT licensed ([LICENSE](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/LICENSE)). The scoring model is published on Hugging Face under
-Apache-2.0.
+The code and the scoring model are both Apache-2.0 ([LICENSE](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/LICENSE)); the model is published on
+Hugging Face.

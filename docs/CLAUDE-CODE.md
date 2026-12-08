@@ -7,7 +7,7 @@ Fable. You keep working as before; the status bar shows where each prompt went.
 ## Start
 
 ```sh
-pipx install intelligent-model-router     # or: uv tool install intelligent-model-router
+pip install intelligent-model-router      # or: uv tool install intelligent-model-router
 imr setup                                 # about a minute
 imr claude                                # Claude Code, routed
 ```
@@ -121,7 +121,7 @@ prompt.
 
 ```sh
 imr uninstall-hooks        # takes out the status line and the alias setup added; nothing else
-pipx uninstall intelligent-model-router
+pip uninstall intelligent-model-router
 ```
 
 Your settings, the log and the downloaded model stay until you delete them; `imr config path` says

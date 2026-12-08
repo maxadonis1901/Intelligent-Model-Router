@@ -187,7 +187,7 @@ def test_the_card_opens_with_a_centered_header_badges_and_links(tmp_path):
     assert publish.WEBSITE in top and "pypi.org/project/intelligent-model-router/" in top
     assert "<h3>0.800</h3>" in top and "<h3>85.0%</h3>" in top and "agree with each other at 0.893" in top
     assert (
-        "pipx install intelligent-model-router" in text
+        "pip install intelligent-model-router" in text
         and "from intelligent_model_router import Router" in text
     )
     assert text.count("<details>") == text.count("</details>") == 2

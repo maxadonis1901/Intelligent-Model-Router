@@ -65,5 +65,5 @@ problems). An environment variable `CLAUDE_CODE_SUBAGENT_MODEL` overrides their 
 
 - "The routing model is not on this machine yet": the person runs `imr download` in a terminal.
 - "The settings have problems": show the list; `imr settings` or `imr config show` fixes them.
-- The tools are missing: `imr` is not on the PATH Claude Code sees. `pipx install
+- The tools are missing: `imr` is not on the PATH Claude Code sees. `pip install
   intelligent-model-router` puts it there, then restart Claude Code.

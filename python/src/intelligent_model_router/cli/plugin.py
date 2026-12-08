@@ -87,7 +87,7 @@ def plugin(ctx: Ctx, args: argparse.Namespace) -> int:
     if args.action == "install" and not shutil.which("imr", path=ctx.env.get("PATH")):
         ctx.warn(
             "`imr` is not on PATH, so Claude Code cannot start the plugin's tools. Install it where "
-            "every shell finds it (pipx install intelligent-model-router), then restart Claude Code."
+            "every shell finds it (pip install intelligent-model-router), then restart Claude Code."
         )
     ctx.out.flush()
     try:
