@@ -501,6 +501,8 @@ def _read_source(ctx: Ctx, source: str) -> tuple[str, str]:
     path = Path(source).expanduser()
     if not path.is_absolute():
         path = Path(ctx.cwd) / path
+    if path.is_dir():  # Windows says "permission denied" for a folder, so ask first
+        raise CliError(f"{path} is a folder; give the profile file inside it", USAGE)
     try:
         if path.stat().st_size > profile_files.MAX_TEXT * 4:
             raise CliError(f"{path} is too big to be a profile", USAGE)

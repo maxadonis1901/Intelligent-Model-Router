@@ -166,7 +166,8 @@ def test_route_reads_a_piped_prompt_and_a_file(env, work):
     assert imr(env, "route", "-f", "p.txt", "words", cwd=work).code == USAGE
     hard = "design a lock-free multi-producer queue and prove it linearizable"
     piped, given = (imr(env, "route", "--json", *args, inp=hard).json() for args in (["-"], [hard]))
-    assert {**piped, "id": None} == {**given, "id": None}  # '-' reads stdin, as -f - does
+    same = {"id": None, "elapsed_ms": None}  # these differ from run to run
+    assert {**piped, **same} == {**given, **same}  # '-' reads stdin, as -f - does
 
 
 def test_route_json_from_stdin_is_the_contract_for_other_programs(env):

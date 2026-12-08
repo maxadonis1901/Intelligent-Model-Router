@@ -41,10 +41,10 @@ def shipped(env: Mapping[str, str] | None = None) -> dict[str, Any]:
     """
     path = update_path(env)
     try:
-        stamp = path.stat().st_mtime_ns
+        info = path.stat()
     except OSError:
         return bundled()
-    fetched = _read_update(str(path), stamp)
+    fetched = _read_update(str(path), (info.st_mtime_ns, info.st_size, info.st_ino))
     if fetched is not None and fetched["updated"] > bundled()["updated"]:
         return fetched
     return bundled()
@@ -57,7 +57,7 @@ def update_path(env: Mapping[str, str] | None = None) -> Path:
 
 
 @cache
-def _read_update(path: str, _stamp: int) -> dict[str, Any] | None:
+def _read_update(path: str, _stamp: tuple[int, int, int]) -> dict[str, Any] | None:
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -123,14 +123,15 @@ def seen(env: Mapping[str, str] | None = None) -> dict[str, dict[str, str]]:
     """The newer versions learned so far: {family: {"id": ..., "seen": date}}."""
     path = seen_path(env)
     try:
-        stamp = path.stat().st_mtime_ns
+        info = path.stat()
     except OSError:
         return {}
-    return dict(_read_seen(str(path), stamp))
+    # Size and inode too: two writes in one tick of a coarse clock (Windows) share a time.
+    return dict(_read_seen(str(path), (info.st_mtime_ns, info.st_size, info.st_ino)))
 
 
 @cache
-def _read_seen(path: str, _stamp: int) -> dict[str, dict[str, str]]:
+def _read_seen(path: str, _stamp: tuple[int, int, int]) -> dict[str, dict[str, str]]:
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -191,6 +192,7 @@ def _write_seen(known: dict, env: Mapping[str, str] | None) -> None:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(json.dumps(known, indent=2) + "\n")
         os.replace(tmp, path)
+        _read_seen.cache_clear()
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
