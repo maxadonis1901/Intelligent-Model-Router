@@ -23,6 +23,7 @@ USER_DOCS = [
     "docs/CLAUDE-CODE.md",
     "docs/TYPES.md",
     "docs/OTHER-TOOLS.md",
+    "docs/GUIDE.md",
     "docs/ROADMAP.md",
     "integrations/claude-code/README.md",
 ]

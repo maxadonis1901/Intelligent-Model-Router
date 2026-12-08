@@ -10,6 +10,9 @@ most work:
 | Written in another language, and you want the decision only | `imr serve` | nothing is sent; you get the model and why |
 | Python | `from intelligent_model_router import Router` | nothing is sent; you get the model and why |
 
+Setups for named agents (Codex, Hermes, Pi, aider, OpenCode) and for local models are in
+[the guide](GUIDE.md).
+
 ## Tools that speak the OpenAI API
 
 The proxy that routes Claude Code also answers the OpenAI API at `http://127.0.0.1:4747/openai/v1`. A

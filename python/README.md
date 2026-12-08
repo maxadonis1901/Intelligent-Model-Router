@@ -89,6 +89,7 @@ the cases you know about. [The roadmap](https://github.com/sherwinvishesh/Intell
 | **Command-line tools** | `imr run "…"` routes the prompt and starts the tool with that model: [other tools](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/OTHER-TOOLS.md#tools-that-take-a-model-on-the-command-line). |
 | **Any language** | `imr serve` answers `POST /route` on 127.0.0.1 with the model and why: [other tools](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/OTHER-TOOLS.md#any-language-imr-serve). |
 | **Python** | See below. |
+| **Codex, Hermes, Pi, OpenCode, local models** | Setups for each, local models behind Claude Code, the model on its own, and how to change imr: [the guide](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/GUIDE.md). |
 
 ```python
 from intelligent_model_router import Router
@@ -115,6 +116,8 @@ print(route.reason)
 - [Commands](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CLI.md): every `imr` command and option.
 - [Prompt types](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/TYPES.md): the 24 types and how to use them.
 - [Other tools](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/OTHER-TOOLS.md): OpenAI-style tools, command-line tools, any language, Python.
+- [The guide](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/GUIDE.md): every agent (Codex, Hermes, Pi, aider, OpenCode), local models, the
+  library, the model on its own, and changing imr.
 - [Roadmap](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/ROADMAP.md): what 0.1 does and does not do, and the known limits.
 - How the model was made: [dataset](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/DATASET-REPORT.md), [labels](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/LABEL-REPORT.md),
   [model](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/MODEL-REPORT.md).
