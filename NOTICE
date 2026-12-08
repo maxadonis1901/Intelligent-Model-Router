@@ -1,0 +1,11 @@
+Intelligent Model Router (PyPI: intelligent-model-router)
+Copyright 2026 Sherwin Vishesh Jathanna
+
+Licensed under the Apache License, Version 2.0; see LICENSE.
+
+The scoring model, IMR-MODEL, is fine-tuned from laya (convaiinnovations/laya), which is built on
+ModernBERT-large; both are Apache-2.0. Its training prompts come from the public datasets listed in
+data/SOURCES.md, each under its own licence.
+
+The website uses the Anton and Work Sans typefaces under the SIL Open Font License 1.1; their texts
+are in website/assets/fonts/.

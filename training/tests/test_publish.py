@@ -43,13 +43,18 @@ class FakeApi:
         self.calls.append(("create", repo_id, kw["private"]))
 
     def upload_folder(self, **kw):
-        self.calls.append(("upload", kw["repo_id"], kw["folder_path"]))
+        self.calls.append(("upload", kw["repo_id"], kw["folder_path"], kw.get("allow_patterns")))
+
+    def repo_exists(self, repo_id, **kw):
+        return self.exists
+
+    exists = True
 
 
 def test_dry_run_writes_card_and_uploads_nothing(tmp_path):
     out = io.StringIO()
     r = publish.publish(dry_run=True, out=out, ask=lambda q: pytest.fail("asked"), **stand_in(tmp_path))
-    assert r == {"uploaded": False, "repo": "<your-hf-name>/intelligent-model-router-engine", "files": 6}
+    assert r == {"uploaded": False, "repo": "<your-hf-name>/intelligent-model-router-engine", "files": 7}
     text = (tmp_path / "models" / "run-1" / "final" / "README.md").read_text()
     assert text.startswith("---\nlicense: apache-2.0")
     assert all(f"`{t}`" in text for t in type_names())
@@ -182,8 +187,13 @@ def test_the_card_opens_with_a_centered_header_badges_and_links(tmp_path):
     publish.publish(dry_run=True, out=io.StringIO(), **{**stand_in(tmp_path), "report": report})
     text = (tmp_path / "models" / "run-1" / "final" / "README.md").read_text()
     top = text[: text.index("## What it does")]
-    assert '<h1 align="center">intelligent-model-router-engine</h1>' in top
+    assert '<h1 align="center">IMR-MODEL</h1>' in top and "Intelligent Model Router (imr)" in top
+    banner = (
+        "https://huggingface.co/<your-hf-name>/intelligent-model-router-engine/resolve/main/assets/banner.svg"
+    )
+    assert top.index(banner) < top.index("<h1")
     assert top.count("https://img.shields.io/badge/") == 4 and "Apache--2.0" in top
+    assert top.count('style="display: inline-block; vertical-align: middle;"') == 4  # one row on HF
     assert publish.WEBSITE in top and "pypi.org/project/intelligent-model-router/" in top
     assert "<h3>0.800</h3>" in top and "<h3>85.0%</h3>" in top and "agree with each other at 0.893" in top
     assert (
@@ -192,6 +202,13 @@ def test_the_card_opens_with_a_centered_header_badges_and_links(tmp_path):
     )
     assert text.count("<details>") == text.count("</details>") == 2
     assert "raw.githubusercontent" not in text and "<script" not in text and "<style" not in text
+    assert text.rstrip().endswith("</div>") and "Made with ❤️ by **[Sherwin Vishesh Jathanna]" in text
+
+
+def test_the_banner_ships_next_to_the_card(tmp_path):
+    publish.publish(dry_run=True, out=io.StringIO(), **stand_in(tmp_path))
+    shipped = tmp_path / "models" / "run-1" / "final" / "assets" / "banner.svg"
+    assert shipped.read_bytes() == publish.BANNER.read_bytes()
 
 
 def test_the_card_front_matter_is_valid_yaml(tmp_path):
@@ -207,3 +224,60 @@ def test_the_card_without_test_results_has_no_headline_figures(tmp_path):
     publish.publish(dry_run=True, out=io.StringIO(), **stand_in(tmp_path, with_eval=False))
     text = (tmp_path / "models" / "run-1" / "final" / "README.md").read_text()
     assert "<h1 align=" in text and "<table>" not in text
+
+
+def test_card_only_uploads_the_card_and_its_banner_and_nothing_else(tmp_path):
+    api, out = FakeApi(), io.StringIO()
+    r = publish.publish(
+        card_only=True, api=api, token="t", ask=lambda q: "yes", out=out, **stand_in(tmp_path)
+    )
+    final = tmp_path / "models" / "run-1" / "final"
+    readme = final / "README.md"
+    assert r == {"uploaded": True, "repo": "someone/intelligent-model-router-engine", "files": 2}
+    assert api.calls == [
+        ("upload", "someone/intelligent-model-router-engine", str(final), ["README.md", "assets/banner.svg"])
+    ]
+    assert readme.read_text().startswith("---\nlicense: apache-2.0")
+    assert "Nothing else was uploaded" in out.getvalue()
+
+
+def test_card_only_needs_no_weights_and_never_asks_about_visibility(tmp_path):
+    kw = stand_in(tmp_path)
+    for name in publish.REQUIRED:
+        (kw["models"] / "run-1" / "final" / name).unlink()
+    asked = []
+    publish.publish(
+        card_only=True,
+        api=FakeApi(),
+        token="t",
+        ask=lambda q: asked.append(q) or "yes",
+        out=io.StringIO(),
+        **kw,
+    )
+    assert len(asked) == 1 and "private" not in asked[0].lower() and "README.md" in asked[0]
+
+
+def test_card_only_without_yes_uploads_nothing(tmp_path):
+    api = FakeApi()
+    r = publish.publish(
+        card_only=True, api=api, token="t", ask=lambda q: "no", out=io.StringIO(), **stand_in(tmp_path)
+    )
+    assert not r["uploaded"] and api.calls == []
+
+
+def test_card_only_refuses_a_repo_that_is_not_there_yet(tmp_path):
+    api = FakeApi()
+    api.exists = False
+    with pytest.raises(SystemExit, match="without --card-only"):
+        publish.publish(
+            card_only=True, api=api, token="t", ask=lambda q: "yes", out=io.StringIO(), **stand_in(tmp_path)
+        )
+    assert api.calls == []
+
+
+def test_card_only_dry_run_writes_the_card_and_uploads_nothing(tmp_path):
+    out = io.StringIO()
+    r = publish.publish(
+        card_only=True, dry_run=True, out=out, ask=lambda q: pytest.fail("asked"), **stand_in(tmp_path)
+    )
+    assert not r["uploaded"] and "Dry run: nothing uploaded" in out.getvalue()

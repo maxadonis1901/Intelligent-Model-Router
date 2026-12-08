@@ -3,6 +3,7 @@
 #
 #   ./publish_model.sh              asks private or public, then asks once more before uploading
 #   ./publish_model.sh --dry-run    writes the model card and lists the files, uploads nothing
+#   ./publish_model.sh --card-only  rebuilds the model card and uploads README.md and its banner only (no weights)
 #   ./publish_model.sh --run run-2 --public
 #
 # Needs HF_TOKEN=... (a write token from https://huggingface.co/settings/tokens) in .env.

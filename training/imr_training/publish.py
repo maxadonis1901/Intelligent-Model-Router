@@ -23,6 +23,10 @@ MODELS = REPO_ROOT / "artifacts" / "model"
 EVAL = REPO_ROOT / "artifacts" / "eval"
 REPORT = REPO_ROOT / "docs" / "MODEL-REPORT.md"
 REQUIRED = ("model.safetensors", "rl_agent_config.json", "questions.json", "output_map.json")
+BANNER = REPO_ROOT / "docs" / "assets" / "banner.svg"
+# What --card-only sends: the card and the banner it shows. Never the weights.
+CARD_FILES = ("README.md", "assets/banner.svg")
+AUTHOR = ("Sherwin Vishesh Jathanna", "https://github.com/sherwinvishesh")
 
 
 def _read(path: Path) -> dict | None:
@@ -96,8 +100,8 @@ def glance(model_eval: dict, baselines: dict | None, report: str | None) -> list
 
 
 WEBSITE = "https://sherwinvishesh.github.io/Intelligent-Model-Router/"
-# The website's thermal scale, cool to hot as complexity rises: Haiku, Sonnet, Opus, Fable.
-HEAT = ("2EE6FF", "B6FF3B", "FF7A1A", "FF2E63")
+# The website's model colours: Haiku, Sonnet, Opus, Fable.
+HEAT = ("93F1F7", "9AE187", "FBB65C", "B9C8FF")
 
 
 def _badge(label: str, value: str, color: str) -> str:
@@ -105,17 +109,25 @@ def _badge(label: str, value: str, color: str) -> str:
         return text.replace("-", "--").replace("_", "__").replace(" ", "%20").replace("+", "%2B")
 
     url = f"https://img.shields.io/badge/{esc(label)}-{esc(value)}-{color}?style=flat-square"
-    return f'<img src="{url}" alt="{label}: {value}">'
+    # Hugging Face shows a card's images as blocks; this keeps the badges in one row.
+    return f'<img src="{url}" alt="{label}: {value}" style="display: inline-block; vertical-align: middle;">'
 
 
 def header(repo_id: str, cfg: dict, dataset: str, n_types: int) -> list[str]:
-    """The centered top of the card: name, one-line pitch, badges and links."""
+    """The centered top of the card: banner, name, one-line pitch, badges and links."""
     pypi = f"https://pypi.org/project/{cfg['names']['pypi_package']}/"
+    banner = f"https://huggingface.co/{repo_id}/resolve/main/{CARD_FILES[1]}"
     return [
-        f'<h1 align="center">{repo_id.split("/")[-1]}</h1>',
+        '<p align="center">',
+        f'  <img src="{banner}" width="100%" alt="Prompts pour through IMR-MODEL on your machine and out to'
+        ' Haiku, Sonnet, Opus or Fable">',
+        "</p>",
+        "",
+        '<h1 align="center">IMR-MODEL</h1>',
         "",
         '<p align="center">',
-        "  <b>What kind of work is this prompt, and how hard is it?</b><br>",
+        "  <b>The scoring model behind Intelligent Model Router (imr).</b><br>",
+        "  What kind of work is this prompt, and how hard is it?",
         f"  One pass gives its type ({n_types} types) and a complexity from 0 to 1, spread evenly,"
         " so a harness can send each prompt to the model it needs.",
         "</p>",
@@ -324,8 +336,24 @@ def card(
         "- Complexity is relative: it ranks a prompt against a balanced mix, it is not a chance of failure.",
         "- Only the first and last part of a very long prompt is read.",
         "",
+        *footer(),
     ]
     return "\n".join(lines)
+
+
+def footer() -> list[str]:
+    name, url = AUTHOR
+    return [
+        '<div align="center">',
+        "<br>",
+        "",
+        f"Made with ❤️ by **[{name}]({url})**",
+        "",
+        f"Copyright © 2026 {name}",
+        "",
+        "</div>",
+        "",
+    ]
 
 
 def files(folder: Path) -> list[tuple[str, int]]:
@@ -358,11 +386,15 @@ def publish(
     models: Path = MODELS,
     eval_dir: Path = EVAL,
     report: Path = REPORT,
+    card_only: bool = False,
+    banner: Path = BANNER,
 ) -> dict:
     run_dir = models / run
     final = run_dir / "final"
     missing = [f for f in REQUIRED if not (final / f).exists()]
-    if missing:
+    if card_only:
+        final.mkdir(parents=True, exist_ok=True)
+    elif missing:
         raise SystemExit(
             f"{final} is not a finished model (missing {', '.join(missing)}); run ./start_training.sh"
         )
@@ -389,6 +421,11 @@ def publish(
     (final / "README.md").write_text(
         card(repo_id, run_dir, model_eval, _read(eval_dir / "baselines.json"), text)
     )
+    if banner.exists():
+        (final / CARD_FILES[1]).parent.mkdir(exist_ok=True)
+        shutil.copyfile(banner, final / CARD_FILES[1])
+    if card_only:
+        return _card_only(api, token, repo_id, final, dry_run, ask, out)
     listing = files(final)
     total = sum(s for _, s in listing)
     print(f"Model folder: {final}", file=out)
@@ -428,6 +465,32 @@ def publish(
     return {"uploaded": True, "repo": repo_id, "files": len(listing), "private": private}
 
 
+def _card_only(api, token, repo_id: str, final: Path, dry_run: bool, ask, out) -> dict:
+    """Replace the card and its banner on Hugging Face and nothing else: no weights, same visibility."""
+    url = f"https://huggingface.co/{repo_id}"
+    send = [f for f in CARD_FILES if (final / f).exists()]
+    if dry_run:
+        print(f"Dry run: nothing uploaded. The model card is {final / 'README.md'}", file=out)
+        return {"uploaded": False, "repo": repo_id, "files": len(send)}
+    if not api.repo_exists(repo_id, token=token):
+        raise SystemExit(
+            f"{url} is not on Hugging Face yet; run ./publish_model.sh once without --card-only."
+        )
+    question = f"Replace the model card ({' and '.join(send)} only) at {url}? Type yes: "
+    if ask(question).strip().lower() != "yes":
+        print("Not uploaded.", file=out)
+        return {"uploaded": False, "repo": repo_id, "files": len(send)}
+    api.upload_folder(
+        repo_id=repo_id,
+        folder_path=str(final),
+        allow_patterns=send,
+        token=token,
+        commit_message="Update the model card",
+    )
+    print(f"Model card updated: {url}. Nothing else was uploaded; visibility unchanged.", file=out)
+    return {"uploaded": True, "repo": repo_id, "files": len(send)}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run", default=os.environ.get("IMR_RUN", "run-1"), help="folder under artifacts/model/")
@@ -436,8 +499,13 @@ def main(argv: list[str] | None = None) -> int:
     vis.add_argument("--private", dest="private", action="store_true", default=None)
     vis.add_argument("--public", dest="private", action="store_false")
     ap.add_argument("--dry-run", action="store_true", help="show the card and files, upload nothing")
+    ap.add_argument(
+        "--card-only",
+        action="store_true",
+        help="rebuild the model card and upload README.md and its banner only, never the weights",
+    )
     args = ap.parse_args(argv)
-    publish(args.run, args.repo, args.private, args.dry_run)
+    publish(args.run, args.repo, args.private, args.dry_run, card_only=args.card_only)
     return 0
 
 

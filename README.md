@@ -1,6 +1,6 @@
 <!-- pypi: skip -->
 <p align="center">
-  <img src="docs/assets/banner.svg" width="100%" alt="Prompts flow into laya, a small model on your machine, and out to Haiku, Sonnet, Opus or Fable">
+  <img src="docs/assets/banner.svg" width="100%" alt="Prompts pour through IMR-MODEL, a small model on your machine (the model is laya), and out to Haiku, Sonnet, Opus or Fable">
 </p>
 <!-- pypi: end skip -->
 
@@ -12,10 +12,10 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2EE6FF?style=flat-square" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/python-3.11%2B-B6FF3B?style=flat-square" alt="Python 3.11 or newer">
-  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-FF7A1A?style=flat-square" alt="macOS, Linux and Windows">
-  <img src="https://img.shields.io/badge/scoring-100%25%20local-FF2E63?style=flat-square" alt="Scoring runs locally">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-93F1F7?style=flat-square" alt="License: Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/python-3.11%2B-9AE187?style=flat-square" alt="Python 3.11 or newer">
+  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-FBB65C?style=flat-square" alt="macOS, Linux and Windows">
+  <img src="https://img.shields.io/badge/scoring-100%25%20local-B9C8FF?style=flat-square" alt="Scoring runs locally">
 </p>
 
 <p align="center">
@@ -173,12 +173,23 @@ print(route.reason)
 - How the model was made: [dataset](docs/DATASET-REPORT.md), [labels](docs/LABEL-REPORT.md),
   [model](docs/MODEL-REPORT.md).
 
-## Contributing and security
+## Contributing
 
-Bug reports and pull requests are welcome; [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up and
-run the checks. To report a security problem privately, see [SECURITY.md](SECURITY.md).
+Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up
+and run the checks, and [CHANGELOG.md](CHANGELOG.md) what changed in each release. Everyone taking part
+follows the [code of conduct](CODE_OF_CONDUCT.md). To report a security problem privately, see
+[SECURITY.md](SECURITY.md).
 
 ## License
 
-The code and the scoring model are both Apache-2.0 ([LICENSE](LICENSE)); the model is published on
-Hugging Face.
+The code and the scoring model are both Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)); the model is
+published on Hugging Face.
+
+<div align="center">
+<br>
+
+Made with ❤️ by **[Sherwin Vishesh Jathanna](https://github.com/sherwinvishesh)**
+
+Copyright © 2026 Sherwin Vishesh Jathanna
+
+</div>

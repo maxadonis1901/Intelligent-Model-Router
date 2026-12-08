@@ -1,0 +1,22 @@
+name: Feature request
+description: Something imr should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to get done, and what is in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+      description: Describe the behaviour, not the implementation. An example command or setting helps.
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `imr doctor` (optional)
+      description: Helps us see your setup. It contains no secrets.
+      render: text

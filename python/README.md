@@ -7,10 +7,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2EE6FF?style=flat-square" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/python-3.11%2B-B6FF3B?style=flat-square" alt="Python 3.11 or newer">
-  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-FF7A1A?style=flat-square" alt="macOS, Linux and Windows">
-  <img src="https://img.shields.io/badge/scoring-100%25%20local-FF2E63?style=flat-square" alt="Scoring runs locally">
+  <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-93F1F7?style=flat-square" alt="License: Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/python-3.11%2B-9AE187?style=flat-square" alt="Python 3.11 or newer">
+  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-FBB65C?style=flat-square" alt="macOS, Linux and Windows">
+  <img src="https://img.shields.io/badge/scoring-100%25%20local-B9C8FF?style=flat-square" alt="Scoring runs locally">
 </p>
 
 <p align="center">
@@ -168,12 +168,23 @@ print(route.reason)
 - How the model was made: [dataset](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/DATASET-REPORT.md), [labels](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/LABEL-REPORT.md),
   [model](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/MODEL-REPORT.md).
 
-## Contributing and security
+## Contributing
 
-Bug reports and pull requests are welcome; [CONTRIBUTING.md](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CONTRIBUTING.md) says how to set up and
-run the checks. To report a security problem privately, see [SECURITY.md](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/SECURITY.md).
+Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CONTRIBUTING.md) says how to set up
+and run the checks, and [CHANGELOG.md](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CHANGELOG.md) what changed in each release. Everyone taking part
+follows the [code of conduct](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CODE_OF_CONDUCT.md). To report a security problem privately, see
+[SECURITY.md](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/SECURITY.md).
 
 ## License
 
-The code and the scoring model are both Apache-2.0 ([LICENSE](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/LICENSE)); the model is published on
-Hugging Face.
+The code and the scoring model are both Apache-2.0 ([LICENSE](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/LICENSE), [NOTICE](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/NOTICE)); the model is
+published on Hugging Face.
+
+<div align="center">
+<br>
+
+Made with ❤️ by **[Sherwin Vishesh Jathanna](https://github.com/sherwinvishesh)**
+
+Copyright © 2026 Sherwin Vishesh Jathanna
+
+</div>

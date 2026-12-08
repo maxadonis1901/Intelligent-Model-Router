@@ -149,6 +149,11 @@ The model goes to `<your HF name>/intelligent-model-router-engine` (`--repo` to 
 `artifacts/model/run-1/final/README.md`. If the repo already exists its visibility is left as it is;
 change it on the Hub.
 
+To fix only the card after the model is up (new wording, new figures), `git pull` on that laptop and run
+`./publish_model.sh --card-only`: it rebuilds the card and replaces `README.md` and its banner
+(`assets/banner.svg`) on the Hub, asks once, and uploads no weights and changes nothing else.
+`--card-only --dry-run` writes the card to read first.
+
 ## 8. Try the proxy with Claude Code: `./test_proxy.sh` (this laptop)
 
 Runs Claude Code through the proxy on 3 prompts (easy, medium, hard) and shows where each went and why.

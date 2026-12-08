@@ -1,164 +1,70 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-labelledby="t d">
-  <title id="t">Intelligent Model Router</title>
-  <desc id="d">Prompts flow into a small local model, laya, which scores each one and sends it down one of four lanes: Haiku, Sonnet, Opus or Fable.</desc>
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#060818"/>
-      <stop offset="1" stop-color="#0A0E26"/>
-    </linearGradient>
-    <linearGradient id="heat" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#2EE6FF"/>
-      <stop offset="0.4" stop-color="#B6FF3B"/>
-      <stop offset="0.75" stop-color="#FF7A1A"/>
-      <stop offset="1" stop-color="#FF2E63"/>
-    </linearGradient>
-    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#2EE6FF" stop-opacity="0.22"/>
-      <stop offset="1" stop-color="#2EE6FF" stop-opacity="0"/>
-    </radialGradient>
-    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
-      <path d="M32 0H0V32" fill="none" stroke="#1A2150" stroke-opacity="0.55"/>
-    </pattern>
-    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="3" result="b"/>
-      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-    <path id="in" d="M500 180 H680"/>
-    <path id="l-fable" d="M758 180 C 850 180, 860 72, 980 72"/>
-    <path id="l-opus" d="M758 180 C 850 180, 860 140, 980 140"/>
-    <path id="l-sonnet" d="M758 180 C 850 180, 860 208, 980 208"/>
-    <path id="l-haiku" d="M758 180 C 850 180, 860 276, 980 276"/>
-  </defs>
-
-  <style>
-    text { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
-    .display { font-family: "Unbounded", "Arial Black", "Helvetica Neue", Arial, sans-serif; letter-spacing: -0.5px; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  </style>
-
-  <rect width="1200" height="340" rx="18" fill="url(#bg)"/>
-  <rect width="1200" height="340" rx="18" fill="url(#grid)"/>
-
-  <!-- words -->
-  <rect x="60" y="74" width="58" height="26" rx="7" fill="#1A2150" fill-opacity="0.6" stroke="#2EE6FF" stroke-opacity="0.45"/>
-  <text x="89" y="92" text-anchor="middle" class="mono" font-size="15" font-weight="600" fill="#EAF0FF">imr</text>
-  <text x="60" y="152" class="display" font-size="40" font-weight="900" fill="#EAF0FF">Intelligent</text>
-  <text x="60" y="202" class="display" font-size="40" font-weight="900" fill="url(#heat)">Model Router</text>
-  <text x="60" y="244" font-size="19" fill="#AEB8DA">Each prompt goes to the model it needs.</text>
-  <text x="60" y="274" font-size="14" fill="#7A84AE">Scored on your machine · Claude Code · OpenAI-style tools · Python</text>
-
-  <!-- incoming prompts -->
-  <use href="#in" xlink:href="#in" stroke="#1A2150" stroke-width="2" fill="none"/>
-  <g fill="#EAF0FF">
-    <rect x="-14" y="-4" width="28" height="8" rx="4" opacity="0">
-      <animateMotion dur="2s" begin="0s" repeatCount="indefinite"><mpath href="#in" xlink:href="#in"/></animateMotion>
-      <animate attributeName="opacity" values="0;0.9;0.9;0" keyTimes="0;0.15;0.85;1" dur="2s" begin="0s" repeatCount="indefinite"/>
-    </rect>
-    <rect x="-10" y="-4" width="20" height="8" rx="4" opacity="0">
-      <animateMotion dur="2s" begin="0.5s" repeatCount="indefinite"><mpath href="#in" xlink:href="#in"/></animateMotion>
-      <animate attributeName="opacity" values="0;0.9;0.9;0" keyTimes="0;0.15;0.85;1" dur="2s" begin="0.5s" repeatCount="indefinite"/>
-    </rect>
-    <rect x="-18" y="-4" width="36" height="8" rx="4" opacity="0">
-      <animateMotion dur="2s" begin="1s" repeatCount="indefinite"><mpath href="#in" xlink:href="#in"/></animateMotion>
-      <animate attributeName="opacity" values="0;0.9;0.9;0" keyTimes="0;0.15;0.85;1" dur="2s" begin="1s" repeatCount="indefinite"/>
-    </rect>
-    <rect x="-8" y="-4" width="16" height="8" rx="4" opacity="0">
-      <animateMotion dur="2s" begin="1.5s" repeatCount="indefinite"><mpath href="#in" xlink:href="#in"/></animateMotion>
-      <animate attributeName="opacity" values="0;0.9;0.9;0" keyTimes="0;0.15;0.85;1" dur="2s" begin="1.5s" repeatCount="indefinite"/>
-    </rect>
-  </g>
-
-  <!-- lanes -->
-  <g fill="none" stroke-width="2" stroke-opacity="0.35">
-    <use href="#l-fable" xlink:href="#l-fable" stroke="#FF2E63"/>
-    <use href="#l-opus" xlink:href="#l-opus" stroke="#FF7A1A"/>
-    <use href="#l-sonnet" xlink:href="#l-sonnet" stroke="#B6FF3B"/>
-    <use href="#l-haiku" xlink:href="#l-haiku" stroke="#2EE6FF"/>
-  </g>
-
-  <!-- routed prompts: dots per lane follow the balanced profile (20% haiku, 40% sonnet, 30% opus, 10% fable) -->
-  <g filter="url(#glow)">
-    <circle r="5" fill="#FF2E63" opacity="0">
-      <animateMotion dur="2.4s" begin="0.3s" repeatCount="indefinite"><mpath href="#l-fable" xlink:href="#l-fable"/></animateMotion>
-      <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="2.4s" begin="0.3s" repeatCount="indefinite"/>
-    </circle>
-
-    <circle r="5" fill="#FF7A1A" opacity="0">
-      <animateMotion dur="2.4s" begin="0s" repeatCount="indefinite"><mpath href="#l-opus" xlink:href="#l-opus"/></animateMotion>
-      <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="2.4s" begin="0s" repeatCount="indefinite"/>
-    </circle>
-    <circle r="5" fill="#FF7A1A" opacity="0">
-      <animateMotion dur="2.4s" begin="0.8s" repeatCount="indefinite"><mpath href="#l-opus" xlink:href="#l-opus"/></animateMotion>
-      <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="2.4s" begin="0.8s" repeatCount="indefinite"/>
-    </circle>
-    <circle r="5" fill="#FF7A1A" opacity="0">
-      <animateMotion dur="2.4s" begin="1.6s" repeatCount="indefinite"><mpath href="#l-opus" xlink:href="#l-opus"/></animateMotion>
-      <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="2.4s" begin="1.6s" repeatCount="indefinite"/>
-    </circle>
-
-    <circle r="5" fill="#B6FF3B" opacity="0">
-      <animateMotion dur="2.4s" begin="0.15s" repeatCount="indefinite"><mpath href="#l-sonnet" xlink:href="#l-sonnet"/></animateMotion>
-      <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="2.4s" begin="0.15s" repeatCount="indefinite"/>
-    </circle>
-    <circle r="5" fill="#B6FF3B" opacity="0">
-      <animateMotion dur="2.4s" begin="0.75s" repeatCount="indefinite"><mpath href="#l-sonnet" xlink:href="#l-sonnet"/></animateMotion>
-      <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="2.4s" begin="0.75s" repeatCount="indefinite"/>
-    </circle>
-    <circle r="5" fill="#B6FF3B" opacity="0">
-      <animateMotion dur="2.4s" begin="1.35s" repeatCount="indefinite"><mpath href="#l-sonnet" xlink:href="#l-sonnet"/></animateMotion>
-      <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="2.4s" begin="1.35s" repeatCount="indefinite"/>
-    </circle>
-    <circle r="5" fill="#B6FF3B" opacity="0">
-      <animateMotion dur="2.4s" begin="1.95s" repeatCount="indefinite"><mpath href="#l-sonnet" xlink:href="#l-sonnet"/></animateMotion>
-      <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="2.4s" begin="1.95s" repeatCount="indefinite"/>
-    </circle>
-
-    <circle r="5" fill="#2EE6FF" opacity="0">
-      <animateMotion dur="2.4s" begin="0.5s" repeatCount="indefinite"><mpath href="#l-haiku" xlink:href="#l-haiku"/></animateMotion>
-      <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="2.4s" begin="0.5s" repeatCount="indefinite"/>
-    </circle>
-    <circle r="5" fill="#2EE6FF" opacity="0">
-      <animateMotion dur="2.4s" begin="1.7s" repeatCount="indefinite"><mpath href="#l-haiku" xlink:href="#l-haiku"/></animateMotion>
-      <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="2.4s" begin="1.7s" repeatCount="indefinite"/>
-    </circle>
-  </g>
-
-  <!-- the scorer -->
-  <circle cx="719" cy="180" r="78" fill="url(#halo)">
-    <animate attributeName="r" values="66;82;66" dur="2.4s" repeatCount="indefinite"/>
-  </circle>
-  <circle cx="719" cy="180" r="39" fill="#060818" stroke="url(#heat)" stroke-width="3"/>
-  <circle cx="719" cy="180" r="39" fill="none" stroke="url(#heat)" stroke-width="2" opacity="0.6">
-    <animate attributeName="r" values="39;52" dur="2s" repeatCount="indefinite"/>
-    <animate attributeName="opacity" values="0.6;0" dur="2s" repeatCount="indefinite"/>
-  </circle>
-  <text x="719" y="186" text-anchor="middle" class="mono" font-size="17" font-weight="600" fill="#EAF0FF">laya</text>
-
-  <!-- complexity scale under the scorer -->
-  <rect x="634" y="262" width="170" height="6" rx="3" fill="url(#heat)"/>
-  <text x="634" y="290" font-size="12" fill="#7A84AE" class="mono">0</text>
-  <text x="719" y="290" text-anchor="middle" font-size="12" fill="#7A84AE">complexity</text>
-  <text x="804" y="290" text-anchor="end" font-size="12" fill="#7A84AE" class="mono">1</text>
-  <path d="M-6 0 L6 0 L0 9 Z" fill="#EAF0FF" transform="translate(646 250)">
-    <animateTransform attributeName="transform" type="translate" calcMode="spline" keySplines="0.4 0 0.2 1;0.4 0 0.2 1;0.4 0 0.2 1;0.4 0 0.2 1" keyTimes="0;0.25;0.5;0.75;1" values="646 250;707 250;795 250;746 250;646 250" dur="8s" repeatCount="indefinite"/>
-  </path>
-
-  <!-- the four models -->
-  <g font-size="15">
-    <rect x="990" y="52" width="160" height="40" rx="10" fill="#FF2E63" fill-opacity="0.1" stroke="#FF2E63" stroke-opacity="0.7"/>
-    <text x="1006" y="77" font-weight="700" fill="#FF2E63">Fable</text>
-    <text x="1136" y="77" text-anchor="end" font-size="12" fill="#AEB8DA" class="mono">0.90–1</text>
-
-    <rect x="990" y="120" width="160" height="40" rx="10" fill="#FF7A1A" fill-opacity="0.1" stroke="#FF7A1A" stroke-opacity="0.7"/>
-    <text x="1006" y="145" font-weight="700" fill="#FF7A1A">Opus</text>
-    <text x="1136" y="145" text-anchor="end" font-size="12" fill="#AEB8DA" class="mono">0.60–0.90</text>
-
-    <rect x="990" y="188" width="160" height="40" rx="10" fill="#B6FF3B" fill-opacity="0.1" stroke="#B6FF3B" stroke-opacity="0.7"/>
-    <text x="1006" y="213" font-weight="700" fill="#B6FF3B">Sonnet</text>
-    <text x="1136" y="213" text-anchor="end" font-size="12" fill="#AEB8DA" class="mono">0.20–0.60</text>
-
-    <rect x="990" y="256" width="160" height="40" rx="10" fill="#2EE6FF" fill-opacity="0.1" stroke="#2EE6FF" stroke-opacity="0.7"/>
-    <text x="1006" y="281" font-weight="700" fill="#2EE6FF">Haiku</text>
-    <text x="1136" y="281" text-anchor="end" font-size="12" fill="#AEB8DA" class="mono">0–0.20</text>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 500" width="1200" height="500" role="img" aria-labelledby="t d">
+<title id="t">Intelligent Model Router (imr): the right Claude for every prompt</title>
+<desc id="d">Prompts pour through IMR-MODEL, a small model on your machine (the model is laya), which scores each one and sends it to Haiku, Sonnet, Opus or Fable.</desc>
+<defs><style>
+@font-face{font-family:"Anton";src:url(data:font/woff2;base64,d09GMgABAAAAAAVMAA4AAAAACYgAAAT4AAIdsgAAAAAAAAAAAAAAAAAAAAAAAAAAGhYbgXIcKgZgAFwRCAqKaIgeATYCJANgCzIABCAFBgcgGxMHUZQvzhqgj8M4JtxZGbi7oqriEgSEZ80mTY/Gw1DxsOOX+2UAX3aPNflzGls2KlDKnMuvse3VfvuKWIRm6fESkdCIVEKmlBNsEUtvLjQeSa1kSiQkEY0QCkn//6FR6n8zE9pZyT5xOOOJfnoXBGAJAEgIBE4IBGBOIPFIhcUVa2LdsVnPzlijAXhfVHVo1b0zprANaJA4CXMSaSzWdM4ETpewwAYZe/UojqoeJ3m5QKiPkchHA1SlIwoKgHpVfa7q4EkCYPGe1Ablh+kCBYEWexxxQkKDoL3B/gaBCEFGggR5gUDIZYXGPbFjMKFq1yZarJHXi6kooCRoLgHzZTvSJVrLIyF7wWGdW/XpyVF8qWfW7l9jsMiUlhPDodzVPuzhiwxIgOQdkRE6DaX7WmOKhBZfoiijKrWpp6oI3ZxHBap/Wf2hvlKPqkfUw+pBRD+8UFXmB7kCEAt4gegPUgz0fQ0AICEjkBAgl2xFB3LBLCMOiLRuSCY5xixx3IRj2PhoUpsXuuHyYlGRGk96xI+upl4P3XWoaTIK2c1RJvAZoFj9NRsG4e93HDikpyLdj5sPHe7nWKSgWWXRItgi3DS/YUz4AB++ybkixew9p7i3X8XeY9ktQbVpGZk+KoEs4ASlJlku5OHO/qJrXzgH6ifOqneyojGbZCHu2Ulb1HQjaSOuq//EzUdx0pp7MgbjkcyErNK5e+oiQ7ZfNndt9RR9O/A2DLJk0RecCBYNp9oGUbn0lkSyH8Y46GLVal1LL71p0aCXCiVHLxoHOAbFRhm5/Ogs6j+yCZmt1Dy9/FnzIOdii/+Htcz91/thJVcPnZNHdOJSzY0htlRG+/De0c37jZUG1p1X36W3V9W7SzbkqGsmLTCtWVYa51EhaVutCuVS4vxxw+9WiKydnfe/Gi9sjrx8Z4jkvM2zQccbdNk9Ibaxpkrv8Di/4oxuZRtCowLLMrKaV3r56mr1vZ4ePnL9QurvzTZ3eiVnNWs8se7j0hDHgKM169epWKHijG511OvUaexasUZFb/bO+3n+eLd1+6HJJXan6i5M864YlxVcLa5WSWDd5FTuV/ancexmMSljRoMVeWLjXqt7NZYJ79XeZAPUZOqZ2/DYiqPNLWsEWz/Z38lSrlnTmNEUZWf7yKOVq1lhnFlinFef/K+WK79mcsuvXy+xvXlAhQp1NqhrIXftyiebG/f/fyp8fPeVXs/C48JPWv8rBVUXNBheue6o+tVDinMOvzZ9/bCyD6uXZr1dPGz6lH3fHN8jOnVoGd6x6rQ/xnPMuP7Rd2dNLd3Q0re6bf7wtvMbbKv0tDiAwJq1ypa0USOr88Hmk+6DdmPDu1mBhdGxJbnVfDpWbl6Ut2jW1tXGR1ffnP58Xpi07hc4JiC8c1BQSK0154+fazU0a/2An7tdeYYy+Vp1qfo1eRFPbe5e+f4Rxaz2n8hYNSE0LN60WuSf2ihmH+3d+Wg1+1EVU8fNJombq+xiAgrsZi5q1KzG74Ea2o1cVEDG35ealwAgAMlre93W55s2scn8ZmpjCsAd9fp+gBdZDUoxVz8q67UfAS0SAALeazHlp1fyvgUC6uYq/6ey/BhvWSe5C+TKn6HClsaxR+T6LcRVsuUzXDSVlZ/Sv/DUR2xwlf/VbYTL4TjK50mTj+EiT8dcGkSmeAgIwJVIZAAEZNIi4+z/JVoDAAAA) format("woff2");}
+@font-face{font-family:"Work Sans";src:url(data:font/woff2;base64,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) format("woff2");font-weight:400 600;}
+.d{font-family:"Anton",Impact,"Arial Narrow",sans-serif;}
+.s{font-family:"Work Sans",system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;}
+</style>
+<path id="i0" d="M600 130 C 680 130, 690 280.0, 752 280.0"/>
+<path id="i1" d="M600 205 C 680 205, 690 280.0, 752 280.0"/>
+<path id="i2" d="M600 280 C 680 280, 690 280.0, 752 280.0"/>
+<path id="i3" d="M600 355 C 680 355, 690 280.0, 752 280.0"/>
+<path id="i4" d="M600 430 C 680 430, 690 280.0, 752 280.0"/>
+<path id="i5" d="M600 170 C 680 170, 690 280.0, 752 280.0"/>
+<path id="i6" d="M600 390 C 680 390, 690 280.0, 752 280.0"/>
+<path id="l-fable" d="M928 280.0 C 978 280.0, 940 137.0, 990 137.0"/>
+<path id="l-opus" d="M928 280.0 C 978 280.0, 940 225.0, 990 225.0"/>
+<path id="l-sonnet" d="M928 280.0 C 978 280.0, 940 313.0, 990 313.0"/>
+<path id="l-haiku" d="M928 280.0 C 978 280.0, 940 401.0, 990 401.0"/>
+</defs>
+<rect width="1200" height="500" rx="20" fill="#000"/>
+<text x="60" y="64" class="s" font-size="22" font-weight="600" fill="#fff">imr</text>
+<text x="1140" y="64" text-anchor="end" class="s" font-size="20" font-weight="600" fill="#93f1f7">pip install intelligent-model-router</text>
+<text x="56" y="178" class="d" font-size="92" fill="#fff">THE RIGHT</text>
+<text x="56" y="262" class="d" font-size="92" fill="#fff">CLAUDE FOR</text>
+<text x="56" y="346" class="d" font-size="92" fill="#fff">EVERY PROMPT</text>
+<text x="60" y="400" class="s" font-size="20" fill="#fff">Free and open source. Each prompt is scored on</text>
+<text x="60" y="428" class="s" font-size="20" fill="#fff">your machine, then sent to Haiku, Sonnet,</text>
+<text x="60" y="456" class="s" font-size="20" fill="#fff">Opus or Fable.</text>
+<g fill="none" stroke="#262626" stroke-width="2">
+<path d="M600 104 C 690 104, 700 256, 752 256"/>
+<path d="M600 456 C 690 456, 700 304, 752 304"/>
+</g>
+<g fill="none" stroke-width="2" stroke-opacity="0.45">
+<use href="#l-fable" xlink:href="#l-fable" stroke="#b9c8ff"/>
+<use href="#l-opus" xlink:href="#l-opus" stroke="#fbb65c"/>
+<use href="#l-sonnet" xlink:href="#l-sonnet" stroke="#9ae187"/>
+<use href="#l-haiku" xlink:href="#l-haiku" stroke="#93f1f7"/>
+</g>
+<circle r="5" fill="#7a7a7a" opacity="0"><animateMotion dur="2.2s" begin="0.0s" repeatCount="indefinite"><mpath href="#i0" xlink:href="#i0"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.12;0.88;1" dur="2.2s" begin="0.0s" repeatCount="indefinite"/></circle>
+<circle r="5" fill="#7a7a7a" opacity="0"><animateMotion dur="2.2s" begin="0.45s" repeatCount="indefinite"><mpath href="#i1" xlink:href="#i1"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.12;0.88;1" dur="2.2s" begin="0.45s" repeatCount="indefinite"/></circle>
+<circle r="5" fill="#fff" opacity="0"><animateMotion dur="2.2s" begin="0.9s" repeatCount="indefinite"><mpath href="#i2" xlink:href="#i2"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.12;0.88;1" dur="2.2s" begin="0.9s" repeatCount="indefinite"/></circle>
+<circle r="5" fill="#7a7a7a" opacity="0"><animateMotion dur="2.2s" begin="1.35s" repeatCount="indefinite"><mpath href="#i3" xlink:href="#i3"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.12;0.88;1" dur="2.2s" begin="1.35s" repeatCount="indefinite"/></circle>
+<circle r="5" fill="#7a7a7a" opacity="0"><animateMotion dur="2.2s" begin="1.8s" repeatCount="indefinite"><mpath href="#i4" xlink:href="#i4"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.12;0.88;1" dur="2.2s" begin="1.8s" repeatCount="indefinite"/></circle>
+<circle r="5" fill="#7a7a7a" opacity="0"><animateMotion dur="2.2s" begin="1.1s" repeatCount="indefinite"><mpath href="#i5" xlink:href="#i5"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.12;0.88;1" dur="2.2s" begin="1.1s" repeatCount="indefinite"/></circle>
+<circle r="5" fill="#7a7a7a" opacity="0"><animateMotion dur="2.2s" begin="0.2s" repeatCount="indefinite"><mpath href="#i6" xlink:href="#i6"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.12;0.88;1" dur="2.2s" begin="0.2s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#b9c8ff" opacity="0"><animateMotion dur="1.9s" begin="0.6s" repeatCount="indefinite"><mpath href="#l-fable" xlink:href="#l-fable"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="1.9s" begin="0.6s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#fbb65c" opacity="0"><animateMotion dur="1.9s" begin="0.0s" repeatCount="indefinite"><mpath href="#l-opus" xlink:href="#l-opus"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="1.9s" begin="0.0s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#fbb65c" opacity="0"><animateMotion dur="1.9s" begin="0.7s" repeatCount="indefinite"><mpath href="#l-opus" xlink:href="#l-opus"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="1.9s" begin="0.7s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#fbb65c" opacity="0"><animateMotion dur="1.9s" begin="1.4s" repeatCount="indefinite"><mpath href="#l-opus" xlink:href="#l-opus"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="1.9s" begin="1.4s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#9ae187" opacity="0"><animateMotion dur="1.9s" begin="0.2s" repeatCount="indefinite"><mpath href="#l-sonnet" xlink:href="#l-sonnet"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="1.9s" begin="0.2s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#9ae187" opacity="0"><animateMotion dur="1.9s" begin="0.65s" repeatCount="indefinite"><mpath href="#l-sonnet" xlink:href="#l-sonnet"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="1.9s" begin="0.65s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#9ae187" opacity="0"><animateMotion dur="1.9s" begin="1.1s" repeatCount="indefinite"><mpath href="#l-sonnet" xlink:href="#l-sonnet"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="1.9s" begin="1.1s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#9ae187" opacity="0"><animateMotion dur="1.9s" begin="1.6s" repeatCount="indefinite"><mpath href="#l-sonnet" xlink:href="#l-sonnet"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="1.9s" begin="1.6s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#93f1f7" opacity="0"><animateMotion dur="1.9s" begin="0.35s" repeatCount="indefinite"><mpath href="#l-haiku" xlink:href="#l-haiku"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="1.9s" begin="0.35s" repeatCount="indefinite"/></circle>
+<circle r="6" fill="#93f1f7" opacity="0"><animateMotion dur="1.9s" begin="1.25s" repeatCount="indefinite"><mpath href="#l-haiku" xlink:href="#l-haiku"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.85;1" dur="1.9s" begin="1.25s" repeatCount="indefinite"/></circle>
+<rect x="746" y="244" width="188" height="72" rx="18" fill="#93f1f7" opacity="0"><animate attributeName="opacity" values="0;0.45;0" dur="1.1s" repeatCount="indefinite"/></rect>
+<rect x="752" y="250" width="176" height="60" rx="14" fill="#fff"/>
+<text x="840.0" y="292.0" text-anchor="middle" class="d" font-size="34" fill="#000">IMR-MODEL</text>
+<text x="840.0" y="336" text-anchor="middle" class="s" font-size="15" font-weight="600" fill="#999">the model is laya</text>
+<rect x="990" y="108" width="150" height="58" rx="12" fill="#b9c8ff"/>
+<text x="1006" y="149.0" class="d" font-size="34" fill="#000">FABLE</text>
+<rect x="990" y="196" width="150" height="58" rx="12" fill="#fbb65c"/>
+<text x="1006" y="237.0" class="d" font-size="34" fill="#000">OPUS</text>
+<rect x="990" y="284" width="150" height="58" rx="12" fill="#9ae187"/>
+<text x="1006" y="325.0" class="d" font-size="34" fill="#000">SONNET</text>
+<rect x="990" y="372" width="150" height="58" rx="12" fill="#93f1f7"/>
+<text x="1006" y="413.0" class="d" font-size="34" fill="#000">HAIKU</text>
 </svg>
