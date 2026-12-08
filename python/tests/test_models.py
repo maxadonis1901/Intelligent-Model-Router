@@ -157,6 +157,25 @@ def test_your_own_id_wins_over_a_version_seen():
     assert ModelTable.build({"opus": {"context": 200_000}}).get("opus").id == "claude-opus-5-6"
 
 
+def test_a_learned_version_can_be_forgotten():
+    from intelligent_model_router.models import forget, learn, seen, seen_path
+
+    learn("claude-opus-5-6")
+    learn("claude-haiku-5-6")
+    assert forget("claude-opus-5-5") is None  # not the one learned
+    assert forget("claude-opus-5-6") == "opus"
+    assert set(seen()) == {"haiku"} and ModelTable.build().get("opus").id == "claude-opus-5-5"
+    assert forget("claude-opus-5-6") is None and forget("some-local-model") is None
+    assert [p.name for p in seen_path().parent.iterdir()] == [seen_path().name]  # no temp file left
+
+
+def test_your_own_id_is_marked_as_yours():
+    opus = ModelTable.build({"opus": {"id": "claude-opus-5-5"}}).get("opus")
+    assert opus.own_id
+    assert not ModelTable.build({"opus": {"context": 200_000}}).get("opus").own_id
+    assert not ModelTable.build().get("opus").own_id
+
+
 def test_a_list_that_catches_up_makes_the_seen_version_moot(monkeypatch):
     from intelligent_model_router import models
 

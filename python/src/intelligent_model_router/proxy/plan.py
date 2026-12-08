@@ -62,7 +62,9 @@ class Side:
     event_reason: Callable[[Event], Reason | None]  # the same for a stream's first event
     usage: Callable[[], Any]  # a fresh token counter for one reply
     next_model: Callable[[str, list[str], Reason], str | None]  # (failed, tried, why) -> the next to try
-    mark: Callable[[str, Reason], None]
+    mark: Callable[[str, Reason, str | None], None]  # (model, why, the id that failed if not the table's)
+    # (model, the id refused) -> True when the version routing uses for the model is worth trying instead
+    try_listed: Callable[[str, str | None], bool] = lambda model, sent: False
 
 
 class Unavailable:

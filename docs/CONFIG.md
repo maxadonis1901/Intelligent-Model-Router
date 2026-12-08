@@ -37,6 +37,10 @@ A project's settings apply to everyone who works in that repository once the fil
 team can agree that security prompts in this codebase always go to Opus. Commands that take
 `--project` write there; a new file goes at the top of the git repository.
 
+One proxy serves every Claude Code session on your computer, and it reads the project settings of the
+folder it was started in. When you run `imr claude` in a folder whose project settings differ, imr says
+so; `imr proxy restart` run in that folder makes the proxy use them.
+
 **A project's file may change routing only.** It arrives with any repository you clone, so it may not
 set `command`, `target`, `model_source`, `proxy` or `log`: otherwise a repository could choose what
 `imr run` starts, which model files load, where your requests and sign-in go, or where your prompts

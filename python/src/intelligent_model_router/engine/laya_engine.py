@@ -127,8 +127,14 @@ class LayaEngine:
 
 
 # Loggers whose notes mean nothing to a person routing prompts. On macOS, PyTorch warns on import that
-# "Redirects are currently not supported", which would print above every `imr route`.
-QUIET_LOGGERS = ("torch.distributed.elastic.multiprocessing.redirects",)
+# "Redirects are currently not supported", which would print above every `imr route`. The tokenizer
+# warns that a long prompt is longer than the model reads (imr keeps its start and end on purpose) and
+# about a cleanup setting that does not apply to it.
+QUIET_LOGGERS = (
+    "torch.distributed.elastic.multiprocessing.redirects",
+    "transformers.tokenization_utils_base",
+    "transformers.tokenization_utils_tokenizers",
+)
 
 
 def quiet_library_notes() -> None:

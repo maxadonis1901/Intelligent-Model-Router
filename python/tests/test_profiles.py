@@ -424,9 +424,43 @@ def test_import_refuses_a_model_this_computer_does_not_have(env):
 
 def test_import_refuses_a_bad_code_and_a_missing_file(env):
     r = imr(env, "profile", "import", "imr1.abc")
-    assert r.code != 0 and "share code" in r.err
+    assert r.code == USAGE and "share code" in r.err and "config show" not in r.err
     r = imr(env, "profile", "import", "nowhere.txt")
     assert r.code == USAGE and "not a share code" in r.err
+
+
+def test_import_takes_a_code_as_people_paste_it(env):
+    code = pf.encode(pf.parse(NIGHT_OWL))
+    for pasted, name in [(f'"{code}"', "a"), (f"  {code[:30]}\n{code[30:]}  ", "b"), (f"`{code}`", "c")]:
+        r = imr(env, "profile", "import", pasted, "--name", name)
+        assert r.code == 0, r.err
+        assert pf.parse(NIGHT_OWL).config == find_profile(name, env).config
+
+
+def test_import_explains_an_empty_source_a_folder_and_an_empty_name(env, tmp_path):
+    r = imr(env, "profile", "import", "   ")
+    assert r.code == USAGE and "nothing to import" in r.err
+    r = imr(env, "profile", "import", str(tmp_path))
+    assert r.code == USAGE and "is a folder" in r.err
+    (tmp_path / "p.txt").write_text(NIGHT_OWL, encoding="utf-8")
+    r = imr(env, "profile", "import", str(tmp_path / "p.txt"), "--name", "🦉")
+    assert r.code == USAGE and "no letters or digits" in r.err
+    assert pf.mine(env) == ({}, {})
+
+
+def test_import_reads_a_file_a_windows_editor_saved(env, tmp_path):
+    path = tmp_path / "p.txt"
+    path.write_bytes(b"\xef\xbb\xbf" + NIGHT_OWL.replace("\n", "\r\n").encode())
+    assert imr(env, "profile", "import", str(path)).code == 0
+    assert find_profile("night-owl", env).config == pf.parse(NIGHT_OWL).config
+
+
+def test_a_name_windows_cannot_use_as_a_file_is_refused(env):
+    for name in ("con", "nul", "com1", "lpt9"):
+        assert "Windows" in pf.name_problem(name)
+    assert pf.name_problem("console") is None
+    r = imr(env, "profile", "import", "-", inp=NIGHT_OWL.replace("name: night-owl", "name: aux"))
+    assert r.code == USAGE and "Windows" in r.err and "cannot be used" in r.err
 
 
 def test_list_use_and_remove(env):
@@ -481,3 +515,99 @@ def test_setup_offers_your_profiles_and_takes_them_by_flag(env):
     r = imr(env, "setup", "--yes", "--profile", "night-owl", "--no-download")
     assert r.code == 0, r.err
     assert saved_profile(env) == "night-owl"
+
+
+# ---------------------------------------------------------------------------------- found in the last check
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"config": {"tiers": "haiku"}}',
+        '{"config": {"tiers": [1, 2]}}',
+        '{"config": {"tiers": [{"model": "haiku"}]}}',
+        '{"config": {"tiers": [{"model": "haiku", "share": 1}], "types": {"security": "opus"}}}',
+        "tiers: haiku 100%\ntype security: opus\n",
+    ],
+)
+def test_a_badly_shaped_profile_is_refused_not_a_crash(text):
+    with pytest.raises(ConfigError):
+        pf.parse(text, name="odd")
+
+
+def test_shares_that_are_not_whole_percents_read_back_exactly():
+    third = 1 / 3
+    tiers = [{"model": m, "share": third} for m in ("haiku", "sonnet", "opus")]
+    p = pf.parse(json.dumps({"config": {"tiers": tiers}}), name="thirds")
+    back = pf.parse(pf.to_text(p), name="thirds")
+    shares = [t["share"] for t in back.config["tiers"]]
+    assert shares == pytest.approx([third] * 3, abs=1e-4) and sum(shares) == pytest.approx(1, abs=1e-9)
+    assert check(back.config) == []
+    assert back.config["default_model"] == "sonnet"
+
+
+def test_one_file_that_breaks_the_reader_does_not_hide_the_others(env, monkeypatch):
+    pf.save(pf.parse(NIGHT_OWL), env)
+    pf.folder(env).joinpath("odd.txt").write_text("tiers: haiku 100%\n", encoding="utf-8")
+    real = pf.parse
+
+    def parse(text, *, name=None, source="profile"):
+        if name == "odd":
+            raise RuntimeError("surprise")
+        return real(text, name=name, source=source)
+
+    monkeypatch.setattr(pf, "parse", parse)
+    found, broken = pf.mine(env)
+    assert "night-owl" in found and "RuntimeError" in broken["odd"][0]
+
+
+def test_new_edit_and_import_work_while_the_profile_in_use_is_gone(env):
+    pf.save(pf.parse(NIGHT_OWL), env)
+    imr(env, "profile", "use", "night-owl")
+    pf.remove("night-owl", env)  # deleted by hand
+    r = imr(env, "profile", "new", inp="haiku 70%, opus 30%\n3\n\n\nMine\n")
+    assert r.code == 0, r.err
+    r = imr(env, "profile", "edit", "balanced", keys=["right", "enter"], inp="Balanced copy\n")
+    assert r.code == 0, r.err
+    code = pf.encode(pf.parse(NIGHT_OWL))
+    assert imr(env, "profile", "import", code).code == 0
+
+
+def test_edit_keeps_the_file_when_the_label_changes(env):
+    pf.save(pf.parse(NIGHT_OWL), env)
+    r = imr(env, "profile", "edit", "night-owl", keys=["right", "enter"], inp="Day owl\n")
+    assert r.code == 0, r.err
+    assert find_profile("night-owl", env).label == "Day owl"
+    assert "day-owl" not in profiles(env)
+
+
+def test_remove_is_refused_while_any_of_your_settings_names_it(env, tmp_path):
+    pf.save(pf.parse(NIGHT_OWL), env)
+    r = imr({**env, "IMR_PROFILE": "night-owl"}, "profile", "remove", "night-owl", "--yes")
+    assert r.code == USAGE and "IMR_PROFILE" in r.err
+    project = Path(env["HOME"]) / ".intelligent-model-router.json"
+    project.write_text('{"profile": "night-owl"}', encoding="utf-8")
+    r = imr(env, "profile", "remove", "night-owl", "--yes")
+    assert r.code == USAGE and "this project" in r.err
+    project.unlink()
+    assert imr(env, "profile", "remove", "night-owl", "--yes").code == 0
+
+
+def test_tiers_typed_in_lines_must_add_up(env):
+    r = imr(env, "profile", "new", inp="haiku 60%, opus 30%\nhaiku 70%, opus 30%\n3\n\n\nMine\n")
+    assert r.code == 0, r.err
+    assert "add up to 90%" in r.out + r.err
+    assert [t["model"] for t in find_profile("mine", env).config["tiers"]] == ["haiku", "opus"]
+
+
+def test_a_code_piped_in_quotes_is_imported(env):
+    code = pf.encode(pf.parse(NIGHT_OWL))
+    r = imr(env, "profile", "import", "-", inp=f'"{code}"\n')
+    assert r.code == 0, r.err and find_profile("night-owl", env).path
+
+
+def test_the_security_key_works_when_the_floor_is_a_model_no_longer_listed():
+    p = pf.parse(NIGHT_OWL.replace("at least opus", "at least fable"))
+    draft = editor.Draft.start(p, ("haiku", "sonnet", "opus"))
+    draft.cycle_security()
+    assert draft.security in (None, "haiku", "sonnet", "opus")

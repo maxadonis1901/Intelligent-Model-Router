@@ -164,6 +164,9 @@ def test_route_reads_a_piped_prompt_and_a_file(env, work):
     (work / "p.txt").write_text("design a database schema", encoding="utf-8")
     assert imr(env, "route", "--json", "-f", "p.txt", cwd=work).json()["model"]
     assert imr(env, "route", "-f", "p.txt", "words", cwd=work).code == USAGE
+    hard = "design a lock-free multi-producer queue and prove it linearizable"
+    piped, given = (imr(env, "route", "--json", *args, inp=hard).json() for args in (["-"], [hard]))
+    assert {**piped, "id": None} == {**given, "id": None}  # '-' reads stdin, as -f - does
 
 
 def test_route_json_from_stdin_is_the_contract_for_other_programs(env):
@@ -472,6 +475,48 @@ def test_api_setups_the_proxy_cannot_route_are_refused(env):
     assert "proxy.upstream" in (err.value.hint or "")
     own = "http://127.0.0.1:4747"
     _check_api_setup(ctx_for({**env, "ANTHROPIC_BASE_URL": own + "/"}), own)
+    with pytest.raises(CliError) as err:
+        _check_api_setup(ctx_for({**env, "CLAUDE_CODE_USE_FOUNDRY": "1"}), None)
+    assert "CLAUDE_CODE_USE_FOUNDRY" in str(err.value)
+
+
+def test_a_proxy_started_from_another_project_is_named(env, tmp_path):
+    from intelligent_model_router.cli.proxyctl import Running, _warn_other_project
+
+    here, there = tmp_path / "here", tmp_path / "there"
+    for folder in (here, there):
+        folder.mkdir()
+        (folder / ".intelligent-model-router.json").write_text("{}", encoding="utf-8")
+    url = "http://127.0.0.1:4747"
+
+    def warning(project, cwd):
+        ctx = Ctx(env=env, out=io.StringIO(), err=io.StringIO(), inp=io.StringIO(), keys=False, cwd=cwd)
+        _warn_other_project(ctx, Running(url, 1, None, None, project))
+        return ctx.err.getvalue()
+
+    theirs = str(there / ".intelligent-model-router.json")
+    assert "imr proxy restart" in warning(theirs, here) and theirs in warning(theirs, here)
+    assert warning(theirs, there) == ""
+    assert warning(None, tmp_path) == ""  # neither has a project file
+    assert "no project's settings" in warning(None, here)
+    assert warning("?", here) == ""  # an older proxy does not say
+
+
+def test_two_proxies_started_at_once_share_the_one_that_won(env, tmp_path, monkeypatch):
+    from intelligent_model_router.cli import proxyctl
+
+    class Lost:  # this proxy found the port taken and stopped
+        pid = 99999
+
+        def poll(self):
+            return 1
+
+    won = proxyctl.Running("http://127.0.0.1:4747", 12345, None, None, None)
+    answers = iter([None, won])
+    monkeypatch.setattr(proxyctl, "health", lambda port, timeout=1.0: next(answers))
+    monkeypatch.setattr(proxyctl.subprocess, "Popen", lambda *a, **k: Lost())
+    ctx = Ctx(env=env, out=io.StringIO(), err=io.StringIO(), inp=io.StringIO(), keys=False, cwd=tmp_path)
+    assert proxyctl.start_proxy(ctx, port=4747, quiet=True) is won
 
 
 def test_run_dry_run_prints_the_claude_command(env):

@@ -119,6 +119,7 @@ class Running:
     pid: int | None
     upstream: str | None
     openai_upstream: str | None = None
+    project: str | None = None  # the project settings file the proxy reads ("?" from an older proxy)
 
 
 def health(port: int, timeout: float = 1.0) -> Running | None:
@@ -132,8 +133,13 @@ def health(port: int, timeout: float = 1.0) -> Running | None:
     if not isinstance(data, dict) or data.get("service") != SERVICE:
         return None
     pid = data.get("pid")
+    project = data.get("project", "?")
     return Running(
-        url, pid if isinstance(pid, int) else None, data.get("upstream"), data.get("openai_upstream")
+        url,
+        pid if isinstance(pid, int) else None,
+        data.get("upstream"),
+        data.get("openai_upstream"),
+        project if isinstance(project, str) or project is None else "?",
     )
 
 
@@ -462,6 +468,7 @@ def start_proxy(
     if live is not None:
         if upstream and live.upstream != upstream:
             ctx.warn(f"the running proxy sends to {live.upstream}; restart it to use {upstream}")
+        _warn_other_project(ctx, live)
         if not quiet:
             ctx.say(f"The proxy is already running on {live.url}.")
         return live
@@ -495,6 +502,9 @@ def start_proxy(
     while time.monotonic() < deadline:
         code = child.poll()
         if code is not None:
+            live = health(port, timeout=0.5)
+            if live is not None:  # another imr started its proxy on this port at the same moment: use it
+                return live
             raise CliError(
                 f"the proxy stopped as it started (exit {code}):\n{_tail(log)}",
                 PROXY,
@@ -513,6 +523,25 @@ def start_proxy(
         return live
     raise CliError(
         f"the proxy did not answer within {START_WAIT:.0f} seconds", PROXY, hint=f"see its log: {log}"
+    )
+
+
+def _warn_other_project(ctx: Ctx, live: Running) -> None:
+    """The running proxy reads one project's settings, from the folder it was started in. Say so when
+    this folder's differ: they apply once the proxy is restarted from here."""
+    from intelligent_model_router.config import find_project_config
+
+    if live.project == "?":
+        return
+    here = find_project_config(ctx.cwd)
+    ours = str(here.resolve()) if here is not None else None
+    theirs = str(Path(live.project).resolve()) if live.project else None
+    if ours == theirs:
+        return
+    used = f"the settings in {theirs}" if theirs else "no project's settings"
+    ctx.warn(
+        f"the running proxy uses {used}, not this folder's ({ours or 'none here'}); "
+        "to use this folder's, run here: imr proxy restart"
     )
 
 
@@ -617,7 +646,7 @@ def _exec(ctx: Ctx, argv: list[str], env: dict[str, str]) -> int:
 
 def _check_api_setup(ctx: Ctx, own_url: str | None) -> None:
     """The proxy speaks the Anthropic API. Refuse setups where Claude Code talks to something else."""
-    for flag in ("CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
+    for flag in ("CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"):
         if ctx.env.get(flag) and ctx.env.get(flag) != "0":
             raise CliError(
                 f"{flag} is set: Claude Code talks to the cloud provider, which the proxy cannot route",

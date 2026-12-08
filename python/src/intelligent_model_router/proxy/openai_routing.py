@@ -257,7 +257,7 @@ class OpenAIRouting:
     def unavailable(self) -> set[str]:
         return self._skip.current()
 
-    def mark(self, model: str, reason: Reason) -> None:
+    def mark(self, model: str, reason: Reason, sent_id: str | None = None) -> None:
         if reason == "unavailable" and self._skip.add(model):
             self.proxy.note_status(openai_unavailable=sorted(self.unavailable()))
 

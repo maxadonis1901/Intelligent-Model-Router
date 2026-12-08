@@ -70,7 +70,9 @@ def read_prompt(ctx: Ctx, args: argparse.Namespace) -> str:
     """The prompt from the arguments, a file, or stdin, in that order."""
     if args.prompt and args.file:
         raise CliError("give the prompt as words or with -f, not both", USAGE)
-    if args.prompt:
+    if args.prompt == ["-"]:  # the usual way to say "read stdin", as -f - and imr test - take it
+        text = ctx.inp.read()
+    elif args.prompt:
         text = " ".join(args.prompt)
     elif args.file:
         text = _read_text(args.file, ctx)

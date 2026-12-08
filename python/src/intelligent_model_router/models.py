@@ -164,12 +164,36 @@ def learn(model_id: str, env: Mapping[str, str] | None = None, *, today: str | N
     import datetime as _dt
 
     known[family] = {"id": model_id, "seen": today or _dt.date.today().isoformat()}
+    _write_seen(known, env)
+    return family
+
+
+def forget(model_id: str, env: Mapping[str, str] | None = None) -> str | None:
+    """Forget `model_id` as a learned version: the account it answered for is not the one in use now (or
+    a preview ended). Its family goes back to the listed version. Returns the family, or None."""
+    found = version_of(model_id)
+    known = seen(env)
+    if found is None or known.get(found[0], {}).get("id") != model_id:
+        return None
+    del known[found[0]]
+    _write_seen(known, env)
+    return found[0]
+
+
+def _write_seen(known: dict, env: Mapping[str, str] | None) -> None:
+    import tempfile
+
     path = seen_path(env)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp")
-    tmp.write_text(json.dumps(known, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
-    return family
+    # A file of its own for each write: two requests may learn at the same moment.
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(known, indent=2) + "\n")
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def _with_seen(raw: dict[str, dict], env: Mapping[str, str] | None = None) -> dict[str, dict]:
@@ -283,6 +307,7 @@ class ModelInfo:
     known: bool = True
     seen: str | None = None  # the date a newer version than the list's was seen answering
     listed_id: str | None = None  # then, the list's own id for this family
+    own_id: bool = False  # the id is one you set (models.NAME.id): it is sent whatever the tool asks for
 
 
 class ModelTable:
@@ -310,6 +335,7 @@ class ModelTable:
                 # Your own id wins over a version seen answering, and starts from the list's entry.
                 merged = dict((listed if "id" in change else raw).get(name, {}))
                 merged.update(change)
+                merged["own_id"] = "id" in change
                 raw[name] = merged
         entries, problems = {}, []
         for name, data in raw.items():
@@ -330,6 +356,7 @@ class ModelTable:
                 price=Price.read(price) if price is not None else None,
                 seen=data.get("seen"),
                 listed_id=data.get("listed_id"),
+                own_id=bool(data.get("own_id")),
             )
         return cls(entries), problems
 

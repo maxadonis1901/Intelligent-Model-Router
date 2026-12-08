@@ -177,10 +177,21 @@ def _known(ctx: Ctx, text: str) -> str:
 # ------------------------------------------------------------------------------------ new, edit
 
 
+def _config_for_profiles(ctx: Ctx) -> LoadedConfig:
+    """The settings, or, when only the profile they name is missing or broken here, the same settings
+    with the built-in default profile: the way out that error suggests (make or import one) must work."""
+    from intelligent_model_router.config import ConfigError, defaults
+
+    try:
+        return ctx.config()
+    except ConfigError:
+        return ctx.config(flags={"profile": defaults()["profile"]})
+
+
 def profile_new(ctx: Ctx, args: argparse.Namespace) -> int:
     from intelligent_model_router.config import find_profile
 
-    config = ctx.config()
+    config = _config_for_profiles(ctx)
     start = find_profile(_known(ctx, args.start) if args.start else config.profile, ctx.env)
     made = make_profile(ctx, config, start)
     if made is None:
@@ -195,7 +206,7 @@ def profile_new(ctx: Ctx, args: argparse.Namespace) -> int:
 def profile_edit(ctx: Ctx, args: argparse.Namespace) -> int:
     from intelligent_model_router.config import find_profile
 
-    config = ctx.config(flags=None)
+    config = _config_for_profiles(ctx)
     name = _known(ctx, args.name)
     start = find_profile(name, ctx.env)
     made = make_profile(ctx, config, start, editing=start if start.path else None)
@@ -215,8 +226,8 @@ def make_profile(
 ) -> Profile | None:
     """Make a profile in the editor, starting from `start`, then ask its name and save it.
 
-    `editing` is one of your profiles being changed: its name is offered and it is replaced. Returns the
-    saved profile, or None when you cancelled.
+    `editing` is one of your profiles being changed: its file is replaced, and a different name typed
+    changes only what it is called on screen. Returns the saved profile, or None when you cancelled.
     """
     from intelligent_model_router.cli import profile_editor as editor
     from intelligent_model_router.cli.setup import stored_sample_scores
@@ -239,7 +250,7 @@ def make_profile(
 def _ask_in_lines(ctx: Ctx, draft: Any) -> Any:
     """The editor's questions as lines, for when single keys cannot be read."""
     from intelligent_model_router.cli.profile_editor import UNSURE_WORDS, whole_percents
-    from intelligent_model_router.config import ConfigError, parse_tiers
+    from intelligent_model_router.config import ConfigError, _tier_problems, parse_tiers
 
     s = ctx.style
     ctx.say(
@@ -252,9 +263,10 @@ def _ask_in_lines(ctx: Ctx, draft: Any) -> Any:
         except ConfigError as err:
             return "; ".join(err.problems)
         unknown = [t["model"] for t in tiers if t["model"] not in draft.models]
-        return (
-            f"not a model here: {', '.join(unknown)} (models: {', '.join(draft.models)})" if unknown else None
-        )
+        if unknown:
+            return f"not a model here: {', '.join(unknown)} (models: {', '.join(draft.models)})"
+        problems = _tier_problems(tiers, "tiers")
+        return "; ".join(p.split(": ", 1)[-1] for p in problems) or None
 
     shown = ", ".join(f"{m} {p}%" for m, p in draft.tiers)
     tiers = parse_tiers(ctx.term.ask("Tiers, easiest prompts first:", default=shown, check=tiers_ok))
@@ -286,9 +298,10 @@ def _name_and_save(ctx: Ctx, cfg: dict, editing: Profile | None) -> Profile:
     s = ctx.style
     default = editing.label if editing else None
     while True:
-        label = ctx.term.ask("Name it:", default=default, check=name_ok)
+        label = ctx.term.ask("Name it:", default=default, check=name_ok)[:60]
         name = profile_files.slug(label)
-        if editing is not None and name == editing.name:
+        if editing is not None:
+            name = editing.name  # the file stays the same, whatever it is called on screen
             break
         try:
             exists = find_profile(name, ctx.env)
@@ -400,11 +413,16 @@ def import_profile(ctx: Ctx, source: str, *, name: str | None = None, force: boo
 
     text, where = _read_source(ctx, source)
     if name is not None:
-        name = profile_files.slug(name)
-    profile = profile_files.parse(text, name=name, source=where)
+        given, name = name, profile_files.slug(name)
+        if not name:
+            raise CliError(f"--name '{given}' has no letters or digits to make a name from", USAGE)
+    try:
+        profile = profile_files.parse(text, name=name, source=where)
+    except ConfigError as err:
+        raise _unusable(err.problems) from None
 
     # It must work with your models as they are here (say, one from your own list under "models").
-    data = merge(ctx.config().data, {"types": None})
+    data = merge(_config_for_profiles(ctx).data, {"types": None})
     data.update({k: v for k, v in profile.config.items() if k != "unsure"})
     data["unsure"] = {**data["unsure"], **profile.config["unsure"]}
     problems = [f"{where}: {p.split(': ', 1)[-1]}" for p in check(data)]
@@ -418,7 +436,7 @@ def import_profile(ctx: Ctx, source: str, *, name: str | None = None, force: boo
                 f"{maybe} A model of your own can be added first: imr config set models.{model}.id ID"
             )
     if problems:
-        raise ConfigError(problems)
+        raise _unusable(problems)
 
     try:
         exists = find_profile(profile.name, ctx.env)
@@ -451,14 +469,35 @@ def import_profile(ctx: Ctx, source: str, *, name: str | None = None, force: boo
     return saved
 
 
+def _unusable(problems: list[str]) -> CliError:
+    lines = "".join(f"\n  - {p}" for p in problems)
+    return CliError(
+        f"this profile cannot be used here:{lines}",
+        USAGE,
+        hint="fix the file and import it again, or ask for a new share code",
+    )
+
+
 def _read_source(ctx: Ctx, source: str) -> tuple[str, str]:
     from intelligent_model_router import profile_files
 
     source = source.strip()
+    # A code pasted from a chat often comes in quotes or broken over lines; it has no spaces of its own.
+    unquoted = source.strip("\"'`‘’“” \t\r\n")
+    if unquoted.startswith(profile_files.CODE_PREFIX):
+        return "".join(unquoted.split()), "share code"
+    if not unquoted:
+        raise CliError(
+            "nothing to import",
+            USAGE,
+            hint="give a profile file, a code that starts with imr1., or - to paste it",
+        )
     if source == "-":
-        return ctx.inp.read(profile_files.MAX_TEXT + 1), "stdin"
-    if source.startswith(profile_files.CODE_PREFIX):
-        return source, "share code"
+        text = ctx.inp.read(profile_files.MAX_TEXT + 1)
+        pasted = text.strip("\"'`‘’“” \t\r\n")
+        if pasted.startswith(profile_files.CODE_PREFIX):
+            return "".join(pasted.split()), "share code"
+        return text, "stdin"
     path = Path(source).expanduser()
     if not path.is_absolute():
         path = Path(ctx.cwd) / path
@@ -466,6 +505,8 @@ def _read_source(ctx: Ctx, source: str) -> tuple[str, str]:
         if path.stat().st_size > profile_files.MAX_TEXT * 4:
             raise CliError(f"{path} is too big to be a profile", USAGE)
         return path.read_text("utf-8"), str(path)
+    except IsADirectoryError:
+        raise CliError(f"{path} is a folder; give the profile file inside it", USAGE) from None
     except FileNotFoundError:
         raise CliError(
             f"no file {path}, and it is not a share code",
@@ -479,6 +520,25 @@ def _read_source(ctx: Ctx, source: str) -> tuple[str, str]:
 # ------------------------------------------------------------------------------------- remove
 
 
+def _named_in(ctx: Ctx, name: str) -> str | None:
+    """Which of your settings names this profile (not only the ones that apply in this folder), if any."""
+    from intelligent_model_router.config import find_project_config, read_file, user_config_path
+
+    if (ctx.env.get("IMR_PROFILE") or "").strip().lower() == name:
+        return "IMR_PROFILE names it"
+    places = [
+        ("your settings name it", user_config_path(ctx.env)),
+        ("this project's settings name it", find_project_config(ctx.cwd)),
+    ]
+    for where, path in places:
+        try:
+            if path is not None and read_file(path).get("profile") == name:
+                return where
+        except Exception:  # noqa: BLE001 - a file that cannot be read names no profile
+            continue
+    return None
+
+
 def profile_remove(ctx: Ctx, args: argparse.Namespace) -> int:
     from intelligent_model_router import profile_files
     from intelligent_model_router.config import builtin_profiles
@@ -489,13 +549,9 @@ def profile_remove(ctx: Ctx, args: argparse.Namespace) -> int:
     path = profile_files.path_for(name, ctx.env)
     if not path.exists():
         raise CliError(f"you have no profile named '{name}'", USAGE, hint="see yours with: imr profile list")
-    try:
-        current = ctx.config().profile
-    except Exception:  # noqa: BLE001 - a broken setting does not stop a removal
-        current = None
-    if current == name:
+    if (where := _named_in(ctx, name)) is not None:
         raise CliError(
-            f"'{name}' is the profile in use",
+            f"'{name}' is in use: {where}",
             USAGE,
             hint="switch to another first, e.g.: imr profile use balanced",
         )

@@ -113,7 +113,7 @@ class Terminal:
             answer = self._line(f"  {self.style.dim(f'number [{default + 1}]')} ")
             if not answer:
                 return default
-            if answer.isdigit() and 1 <= int(answer) <= len(options):
+            if answer.isascii() and answer.isdigit() and 1 <= int(answer) <= len(options):
                 return int(answer) - 1
             matches = [
                 i
@@ -134,19 +134,19 @@ class Terminal:
         self.out.write("\x1b[?25l")  # hide the cursor while the menu is drawn
         drawn = 0
         try:
-            with _raw(self.inp):
+            with self.single_keys() as read_key:
                 while True:
                     if drawn:
                         self.out.write(f"\x1b[{drawn}A")
                     drawn = self._draw(options, chosen)
-                    key = _read_key(self.inp)
+                    key = read_key()
                     if key in ("up", "k"):
                         chosen = (chosen - 1) % len(options)
                     elif key in ("down", "j", "tab"):
                         chosen = (chosen + 1) % len(options)
                     elif key == "enter":
                         break
-                    elif key.isdigit() and 1 <= int(key) <= len(options):
+                    elif key.isascii() and key.isdigit() and 1 <= int(key) <= len(options):
                         chosen = int(key) - 1
                     elif key in ("ctrl-c", "esc", "q"):
                         raise KeyboardInterrupt
@@ -248,15 +248,43 @@ def _read_key(stream: TextIO) -> str:
             return arrows.get(msvcrt.getwch(), "")  # type: ignore[attr-defined]
         return _named(ch)
     fd = stream.fileno()
-    ch = os.read(fd, 1).decode(errors="ignore")
-    if ch == "\x1b":
-        import select
+    return _read_posix_key(lambda: os.read(fd, 1), lambda: _ready(fd))
 
-        if not select.select([fd], [], [], 0.05)[0]:
+
+def _ready(fd: int) -> bool:
+    import select
+
+    return bool(select.select([fd], [], [], 0.05)[0])
+
+
+def _read_posix_key(read: Callable[[], bytes], ready: Callable[[], bool]) -> str:
+    """One key from a terminal's bytes: a whole UTF-8 character (é is two bytes), or a whole escape
+    sequence (Ctrl+arrow and F5 are up to six), so no part of one is read as a key of its own."""
+    first = read()
+    if not first:
+        return "eof"
+    if first == b"\x1b":
+        if not ready():
             return "esc"
-        rest = os.read(fd, 2).decode(errors="ignore")
-        return _ARROWS.get(rest, "")
-    return _named(ch)
+        kind = read()
+        if kind == b"O":
+            return _ARROWS.get("O" + (read() if ready() else b"").decode(errors="ignore"), "")
+        if kind != b"[":
+            return ""  # Alt with a key: nothing here uses it
+        seq = b""
+        while len(seq) < 16 and ready():
+            byte = read()
+            if not byte:
+                break
+            seq += byte
+            if 0x40 <= byte[0] <= 0x7E:  # the last byte of a sequence
+                break
+        return _ARROWS.get("[" + seq[-1:].decode(errors="ignore"), "")  # Shift or Ctrl+arrow too
+    lead = first[0]
+    more = 1 if 0xC0 <= lead < 0xE0 else 2 if 0xE0 <= lead < 0xF0 else 3 if 0xF0 <= lead < 0xF8 else 0
+    raw = first + b"".join(read() for _ in range(more) if ready())
+    ch = raw.decode(errors="ignore")
+    return _named(ch) if ch else ""  # a byte that is not text is no key, and never the end of input
 
 
 _ARROWS = {
@@ -280,6 +308,8 @@ def _named(ch: str) -> str:
         return "tab"
     if ch == "\x03":
         return "ctrl-c"
+    if ch == "\x1b":  # Windows gives Esc as this one character
+        return "esc"
     if ch in ("", "\x04"):
         return "eof"
     return ch

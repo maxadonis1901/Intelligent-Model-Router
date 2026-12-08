@@ -1009,6 +1009,66 @@ def test_a_newer_version_that_fails_is_not_learned(api, client):
     assert "haiku" not in seen()
 
 
+def test_your_own_model_id_is_sent_even_when_a_newer_one_is_asked_for(api, env, engine, tmp_path):
+    router = Router({"models": {"haiku": {"id": "claude-haiku-5-5"}}}, engine=engine, fail_open=True)
+    server = start(port=0, upstream=api.url, router=router, env=env, cwd=tmp_path)
+    try:
+        Client(server.url).send(body(conversation(EASY), model="claude-haiku-5-6"))
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert api.models() == ["claude-haiku-5-5"]  # as `imr models` says: your id is the one used
+
+
+def test_a_refused_version_routing_never_chose_does_not_mark_the_family(api, client, proxy):
+    # Claude Code asks for a Haiku this account cannot use; routing kept it, and it was refused.
+    api.refuse["claude-haiku-5-7"] = (404, api_error("not_found_error", "model: claude-haiku-5-7"))
+    reply, _ = client.send(body(conversation(EASY), model="claude-haiku-5-7"))
+    assert reply.status == 200 and api.models()[0] == "claude-haiku-5-7"
+    assert proxy.proxy.unavailable() == set()  # the listed Haiku is still fine to use
+    client.send(body(conversation(EASY + " again")), prompt="p-2")
+    assert api.models()[-1] == "claude-haiku-5-5"
+
+
+def test_a_learned_version_that_is_refused_is_forgotten(api, client, proxy):
+    from intelligent_model_router.models import learn, seen
+
+    # Learned on another account, say: this one has no such model.
+    learn("claude-haiku-5-6")
+    proxy.proxy.router.use(proxy.proxy.router.config)
+    api.refuse["claude-haiku-5-6"] = (404, api_error("not_found_error", "model: claude-haiku-5-6"))
+    reply, _ = client.send(body(conversation(EASY)))
+    assert reply.status == 200
+    assert api.models() == ["claude-haiku-5-6", "claude-haiku-5-5"]  # the listed version, not Sonnet
+    assert reply.getheader("x-imr-model") == "haiku"
+    assert "haiku" not in seen() and proxy.proxy.unavailable() == set()
+    client.send(body(conversation(EASY + " again")), prompt="p-2")
+    assert api.models()[-1] == "claude-haiku-5-5"
+
+
+def test_shadow_mode_learns_no_newer_version(api, shadow):
+    from intelligent_model_router.models import seen
+
+    Client(shadow.url).send(body(conversation(EASY), model="claude-haiku-5-6", tools=[]))
+    assert api.models() == ["claude-haiku-5-6"] and "haiku" not in seen()
+
+
+def test_health_says_which_project_settings_the_proxy_reads(api, env, engine, tmp_path):
+    import json
+    import urllib.request
+
+    (tmp_path / ".intelligent-model-router.json").write_text("{}", encoding="utf-8")
+    router = Router(engine=engine, fail_open=True, env=env, cwd=tmp_path)
+    server = start(port=0, upstream=api.url, router=router, env=env, cwd=tmp_path)
+    try:
+        with urllib.request.urlopen(f"{server.url}/_imr/health") as reply:
+            health = json.loads(reply.read())
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert health["project"] == str(tmp_path / ".intelligent-model-router.json")
+
+
 def test_a_routed_prompt_keeps_a_newer_version_of_the_family_it_goes_to(api, client):
     client.send(body(conversation(EASY), model="claude-haiku-5-6"))
     got = api.requests[-1]["body"]

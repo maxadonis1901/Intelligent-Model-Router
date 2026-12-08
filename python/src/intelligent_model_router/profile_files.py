@@ -42,6 +42,7 @@ from intelligent_model_router.config import (
     builtin_profiles,
     format_tiers,
     parse_tiers,
+    shares,
     type_names,
     user_config_path,
     validate_file,
@@ -87,7 +88,12 @@ def name_problem(name: str) -> str | None:
         return "use small letters, digits and dashes (up to 40), e.g. night-owl"
     if name in builtin_profiles():
         return f"'{name}' is a built-in profile; pick another name"
+    if name in _WINDOWS_RESERVED:
+        return f"'{name}' cannot be a file name on Windows; pick another name"
     return None
+
+
+_WINDOWS_RESERVED = {"con", "prn", "aux", "nul"} | {f"{p}{i}" for p in ("com", "lpt") for i in range(10)}
 
 
 # ------------------------------------------------------------------------------- the text
@@ -116,7 +122,9 @@ def to_text(profile: Profile, *, notes: bool = True) -> str:
 
 
 def _tiers_text(tiers: list[dict]) -> str:
-    return format_tiers(tiers).replace(" · ", ", ")
+    # Exact shares, not the 0.1% the screen shows: six tiers of 16.67% shown as 16.7% add up to 100.2%,
+    # and the file would not read back.
+    return ", ".join(f"{model} {round(share * 100, 4):g}%" for model, share in shares(tiers))
 
 
 def type_text(setting: Mapping[str, Any]) -> str:
@@ -163,7 +171,7 @@ def parse(text: str, *, name: str | None = None, source: str = "profile") -> Pro
     `name`, when given, is used instead of the one in the text (say, to import a profile under another
     name).
     """
-    text = text.strip()
+    text = text.lstrip("\ufeff").strip()  # Windows editors may start the file with a byte order mark
     if text.startswith(CODE_PREFIX):
         text = decode(text)
     if len(text) > MAX_TEXT:
@@ -219,12 +227,9 @@ def parse(text: str, *, name: str | None = None, source: str = "profile") -> Pro
     unsure = found.get("unsure", "escalate").lower()
     if unsure not in UNSURE:
         raise ConfigError([f"{source}: unsure: '{unsure}' should be escalate, default or none"])
-    config = {
-        "tiers": tiers,
-        "types": types,
-        "default_model": found.get("default") or _middle_model(tiers),
-        "unsure": {"action": unsure},
-    }
+    config = {"tiers": tiers, "types": types, "unsure": {"action": unsure}}
+    if default := found.get("default") or _middle_model(tiers):
+        config["default_model"] = default
     label = _clean(found.get("label", ""), 60) or name.replace("-", " ").capitalize()
     about = _clean(found.get("about", ""), 300) or summary_of(config)
     return _checked(Profile(name, label, about, config), source)
@@ -247,8 +252,8 @@ def _from_json(text: str, name: str | None, source: str) -> Profile:
             [f"{source}: a profile sets only {', '.join(sorted(allowed))}, not {', '.join(extra)}"]
         )
     config = {"types": {}, "unsure": {"action": "escalate"}, **doc["config"]}
-    if "tiers" in config and "default_model" not in config and isinstance(config["tiers"], list):
-        config["default_model"] = _middle_model(config["tiers"])
+    if "default_model" not in config and (middle := _middle_model(config.get("tiers"))):
+        config["default_model"] = middle
     label = _clean(str(doc.get("label") or ""), 60) or name.replace("-", " ").capitalize()
     about = _clean(str(doc.get("summary") or doc.get("about") or ""), 300)
     return _checked(Profile(name, label, about, config), source)
@@ -262,7 +267,9 @@ def _checked(profile: Profile, source: str) -> Profile:
     if not problems:
         problems += _tier_problems(cfg["tiers"], f"{source}: tiers")
         for type_name, setting in cfg.get("types", {}).items():
-            if setting.get("tiers"):
+            if not isinstance(setting, dict):
+                problems.append(f"{source}: type {type_name}: give a setting such as 'at least opus'")
+            elif setting.get("tiers"):
                 problems += _tier_problems(setting["tiers"], f"{source}: type {type_name}")
     if problems:
         raise ConfigError(problems)
@@ -271,10 +278,15 @@ def _checked(profile: Profile, source: str) -> Profile:
     return profile
 
 
-def _middle_model(tiers: list[dict]) -> str:
+def _middle_model(tiers: Any) -> str | None:
+    """The model that takes the middle prompt: the default when none is named. None when the tiers are
+    too broken to say; checking the profile then says what is wrong with them."""
     from intelligent_model_router.config import lines
 
-    return next(model for upto, model in lines(tiers) if upto >= 0.5)
+    try:
+        return next((model for upto, model in lines(tiers) if upto >= 0.5), None)
+    except (KeyError, TypeError, ValueError, IndexError, AttributeError):
+        return None
 
 
 def summary_of(config: Mapping[str, Any]) -> str:
@@ -336,6 +348,9 @@ def mine(env: Mapping[str, str] | None = None) -> tuple[dict[str, Profile], dict
             continue
         except ConfigError as err:
             broken[name] = err.problems
+            continue
+        except Exception as err:  # one odd file must never hide the others or stop imr
+            broken[name] = [f"{file}: could not be read ({type(err).__name__}: {err})"]
             continue
         found[name] = Profile(profile.name, profile.label, profile.summary, profile.config, str(file))
     return found, broken

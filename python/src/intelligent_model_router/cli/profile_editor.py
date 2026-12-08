@@ -127,7 +127,7 @@ class Draft:
             return "done"
         if key in ("esc", "q", "ctrl-c", "eof"):
             return "cancel"
-        if key.isdigit() and 1 <= int(key) <= len(self.tiers):
+        if key.isascii() and key.isdigit() and 1 <= int(key) <= len(self.tiers):
             self.selected = int(key) - 1
         elif key in actions:
             actions[key]()
@@ -182,7 +182,8 @@ class Draft:
 
     def cycle_security(self) -> None:
         choices: list[str | None] = [None, *self.models]
-        self.security = choices[(choices.index(self.security) + 1) % len(choices)]
+        at = choices.index(self.security) if self.security in choices else 0  # a model no longer listed
+        self.security = choices[(at + 1) % len(choices)]
 
     def cycle_default(self) -> None:
         self.default = _next(self.models, self.default, 1)

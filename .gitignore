@@ -42,3 +42,7 @@ coverage/
 
 # local planning notes, kept off GitHub
 docs/LIBRARY-PLAN.md
+
+# Claude Code settings and locks that belong to one computer
+.claude/settings.local.json
+.claude/*.lock

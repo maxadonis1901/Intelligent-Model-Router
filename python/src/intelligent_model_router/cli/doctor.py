@@ -196,7 +196,7 @@ def _claude_code(ctx: Ctx) -> list[Check]:
     except (OSError, subprocess.TimeoutExpired):
         version = ""
     out = [Check("claude code", OK, f"{version or 'found'} ({found})")]
-    for flag in ("CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
+    for flag in ("CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"):
         if ctx.env.get(flag) and ctx.env.get(flag) != "0":
             out.append(
                 Check(

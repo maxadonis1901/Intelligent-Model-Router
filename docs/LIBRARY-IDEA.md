@@ -1,8 +1,8 @@
 # The router libraries: the idea, the competition, and how to be clearly better
 
-Status: idea only, no code. The libraries are built after the model is trained and its report reads
-well (`docs/MODEL-REPORT.md`). The brief for them is `docs/SPEC.md`, Steps 5 to 7; this document
-says what to add to that brief and why, after reading what already exists.
+Status: the idea as written before the library was built, kept as a record. What shipped is in
+`README.md`, and what is still to come is in `docs/ROADMAP.md`. Some names here changed on the way:
+shadow mode, for example, is `imr setup --mode shadow`, not an `imr shadow` command.
 
 ## The one-line pitch
 

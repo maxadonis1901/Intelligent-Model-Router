@@ -1,0 +1,4 @@
+# The tests need files from the rest of the repository (docs, the plugin, the test vectors), so they
+# run from a checkout, as CI does, and are not shipped in the source package.
+prune tests
+global-exclude __pycache__ *.py[cod]

@@ -133,6 +133,7 @@ class Proxy:
             usage=Usage,
             next_model=self.next_model,
             mark=self.mark,
+            try_listed=self.try_listed,
         )
         self.openai = OpenAIRouting(self, openai_upstream, ssl_context=ssl_context)
 
@@ -310,8 +311,8 @@ class Proxy:
     def _newer_asked(asked: str, info: ModelInfo) -> bool:
         """Whether the tool asked for a newer version of the family routing chose (say, Claude Code asks
         for claude-opus-5-6 and the list has claude-opus-5-5): it is sent as asked, and learned once it
-        answers (see `saw_answer`)."""
-        return info.known and models.is_newer(asked, info.id)
+        answers (see `saw_answer`). Not when the id is one you set: yours is sent, as `imr models` says."""
+        return info.known and not info.own_id and models.is_newer(asked, info.id)
 
     def _name(self, model: str) -> str:
         table = self.router.policy.table
@@ -320,9 +321,10 @@ class Proxy:
 
     def saw_answer(self, model_id: str) -> None:
         """A request for `model_id` was answered: remember it if it is a newer version of a family."""
-        if model_id in self._answered_ids:
-            return
-        self._answered_ids.add(model_id)
+        with self._lock:
+            if model_id in self._answered_ids:
+                return
+            self._answered_ids.add(model_id)
         try:
             family = models.learn(model_id)  # where the model list is read from (see models.shipped)
         except OSError:
@@ -338,9 +340,40 @@ class Proxy:
         """Models the account could not use lately; tried again once `remember_minutes` have passed."""
         return self._skip.current()
 
-    def mark(self, model: str, reason: Reason) -> None:
-        if reason == "unavailable" and self._skip.add(self._name(model)):
+    def mark(self, model: str, reason: Reason, sent_id: str | None = None) -> None:
+        """Skip `model` for a while. Not when the id that failed is not the one routing sends for it (an
+        older or newer version the tool asked for): that says nothing about the version routing uses."""
+        name = self._name(model)
+        if sent_id is not None and sent_id != self.router.policy.table.get(name).id:
+            return
+        if reason == "unavailable" and self._skip.add(name):
             self.note_status(unavailable=sorted(self.unavailable()))
+
+    def try_listed(self, model: str, sent_id: str | None) -> bool:
+        """`sent_id` was refused as not available: True when the version routing uses for `model` is
+        worth trying instead. That is so when the tool asked for a version of its own (say a newer one
+        this account does not have), and when the refused version was one learned on this computer
+        (another account, or a preview that ended): that one is forgotten first, so the family means
+        its listed version again."""
+        info = self.router.policy.table.get(self._name(model))
+        if not info.known:
+            return False
+        if sent_id is not None and sent_id != info.id:
+            return True
+        failed = info.id
+        if info.listed_id is None:
+            return False
+        try:
+            if models.forget(failed) is None:
+                return False
+        except OSError:
+            logger.warning("could not forget the model version %s", failed, exc_info=True)
+            return False
+        with self._lock:
+            self._answered_ids.discard(failed)
+        logger.info("%s was refused here, so %s means %s again", failed, info.name, info.listed_id)
+        self.router.use(self.router.config)
+        return True
 
     def next_model(self, model: str, tried: list[str], reason: Reason | None = None) -> str | None:
         """The model to try after `model`, skipping what was tried and what is known to be unavailable."""
@@ -605,6 +638,9 @@ class Handler(BaseHTTPRequestHandler):
             # `service` and `pid` let `imr` tell its own proxy from another program on the port.
             health = {"ok": True, "service": SERVICE, "pid": os.getpid(), "upstream": str(proxy.target)}
             health["openai_upstream"] = str(proxy.openai.target)
+            # One proxy serves every session; it reads the project settings of the folder it started in.
+            layers = proxy.router.config.layers
+            health["project"] = next((x.source for x in layers if x.name == "project config"), None)
             self._json(200, health)
         elif path == "/_imr/status":
             control = proxy.control.get()
@@ -666,7 +702,11 @@ class Handler(BaseHTTPRequestHandler):
             body_for=lambda model: self._body_for(proxy, request, model),
             show_model=plan.changes,
             answered=lambda model, usage, fallback: proxy.answered(plan, model, usage, fallback),
-            succeeded=(lambda: proxy.saw_answer(sent)) if isinstance(sent, str) else None,
+            # Shadow mode changes nothing, so it learns nothing either.
+            succeeded=(lambda: proxy.saw_answer(sent))
+            if isinstance(sent, str) and not proxy.shadow
+            else None,
+            sent_id=sent if isinstance(sent, str) else None,
         )
 
     @staticmethod
@@ -691,6 +731,7 @@ class Handler(BaseHTTPRequestHandler):
         show_model: bool,
         answered: Callable[[str, Any, str | None], None],
         succeeded: Callable[[], None] | None = None,
+        sent_id: str | None = None,
     ) -> None:
         """POST `body` for `model`; on "not available" or "overloaded" before anything was passed back, the
         next model in its fallback chain answers instead.
@@ -703,6 +744,7 @@ class Handler(BaseHTTPRequestHandler):
         headers = forward_headers(self.headers.items(), side.target, identity=True)
         tried: list[str] = []
         fallback: str | None = None
+        forgot = False
         while True:
             try:
                 conn, reply = side.upstream.request("POST", path, body, headers)
@@ -715,19 +757,25 @@ class Handler(BaseHTTPRequestHandler):
                 conn.close()  # nothing has been passed back yet, so the tool gets a clear error
                 self._unreachable(side.target, err)
                 return
+            if reason == "unavailable" and fall_back and not forgot and side.try_listed(model, sent_id):
+                retry = body_for(model)  # the version routing uses, which this account may have
+                if retry is not None:
+                    conn.close()
+                    forgot, body, sent_id = True, retry, None
+                    continue
             nxt = side.next_model(model, tried, reason) if reason and fall_back else None
             next_body = body_for(nxt) if reason and nxt else None
             if reason and nxt and next_body is not None:
                 conn.close()
-                side.mark(model, reason)
+                side.mark(model, reason, sent_id)
                 tried.append(model)
                 fallback = describe(model, reason)
                 logger.info("%s; %s answers instead", fallback, nxt)
-                body, model = next_body, nxt
+                body, model, sent_id = next_body, nxt, None
                 continue
             if reason:
-                side.mark(model, reason)
-            elif reply.status == 200 and not tried and succeeded is not None:
+                side.mark(model, reason, sent_id)
+            elif reply.status == 200 and not tried and not forgot and succeeded is not None:
                 try:
                     succeeded()
                 except Exception:  # noqa: BLE001 - learning a version never stops a reply
