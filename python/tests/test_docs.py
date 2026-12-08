@@ -31,6 +31,7 @@ GITHUB = "https://github.com/sherwinvishesh/Intelligent-Model-Router"
 
 _FENCE = re.compile(r"^```.*?^```", re.M | re.S)
 _LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)\)")
+_ATTR = re.compile(r'\b(?:href|src)="([^"\s]+)"')
 
 
 def _gen_docs():
@@ -48,7 +49,9 @@ def _prose(path: Path) -> str:
 
 
 def _links(path: Path) -> list[str]:
-    return _LINK.findall(_prose(path))
+    """Markdown links and images, and the href and src of HTML in the page."""
+    prose = _prose(path)
+    return _LINK.findall(prose) + _ATTR.findall(prose)
 
 
 def _slug(heading: str) -> str:
@@ -108,6 +111,14 @@ def test_the_pypi_readme_links_only_to_absolute_addresses():
     relative = [t for t in _links(readme) if not re.match(r"https?:", t)]
     assert not relative, f"python/README.md has relative links: {relative}"
     assert any(t.startswith(GITHUB) for t in _links(readme))
+
+
+def test_the_pypi_readme_leaves_out_the_banner():
+    """The banner is a file in this repository; PyPI shows the text without it."""
+    assert "docs/assets/banner.svg" in (REPO / "README.md").read_text(encoding="utf-8")
+    pypi = (REPO / "python" / "README.md").read_text(encoding="utf-8")
+    assert "banner.svg" not in pypi and "pypi: skip" not in pypi
+    assert "install intelligent-model-router" in pypi
 
 
 def test_the_package_metadata_points_at_the_docs():

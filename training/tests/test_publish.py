@@ -174,3 +174,36 @@ def test_the_card_leads_with_the_numbers_and_shows_examples_and_routing(tmp_path
     assert "| sent to the cheap model | this model threshold | this model |" in text
     assert "| benchmark | questions |" not in text  # only the routing part of section 5
     assert "pip install laya==0.5.4" in text
+
+
+def test_the_card_opens_with_a_centered_header_badges_and_links(tmp_path):
+    report = tmp_path / "MODEL-REPORT.md"
+    report.write_text(REPORT_WITH_SECTIONS)
+    publish.publish(dry_run=True, out=io.StringIO(), **{**stand_in(tmp_path), "report": report})
+    text = (tmp_path / "models" / "run-1" / "final" / "README.md").read_text()
+    top = text[: text.index("## What it does")]
+    assert '<h1 align="center">intelligent-model-router-engine</h1>' in top
+    assert top.count("https://img.shields.io/badge/") == 4 and "Apache--2.0" in top
+    assert publish.WEBSITE in top and "pypi.org/project/intelligent-model-router/" in top
+    assert "<h3>0.800</h3>" in top and "<h3>85.0%</h3>" in top and "agree with each other at 0.893" in top
+    assert (
+        "pipx install intelligent-model-router" in text
+        and "from intelligent_model_router import Router" in text
+    )
+    assert text.count("<details>") == text.count("</details>") == 2
+    assert "raw.githubusercontent" not in text and "<script" not in text and "<style" not in text
+
+
+def test_the_card_front_matter_is_valid_yaml(tmp_path):
+    yaml = pytest.importorskip("yaml")
+    publish.publish(dry_run=True, out=io.StringIO(), **stand_in(tmp_path))
+    text = (tmp_path / "models" / "run-1" / "final" / "README.md").read_text()
+    meta = yaml.safe_load(text.split("---\n")[1])
+    assert meta["license"] == "apache-2.0" and meta["library_name"] == "laya"
+    assert meta["base_model"] == "convaiinnovations/laya" and "router" in meta["tags"]
+
+
+def test_the_card_without_test_results_has_no_headline_figures(tmp_path):
+    publish.publish(dry_run=True, out=io.StringIO(), **stand_in(tmp_path, with_eval=False))
+    text = (tmp_path / "models" / "run-1" / "final" / "README.md").read_text()
+    assert "<h1 align=" in text and "<table>" not in text

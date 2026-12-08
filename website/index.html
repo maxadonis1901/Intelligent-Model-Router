@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>imr · Every prompt to the right Claude model</title>
+<meta name="description" content="imr scores every prompt on your machine and sends it to Haiku, Sonnet, Opus or Fable. Easy prompts stop paying Opus prices. Two commands to start.">
+<meta property="og:title" content="imr: every prompt to the right Claude model">
+<meta property="og:description" content="A small local model reads each prompt and picks the model it needs. The balanced profile costs 29% less than sending everything to Opus.">
+<meta property="og:image" content="https://sherwinvishesh.github.io/Intelligent-Model-Router/assets/social.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#060818">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/unbounded.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<div class="heatbar" aria-hidden="true"></div>
+
+<header class="nav">
+  <a class="brand" href="#top" aria-label="imr home">
+    <img src="assets/icon.svg" alt="" width="28" height="28">
+    <span>imr</span>
+  </a>
+  <nav aria-label="Sections">
+    <a href="#try">Try it</a>
+    <a href="#save">Savings</a>
+    <a href="#proof">Results</a>
+    <a href="#tools">Works with</a>
+    <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a>
+  </nav>
+  <a class="btn btn-small magnetic" href="#install">Install</a>
+</header>
+
+<main id="main">
+
+<!-- HERO -->
+<section class="hero" id="top">
+  <canvas class="router" aria-hidden="true"></canvas>
+  <div class="hero-copy">
+    <p class="kicker"><span class="dot"></span>For Claude Code and every tool that speaks the API</p>
+    <h1 class="split">Stop paying Opus prices for&nbsp;<span class="typo">“fix&nbsp;the&nbsp;typo”</span></h1>
+    <p class="lede">imr reads every prompt on your machine and sends it to the model it needs. Easy ones go to Haiku. The hard ones go to Fable. You just keep typing.</p>
+    <div class="cta-row">
+      <button class="cmd magnetic" type="button" data-copy="pipx install intelligent-model-router">
+        <span class="prompt">$</span> pipx install intelligent-model-router
+        <span class="copied" aria-live="polite">Copy</span>
+      </button>
+      <a class="btn btn-ghost" href="#try">See it route</a>
+    </div>
+    <ul class="hero-facts">
+      <li><b data-count="29" data-suffix="%">29%</b> cheaper than all-Opus, on the balanced profile</li>
+      <li><b>0</b> prompts leave your machine to be scored</li>
+      <li><b data-count="2">2</b> commands to start</li>
+    </ul>
+  </div>
+  <div class="lanes-legend" aria-hidden="true">
+    <span class="l-haiku">Haiku</span><span class="l-sonnet">Sonnet</span><span class="l-opus">Opus</span><span class="l-fable">Fable</span>
+  </div>
+</section>
+
+<!-- TICKER -->
+<div class="ticker" aria-label="Prompts and where they went">
+  <div class="ticker-track">
+    <span class="t-haiku">what are my upcoming tasks <i>haiku 0.01</i></span>
+    <span class="t-haiku">rename usr to user in auth.py <i>haiku 0.04</i></span>
+    <span class="t-sonnet">write a unit test for parse_date <i>sonnet 0.36</i></span>
+    <span class="t-sonnet">why does my React component re-render? <i>sonnet 0.43</i></span>
+    <span class="t-opus">rate-limit the login endpoint <i>opus 0.68</i></span>
+    <span class="t-opus">multi-tenant row level security, no downtime <i>opus 0.84</i></span>
+    <span class="t-fable">a sharded, multi-region rate limiter <i>fable 0.95</i></span>
+    <span class="t-fable">prove this lock-free queue is linearizable <i>fable 0.91</i></span>
+  </div>
+</div>
+
+<!-- TRY IT -->
+<section class="try" id="try" aria-labelledby="try-title">
+  <div class="sec-head">
+    <h2 id="try-title">Pick a prompt. Watch it route.</h2>
+    <p>Real answers from the real model, with the balanced profile. Every score is 0 to 1: how hard the prompt is next to a broad mix of others.</p>
+  </div>
+  <div class="console">
+    <div class="picks" role="radiogroup" aria-label="Sample prompts"></div>
+    <div class="readout" aria-live="polite">
+      <div class="read-prompt"><span class="caret">›</span> <span class="typed"></span></div>
+      <div class="gauge">
+        <div class="gauge-scale">
+          <span class="zone z-haiku">Haiku</span><span class="zone z-sonnet">Sonnet</span><span class="zone z-opus">Opus</span><span class="zone z-fable">Fable</span>
+        </div>
+        <div class="gauge-track"><div class="gauge-fill"></div><div class="gauge-needle"><span class="needle-val">0.00</span></div></div>
+        <div class="gauge-ticks"><span>0</span><span>0.2</span><span>0.6</span><span>0.9</span><span>1</span></div>
+      </div>
+      <dl class="verdict">
+        <div><dt>Type</dt><dd class="v-type">–</dd></div>
+        <div><dt>Sure of the type</dt><dd class="v-sure">–</dd></div>
+        <div><dt>Goes to</dt><dd class="v-model">–</dd></div>
+        <div><dt>Effort</dt><dd class="v-effort">–</dd></div>
+      </dl>
+      <p class="why"></p>
+    </div>
+  </div>
+</section>
+
+<!-- SAVINGS -->
+<section class="save" id="save" aria-labelledby="save-title">
+  <div class="sec-head">
+    <h2 id="save-title">Choose how much you save</h2>
+    <p>Four built-in profiles. Each one is a split of a broad mix of prompts, easiest first. Cost is shown against sending every prompt to Opus, at list prices.</p>
+  </div>
+  <div class="profiles" role="tablist" aria-label="Profiles">
+    <button role="tab" data-p="best-quality" aria-selected="false">Best quality</button>
+    <button role="tab" data-p="balanced" aria-selected="true">Balanced</button>
+    <button role="tab" data-p="save-money" aria-selected="false">Save money</button>
+    <button role="tab" data-p="max-savings" aria-selected="false">Max savings</button>
+  </div>
+  <div class="mixer">
+    <div class="mix-bar" aria-hidden="true">
+      <div class="seg s-haiku"><span></span></div><div class="seg s-sonnet"><span></span></div><div class="seg s-opus"><span></span></div><div class="seg s-fable"><span></span></div>
+    </div>
+    <div class="mix-out">
+      <div class="big"><span class="cost-num">71</span><small>% of the all-Opus bill</small></div>
+      <p class="mix-summary"></p>
+      <table class="mix-table">
+        <caption class="sr">Share of prompts per model</caption>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+  <p class="fine">Your own split is one line: <code>imr tiers set 'haiku 40%, sonnet 45%, opus 15%'</code>. Security prompts never go below Sonnet unless you say so.</p>
+</section>
+
+<!-- HOW -->
+<section class="how" aria-labelledby="how-title">
+  <div class="sec-head">
+    <h2 id="how-title">What happens to one prompt</h2>
+  </div>
+  <ol class="steps">
+    <li class="step">
+      <div class="step-n">1</div>
+      <h3>You type</h3>
+      <p>In Claude Code, Codex, aider or your own script. Nothing about how you work changes.</p>
+    </li>
+    <li class="step">
+      <div class="step-n">2</div>
+      <h3>laya reads it, locally</h3>
+      <p>A small model on your machine gives the prompt a type, one of 24, and a score from 0 to 1. No GPU needed. Nothing is sent anywhere to do this.</p>
+    </li>
+    <li class="step">
+      <div class="step-n">3</div>
+      <h3>The right model answers</h3>
+      <p>A proxy on 127.0.0.1 sends the request to the model your profile picks. The rest of that task stays on the same model, so the prompt cache stays warm.</p>
+    </li>
+  </ol>
+  <div class="flow" aria-hidden="true"><div class="pulse"></div></div>
+</section>
+
+<!-- PROOF -->
+<section class="proof" id="proof" aria-labelledby="proof-title">
+  <div class="sec-head">
+    <h2 id="proof-title">Measured, not promised</h2>
+    <p>laya was trained on 33,000 prompts, each scored by two large judge models. Then it was tested on prompts it never saw.</p>
+  </div>
+  <div class="stats">
+    <article class="stat tilt">
+      <div class="stat-num" data-count="0.906" data-dec="3">0.906</div>
+      <h3>Orders prompts like the judges</h3>
+      <p>Rank correlation with the judges' scores. The two judges agree with each other at 0.893.</p>
+    </article>
+    <article class="stat tilt">
+      <div class="stat-num" data-count="90.9" data-dec="1" data-suffix="%">90.9%</div>
+      <h3>Gets the type right</h3>
+      <p>93.1% when it is at least 60% sure, which it is for 94% of prompts.</p>
+    </article>
+    <article class="stat tilt">
+      <div class="stat-num" data-count="0.99" data-dec="2">0.99</div>
+      <h3>Agrees with a human order</h3>
+      <p>Twenty prompts, from “hi” to a hard design task, put in order by hand.</p>
+    </article>
+  </div>
+
+  <div class="charts">
+    <figure class="chart spread">
+      <figcaption>
+        <h3>Scores spread evenly</h3>
+        <p>Share of unseen test prompts in each fifth of the scale. A pile-up in the middle would make every prompt look “moderate”.</p>
+      </figcaption>
+      <div class="bars" role="img" aria-label="Trivial 19.1%, simple 22.4%, moderate 22.6%, hard 17.9%, expert 18.1%">
+        <div class="bar" data-v="19.1"><span class="bv">19.1%</span><span class="bl">trivial</span></div>
+        <div class="bar" data-v="22.4"><span class="bv">22.4%</span><span class="bl">simple</span></div>
+        <div class="bar" data-v="22.6"><span class="bv">22.6%</span><span class="bl">moderate</span></div>
+        <div class="bar" data-v="17.9"><span class="bv">17.9%</span><span class="bl">hard</span></div>
+        <div class="bar" data-v="18.1"><span class="bv">18.1%</span><span class="bl">expert</span></div>
+      </div>
+    </figure>
+    <figure class="chart half">
+      <figcaption>
+        <h3>It sends the right half to the cheap model</h3>
+        <p>1,706 exam questions it never saw. Send half to the cheap model: how many of 112 open models get those wrong? Lower is better.</p>
+      </figcaption>
+      <div class="hbars" role="img" aria-label="By laya's score 45.4%, by prompt length 50.6%, at random 51.2%">
+        <div class="hbar me" data-v="45.4"><span class="hl">By laya's score</span><span class="hf"></span><span class="hv">45.4%</span></div>
+        <div class="hbar" data-v="50.6"><span class="hl">By prompt length</span><span class="hf"></span><span class="hv">50.6%</span></div>
+        <div class="hbar" data-v="51.2"><span class="hl">At random</span><span class="hf"></span><span class="hv">51.2%</span></div>
+      </div>
+    </figure>
+  </div>
+  <p class="fine honest">Fair warning, in our own words: on exam questions, how well the score tracks real difficulty (0.115) is not clearly better than prompt length (0.070) yet. The full reports, with the method and the weak spots, are in <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/MODEL-REPORT.md">the model report</a>.</p>
+</section>
+
+<!-- TOOLS -->
+<section class="tools" id="tools" aria-labelledby="tools-title">
+  <div class="sec-head">
+    <h2 id="tools-title">Works where you already work</h2>
+  </div>
+  <div class="tool-grid">
+    <article class="tool glow wide">
+      <h3>Claude Code</h3>
+      <p><code>imr claude</code> starts it with routing. Your subscription or API key works as it is. The status line shows where each prompt went.</p>
+    </article>
+    <article class="tool glow">
+      <h3>OpenAI-style tools</h3>
+      <p>Codex, aider, OpenCode, Hermes, Pi: point them at <code>imr openai</code> and ask for the model <code>imr</code>.</p>
+    </article>
+    <article class="tool glow">
+      <h3>Any command</h3>
+      <p><code>imr run "…"</code> picks the model, then starts your tool with it.</p>
+    </article>
+    <article class="tool glow">
+      <h3>Any language</h3>
+      <p><code>imr serve</code> answers <code>POST /route</code> on 127.0.0.1 with the model and the reason.</p>
+    </article>
+    <article class="tool glow">
+      <h3>Python</h3>
+      <p><code>from intelligent_model_router import Router</code>, then route in one line.</p>
+    </article>
+  </div>
+</section>
+
+<!-- PRIVATE -->
+<section class="private" aria-labelledby="private-title">
+  <div class="shield" aria-hidden="true">
+    <svg viewBox="0 0 120 120"><circle class="ring r1" cx="60" cy="60" r="56"/><circle class="ring r2" cx="60" cy="60" r="42"/><circle class="ring r3" cx="60" cy="60" r="28"/><circle class="core" cx="60" cy="60" r="10"/></svg>
+  </div>
+  <div>
+    <h2 id="private-title">Your prompts stay yours</h2>
+    <ul class="checks">
+      <li>Scoring runs on your machine. No prompt is sent anywhere to be scored.</li>
+      <li>The proxies listen on 127.0.0.1 only.</li>
+      <li>imr never stores your keys. Your sign-in passes straight through.</li>
+      <li>Open source: MIT code, Apache-2.0 model. Read every line.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- INSTALL -->
+<section class="install" id="install" aria-labelledby="install-title">
+  <div class="sec-head">
+    <h2 id="install-title">Two commands. Then just work.</h2>
+    <p>Python 3.11 or newer, on macOS, Linux or Windows. The model is about 840 MB and downloads once.</p>
+  </div>
+  <div class="term" aria-label="Terminal">
+    <div class="term-bar"><i></i><i></i><i></i><span>~/your-project</span></div>
+    <pre class="term-body"><code><span class="ln" data-type="pipx install intelligent-model-router"></span>
+<span class="out">  installed package intelligent-model-router</span>
+<span class="ln" data-type="imr setup"></span>
+<span class="out">  profile: balanced · status line on · model ready</span>
+<span class="ln" data-type="imr claude"></span>
+<span class="out route-line">  › rename usr to user      <b class="t-haiku">haiku</b>  0.04</span>
+<span class="out route-line">  › add rate limiting       <b class="t-opus">opus</b>   0.68</span></code></pre>
+  </div>
+  <div class="copy-row">
+    <button class="cmd magnetic" type="button" data-copy="pipx install intelligent-model-router &amp;&amp; imr setup &amp;&amp; imr claude">
+      <span class="prompt">$</span> pipx install intelligent-model-router &amp;&amp; imr setup &amp;&amp; imr claude
+      <span class="copied" aria-live="polite">Copy</span>
+    </button>
+  </div>
+  <p class="fine">With uv: <code>uv tool install intelligent-model-router</code>. Turn it off any time with <code>imr off</code>; every request then passes through unchanged.</p>
+</section>
+
+<!-- FAQ -->
+<section class="faq" aria-labelledby="faq-title">
+  <h2 id="faq-title">Questions</h2>
+  <details>
+    <summary>Will easy prompts get worse answers?</summary>
+    <p>Only the prompts a small model handles well go to it, and you choose how many. Pin a model for a session with <code>imr pin opus</code>, or try shadow mode first: it logs where each prompt would have gone and changes nothing.</p>
+  </details>
+  <details>
+    <summary>Does it slow me down?</summary>
+    <p>Scoring happens on your machine before the request goes out, with no network round trip. The answer itself comes from the same Anthropic servers as before.</p>
+  </details>
+  <details>
+    <summary>Does it work with my Claude subscription?</summary>
+    <p>Yes. Your sign-in, a subscription or an API key, is used as it is. If a model is not on your plan, a fallback you set is used instead.</p>
+  </details>
+  <details>
+    <summary>Can I see why a prompt went where it went?</summary>
+    <p><code>imr why</code> explains any logged decision. <code>imr report</code> shows where prompts went and what that saved.</p>
+  </details>
+  <details>
+    <summary>Can I change the rules?</summary>
+    <p>Yes: profiles, tiers, per-type floors, pattern rules, fallbacks. <code>imr settings</code> opens a page that shows what each change does before you save it. Profiles can be shared as one short code.</p>
+  </details>
+</section>
+
+<section class="final" aria-labelledby="final-title">
+  <h2 id="final-title">Every prompt to the right model.</h2>
+  <div class="cta-row center">
+    <a class="btn magnetic" href="#install">Install imr</a>
+    <a class="btn btn-ghost" href="https://github.com/sherwinvishesh/Intelligent-Model-Router">Read the code</a>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <span>imr, the Intelligent Model Router. MIT code, Apache-2.0 model.</span>
+  <span><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a> <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/GUIDE.md">Guide</a> <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/MODEL-REPORT.md">Model report</a></span>
+</footer>
+</body>
+</html>

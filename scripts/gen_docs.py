@@ -371,16 +371,22 @@ def render(text: str, name: str, body: str) -> str:
 
 GITHUB = "https://github.com/sherwinvishesh/Intelligent-Model-Router"
 _RELATIVE_LINK = re.compile(r"(\]\()(?![a-z]+:|#)([^)\s]+)(\))")
+_RELATIVE_ATTR = re.compile(r'(\b(?:href|src)=")(?![a-z]+:|#)([^"\s]+)(")')
+_PYPI_SKIP = re.compile(r"<!-- pypi: skip -->\n.*?<!-- pypi: end skip -->\n*", re.DOTALL)
 
 
 def pypi_readme(repo: Path = REPO) -> str:
     """The README for PyPI: the repository's, with each relative link made absolute.
 
-    PyPI shows the page on its own, where `docs/CONFIG.md` would lead nowhere.
+    PyPI shows the page on its own, where `docs/CONFIG.md` would lead nowhere. HTML links are made
+    absolute too, and a part between `<!-- pypi: skip -->` and `<!-- pypi: end skip -->` (the
+    banner, a file in this repository) is left out.
     """
-    text = (repo / "README.md").read_text(encoding="utf-8")
+    text = _PYPI_SKIP.sub("", (repo / "README.md").read_text(encoding="utf-8"))
+    text = _RELATIVE_LINK.sub(lambda m: f"{m[1]}{GITHUB}/blob/main/{m[2]}{m[3]}", text)
+    text = _RELATIVE_ATTR.sub(lambda m: f"{m[1]}{GITHUB}/blob/main/{m[2]}{m[3]}", text)
     note = "<!-- Written by scripts/gen_docs.py from the repository's README.md; edit that one. -->\n"
-    return note + _RELATIVE_LINK.sub(lambda m: f"{m[1]}{GITHUB}/blob/main/{m[2]}{m[3]}", text)
+    return note + text
 
 
 def updated(repo: Path = REPO) -> dict[Path, tuple[str, str]]:

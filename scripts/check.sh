@@ -28,6 +28,9 @@ records_ok() {
 }
 run "project records present" records_ok
 
+# The website: every local file it names exists, and nothing in it breaks its own CSP.
+[ -d website ] && run "website: links and CSP" python3 scripts/check_site.py website
+
 # training/ (Python): lint, format, tests. Needs the project venv: python3.12 -m venv .venv && .venv/bin/pip install -e "training[dev]"
 PY=.venv/bin/python
 if [ -d training ]; then

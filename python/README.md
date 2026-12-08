@@ -1,13 +1,25 @@
 <!-- Written by scripts/gen_docs.py from the repository's README.md; edit that one. -->
-# Intelligent Model Router
+<h1 align="center">Intelligent Model Router</h1>
 
-Most prompts don't need the strongest model. "Rename this variable" is done as well by Haiku as by
-Opus, at a fraction of the price; "find the data race in this lock-free queue" needs the best you have.
-`imr` reads each prompt with a small model on your own machine, decides how hard it is and what kind of
-work it is, and sends it to the model it needs. You keep working as before.
+<p align="center">
+  <b>Every prompt goes to the model it needs, scored on your own machine.</b><br>
+  Haiku for a typo, Fable for a multi-region rate limiter. You keep working as before.
+</p>
 
-It works with Claude Code, with tools that speak the OpenAI API, with command-line tools, and from
-Python.
+<p align="center">
+  <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-2EE6FF?style=flat-square" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/python-3.11%2B-B6FF3B?style=flat-square" alt="Python 3.11 or newer">
+  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-FF7A1A?style=flat-square" alt="macOS, Linux and Windows">
+  <img src="https://img.shields.io/badge/scoring-100%25%20local-FF2E63?style=flat-square" alt="Scoring runs locally">
+</p>
+
+<p align="center">
+  <a href="https://sherwinvishesh.github.io/Intelligent-Model-Router/"><b>Website</b></a> ·
+  <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/GUIDE.md">Guide</a> ·
+  <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CLAUDE-CODE.md">Claude Code</a> ·
+  <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CLI.md">Commands</a> ·
+  <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/MODEL-REPORT.md">Model report</a>
+</p>
 
 ## Start
 
@@ -23,12 +35,45 @@ once) and routes five sample prompts so you can see what it will do. `imr claude
 with every prompt you type routed; the status bar shows where each one went. Your sign-in, your
 messages and your tools are untouched: only the model changes.
 
-You need Python 3.11 or newer on macOS, Linux or Windows. A GPU helps but is not needed. On Linux
-without an NVIDIA GPU, install the smaller CPU build of PyTorch:
+You need Python 3.11 or newer on macOS, Linux or Windows. A GPU helps but is not needed.
+
+<details>
+<summary>Linux without an NVIDIA GPU</summary>
+
+Install the smaller CPU build of PyTorch:
 
 ```sh
 pipx install intelligent-model-router --pip-args="--extra-index-url https://download.pytorch.org/whl/cpu"
 ```
+
+</details>
+
+It also works with tools that speak the OpenAI API, with command-line tools, and from Python.
+
+## Why
+
+Most prompts don't need the strongest model. "Rename this variable" is done as well by Haiku as by
+Opus, at a fraction of the price; "find the data race in this lock-free queue" needs the best you have.
+`imr` reads each prompt with a small model on your own machine, decides how hard it is and what kind of
+work it is, and sends it to the model it needs.
+
+<table>
+  <tr>
+    <td align="center" width="25%"><h3>29% less</h3><sub>than sending everything to Opus, with the default profile, which still gives the hardest 10% to Fable</sub></td>
+    <td align="center" width="25%"><h3>Up to 76% less</h3><sub>with <code>max-savings</code>: the easiest 60% go to Haiku</sub></td>
+    <td align="center" width="25%"><h3>0.906</h3><sub>agreement with the judges' order of difficulty; the two judges agree with each other at 0.893</sub></td>
+    <td align="center" width="25%"><h3>0 prompts sent</h3><sub>to be scored: the 840 MB model runs on your machine</sub></td>
+  </tr>
+</table>
+
+| Profile | Where prompts go, easiest first | Cost against all Opus |
+|---|---|---|
+| `balanced` (default) | Haiku 20%, Sonnet 40%, Opus 30%, Fable 10% | 71% |
+| `save-money` | Haiku 40%, Sonnet 45%, Opus 15% | 38.5% |
+| `max-savings` | Haiku 60%, Sonnet 35%, Opus 5% | 24% |
+
+<sub>Costs are for a balanced mix of prompts at the shipped prices. `imr settings` shows what a mix
+would cost as you drag the lines.</sub>
 
 ## What it does with a prompt
 
@@ -110,6 +155,7 @@ print(route.reason)
 
 ## Docs
 
+- [The website](https://sherwinvishesh.github.io/Intelligent-Model-Router/): an overview.
 - [Claude Code](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CLAUDE-CODE.md): start, what you see, modes, the proxy, troubleshooting.
 - [Settings](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CONFIG.md): profiles, tiers, types, rules, fallbacks, every setting and environment
   variable.

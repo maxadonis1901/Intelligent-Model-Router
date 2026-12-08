@@ -91,6 +91,11 @@ phase (the plan is kept locally).
   Python 3.11 to 3.13 (the stand-in engine, no download), a clean install of the built wheel, and a
   hand-run job for the real model. `release.yml` publishes to PyPI with trusted publishing, off until
   `PYPI_PUBLISH` is set. Version 0.1.0.
+- The website (`website/`): one static page with self-hosted fonts and a strict CSP; every number on it
+  is from `imr route`, the shipped profiles or `docs/MODEL-REPORT.md`. `.github/workflows/pages.yml`
+  deploys it once Pages is on with GitHub Actions as its source; until then it only checks it
+  (`scripts/check_site.py`, also in `scripts/check.sh`). README and Hugging Face card rewritten with a
+  banner, headline figures and the profiles; the card goes live when `./publish_model.sh` is rerun.
 - Next: Phase 10 (release), the owner's steps in `docs/RUNBOOK.md` section 10.
 
 ## Rulings (decisions made while carrying out the plan)

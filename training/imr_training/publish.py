@@ -95,6 +95,67 @@ def glance(model_eval: dict, baselines: dict | None, report: str | None) -> list
     return lines
 
 
+WEBSITE = "https://sherwinvishesh.github.io/Intelligent-Model-Router/"
+# The website's thermal scale, cool to hot as complexity rises: Haiku, Sonnet, Opus, Fable.
+HEAT = ("2EE6FF", "B6FF3B", "FF7A1A", "FF2E63")
+
+
+def _badge(label: str, value: str, color: str) -> str:
+    def esc(text: str) -> str:
+        return text.replace("-", "--").replace("_", "__").replace(" ", "%20").replace("+", "%2B")
+
+    url = f"https://img.shields.io/badge/{esc(label)}-{esc(value)}-{color}?style=flat-square"
+    return f'<img src="{url}" alt="{label}: {value}">'
+
+
+def header(repo_id: str, cfg: dict, dataset: str, n_types: int) -> list[str]:
+    """The centered top of the card: name, one-line pitch, badges and links."""
+    pypi = f"https://pypi.org/project/{cfg['names']['pypi_package']}/"
+    return [
+        f'<h1 align="center">{repo_id.split("/")[-1]}</h1>',
+        "",
+        '<p align="center">',
+        "  <b>What kind of work is this prompt, and how hard is it?</b><br>",
+        f"  One pass gives its type ({n_types} types) and a complexity from 0 to 1, spread evenly,"
+        " so a harness can send each prompt to the model it needs.",
+        "</p>",
+        "",
+        '<p align="center">',
+        "  " + _badge("license", "Apache-2.0", HEAT[0]),
+        "  " + _badge("base", "ModernBERT-large", HEAT[1]),
+        "  " + _badge("types", str(n_types), HEAT[2]),
+        "  " + _badge("runs", "on your machine", HEAT[3]),
+        "</p>",
+        "",
+        '<p align="center">',
+        f'  <a href="{cfg["github_remote"]}"><b>Code</b></a> ·',
+        f'  <a href="{dataset}">Dataset and labels</a> ·',
+        f'  <a href="{WEBSITE}">Website</a> ·',
+        f'  <a href="{pypi}">imr on PyPI</a>',
+        "</p>",
+        "",
+    ]
+
+
+def hero(model_eval: dict, report: str | None, n_types: int) -> list[str]:
+    """Four headline figures in a row, from the test results."""
+    c, t = model_eval["complexity"], model_eval["type"]
+    agree = judges_agree(report)
+    order = "complexity order against the judges' labels" + (
+        f"; the two judges agree with each other at {agree}" if agree else ""
+    )
+    cells = [
+        (_f(c["spearman"]), order),
+        (f"{t['accuracy']:.1%}", f"type right, of {n_types} types"),
+        ("0 to 1", "complexity spread evenly: 0.8 is harder than 80% of a balanced mix"),
+        ("Local", "runs on CPU or GPU; prompts never leave the machine to be scored"),
+    ]
+    row = [
+        f'    <td align="center" width="25%"><h3>{big}</h3><sub>{small}</sub></td>' for big, small in cells
+    ]
+    return ["<table>", "  <tr>", *row, "  </tr>", "</table>", ""]
+
+
 def card(
     repo_id: str,
     run_dir: Path,
@@ -106,6 +167,7 @@ def card(
     owner = repo_id.split("/")[0]
     dataset = f"https://huggingface.co/datasets/{owner}/{cfg['names']['hf_dataset_repo']}"
     train = _read(run_dir / "train_report.json") or {}
+    types = type_descriptions()
     bands = cfg["complexity_bands"]
     lo = 0.0
     lines = [
@@ -115,23 +177,47 @@ def card(
         "pipeline_tag: text-classification",
         f"base_model: {cfg['model']['base']}",
         "language: [en]",
-        "tags: [router, prompt-classification, complexity, modernbert]",
+        "tags: [router, llm-routing, prompt-classification, complexity, modernbert]",
         "---",
         "",
-        f"# {repo_id.split('/')[-1]}",
+        *header(repo_id, cfg, dataset, len(types)),
+    ]
+    if model_eval:
+        lines += hero(model_eval, report, len(types))
+    lines += [
+        "## What it does",
         "",
-        "Reads a prompt sent to an AI model and returns its **type** (24 types) and its **complexity**"
-        " (0 to 1), so a harness can pick a model that fits. Fine-tuned from"
+        "Give it a prompt meant for an AI model. It returns the prompt's **type** and **complexity**,"
+        " and a harness uses them to pick a model that fits: a cheap one for a typo, the strongest for"
+        " a hard design question. Fine-tuned from"
         f" [{cfg['model']['base']}](https://huggingface.co/{cfg['model']['base']})"
         " (ModernBERT-large, 512 tokens).",
-        "",
-        f"Code: {cfg['github_remote']}. Dataset and labels: {dataset}",
         "",
     ]
     if model_eval:
         lines += ["## At a glance", "", *glance(model_eval, baselines, report)]
     lines += [
         "## Use",
+        "",
+        "### With imr: route every prompt",
+        "",
+        "[imr](https://pypi.org/project/intelligent-model-router/) runs this model on your machine and"
+        " sends each prompt to Haiku, Sonnet, Opus or Fable. It works with Claude Code, with tools that"
+        " speak the OpenAI API, with command-line tools and from Python.",
+        "",
+        "```sh",
+        "pipx install intelligent-model-router",
+        "imr setup && imr claude",
+        "```",
+        "",
+        "```python",
+        "from intelligent_model_router import Router",
+        "",
+        'route = Router().route("add a retry to the uploader")',
+        "print(route.model, route.score, route.type)",
+        "```",
+        "",
+        "### On its own, with laya",
         "",
         "```",
         "pip install laya==0.5.4 huggingface_hub numpy",
@@ -163,20 +249,29 @@ def card(
     examples = section(report, "6. Twenty prompts to read")
     if examples:
         lines += ["## Example scores", "", *examples, ""]
-    lines += [
-        "## Types",
-        "",
-        "| type | meaning |",
-        "|---|---|",
-    ]
-    lines += [f"| `{name}` | {desc} |" for name, desc in type_descriptions().items()]
-    lines += ["", "## Complexity bands", "", "| band | complexity |", "|---|---|"]
+    lines += ["## Complexity bands", "", "| band | complexity |", "|---|---|"]
     for b in bands:
         lines.append(f"| {b['name']} | {lo:.1f} to {b['upto']:.1f} |")
         lo = b["upto"]
     lines += [
         "",
+        "## Types",
+        "",
+        "<details>",
+        f"<summary>The {len(types)} types</summary>",
+        "",
+        "| type | meaning |",
+        "|---|---|",
+    ]
+    lines += [f"| `{name}` | {desc} |" for name, desc in types.items()]
+    lines += [
+        "",
+        "</details>",
+        "",
         "## Training data",
+        "",
+        "<details>",
+        "<summary>33,000 prompts, each labelled by two judge models</summary>",
         "",
         f"33,000 real prompts from public datasets, each with its licence and credit ({dataset})."
         " Two LLM judges (one Claude, one OpenAI model) rated each prompt independently. Their scores"
@@ -191,7 +286,7 @@ def card(
             f" optimizer updates: {train['updates']:,}.",
             "",
         ]
-    lines += ["## Results on the test split", ""]
+    lines += ["</details>", "", "## Results on the test split", ""]
     for line in verdicts(report):
         lines += [line, ""]
     if model_eval:
