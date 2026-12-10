@@ -33,7 +33,9 @@ from intelligent_model_router.models import ModelTable
 
 APP = "intelligent-model-router"
 PROJECT_FILE = ".intelligent-model-router.json"
-SCHEMA_URL = "https://github.com/sherwinvishesh/Intelligent-Model-Router/schema/config.schema.json"
+SCHEMA_URL = (
+    "https://raw.githubusercontent.com/sherwinvishesh/Intelligent-Model-Router/main/schema/config.schema.json"
+)
 
 # A project file (in a repository someone may have cloned) may change how prompts are routed, nothing
 # else: not what runs (`command`, `target`), what scores prompts and where they are sent for it (`scorer`),

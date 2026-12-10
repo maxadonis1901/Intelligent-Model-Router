@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/sherwinvishesh/Intelligent-Model-Router/schema/config.schema.json",
+  "$id": "https://raw.githubusercontent.com/sherwinvishesh/Intelligent-Model-Router/main/schema/config.schema.json",
   "title": "Intelligent Model Router config",
   "description": "One config file (user or project). Every field is optional in a file: missing fields come from the lower layers (built-in defaults, profile, user, project, environment, flags). The merged result must also pass the checks the library runs on top of this schema (docs/CONFIG.md).",
   "type": "object",

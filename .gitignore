@@ -49,3 +49,8 @@ docs/LIBRARY-PLAN.md
 
 # browser-test screenshots
 .playwright-mcp/
+.taste-skill/
+
+# API keys typed into imr setup, and logs
+keys.env
+*.log

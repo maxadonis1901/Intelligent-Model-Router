@@ -54,6 +54,23 @@ line and from Python.
 | **< 0.1 s** | to score a prompt on a recent Mac GPU, once the model is loaded |
 | **1** | thing changed in each request: the model, and the effort that model gets. Never your messages, system prompt or tools |
 
+## Watch it route a session
+
+One Claude Code conversation, started with `imr claude` and never cleared. Two easy asks stay on
+Haiku. A refactor jumps to Opus and its "continue" stays there. The next bug drops to Sonnet because
+stepping down pays, a data race climbs to Fable, and a quick question falls straight back to Haiku.
+Nobody picked a model.
+
+<!-- pypi: skip -->
+<p align="center">
+  <img src="docs/assets/demo.svg" width="100%" alt="One Claude Code conversation routed by imr: hi and a rename on Haiku, a refactor on Opus with its follow-up, a failing test on Sonnet, a data race on Fable with its follow-up, and a question about tasks back on Haiku">
+</p>
+
+Every model, score and reason above is imr's real output on the default profile, with a short
+conversation in the cache; the two step-downs are the ones its cache maths allowed. The animation is
+drawn by `scripts/gen_demo_svg.py`.
+<!-- pypi: end skip -->
+
 ## Cheaper, and still right
 
 **Cheaper.** Most prompts don't need the strongest model. "Rename this variable" is done as well by
@@ -72,6 +89,7 @@ of work. And before you trust it, shadow mode logs what it would have done and c
 <details>
 <summary><b>Contents</b></summary>
 
+- [Watch it route a session](#watch-it-route-a-session)
 - [Cheaper, and still right](#cheaper-and-still-right)
 - [Start in a minute](#start-in-a-minute)
 - [What it does with a prompt](#what-it-does-with-a-prompt)
@@ -193,7 +211,7 @@ A profile says which share of prompts each model gets, easiest first:
 | `balanced` (default) | Haiku 20%, Sonnet 40%, Opus 30%, Fable 10% | 71% |
 | `save-money` | Haiku 40%, Sonnet 45%, Opus 15% | 38.5% |
 | `max-savings` | Haiku 60%, Sonnet 35%, Opus 5% | 24% |
-| `best-quality` | Sonnet 20%, Opus 40%, Fable 40%: no Haiku | 130% |
+| `best-quality` | Sonnet 20%, Opus 40%, Fable 40%: no Haiku | 131% |
 
 <sub>Costs are for a balanced mix of prompts at the shipped prices. `imr settings` shows what your mix
 would cost as you drag the lines.</sub>
@@ -225,6 +243,8 @@ Routing each prompt on its own would break a coding session. imr knows it is in 
 - **The prompt cache decides when to step down.** A conversation is cached for the model it is on, and
   a weaker model would read it all again at full price, so imr moves down only when that pays. Moving
   up is immediate.
+- **`/clear` starts a new task.** Nothing is cached any more, so the next prompt goes straight to its
+  own model.
 - **If a model is busy or not in your plan, the next one answers.** A plan without Fable sends its
   prompts to Opus, and imr stops trying Fable for an hour. The status bar says `opus (fable busy)` or
   `opus (fable unavailable)`.
@@ -368,7 +388,7 @@ sh scripts/check.sh        # every lint and test suite, in order
 
 `scripts/check.sh` runs ruff and the tests for the library, the training code and the scripts, and
 checks that the website links only to files that exist and breaks none of its own CSP. The latest
-full run passed 836 library tests and 679 training tests.
+full run passed 874 library tests and 635 training tests.
 
 <details>
 <summary><b>Project structure</b></summary>

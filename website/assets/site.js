@@ -22,26 +22,29 @@
     ['Design a sharded, multi-region rate limiter that stays correct under clock skew', 'architecture_planning', 70, 0.95, 'xhigh'],
     ['prove that this lock-free queue is linearizable under the C++ memory model', 'math_quant', 76, 0.91, 'xhigh'],
   ];
-  // The twenty prompts from the model report, with the score the model gave each.
+  // The twenty prompts from the model report: text, type, score, and where the library's balanced
+  // profile sends it (Prove ... 4k+3 is unsure of its level, so the library moves it up to Fable).
   const REPORT = [
-    ['hi', 'conversation', 0.0], ['thanks, that worked!', 'conversation', 0.0],
-    ['what are my upcoming tasks', 'agent_tool_use', 0.01], ['set a timer for 10 minutes', 'agent_tool_use', 0.01],
-    ['What is the capital of Australia?', 'general_knowledge', 0.02],
-    ["translate 'good morning, see you soon' into Spanish", 'translation', 0.04],
-    ["fix the typo in the README: it says 'recieve'", 'debugging', 0.07],
-    ['Write a haiku about autumn rain.', 'creative', 0.12],
-    ['Summarize in one sentence: the meeting moved to Thursday', 'summarization', 0.09],
-    ['Write a Python function that removes duplicates from a list', 'backend_logic', 0.13],
-    ['Explain the difference between a process and a thread.', 'general_knowledge', 0.12],
-    ['Why does my React component re-render every time?', 'debugging', 0.53],
-    ['Write a SQL query for the top 3 customers by revenue in each region', 'data_sql', 0.58],
-    ['Fix the failing test in utils/date.py: it expects UTC', 'debugging', 0.41],
-    ['Refactor this 600-line Express server into modules', 'architecture_planning', 0.89],
-    ['Find and fix the data race in this lock-free queue', 'debugging', 0.95],
-    ['Prove that there are infinitely many primes of the form 4k+3.', 'math_quant', 0.73],
-    ['Design a sharded, multi-region rate limiter', 'architecture_planning', 0.98],
-    ['Derive the evidence lower bound for a hierarchical VAE', 'ml_data_science', 0.98],
-    ['Prove or refute: every bounded operator has an invariant subspace', 'math_quant', 0.98],
+    ['hi', 'conversation', 0.0, 0],
+    ['thanks, that worked!', 'conversation', 0.0, 0],
+    ['what are my upcoming tasks', 'agent_tool_use', 0.01, 0],
+    ['set a timer for 10 minutes', 'agent_tool_use', 0.01, 0],
+    ['What is the capital of Australia?', 'general_knowledge', 0.02, 0],
+    ["translate 'good morning, see you soon' into Spanish", 'translation', 0.04, 0],
+    ["fix the typo in the README: it says 'recieve'", 'debugging', 0.07, 0],
+    ['Write a haiku about autumn rain.', 'creative', 0.12, 0],
+    ['Summarize in one sentence: the meeting moved to Thursday because two people were out sick; the budget review is unchanged.', 'summarization', 0.09, 0],
+    ['Write a Python function that removes duplicates from a list and keeps the order.', 'backend_logic', 0.13, 0],
+    ['Explain the difference between a process and a thread.', 'general_knowledge', 0.12, 0],
+    ["Why does my React component re-render every time the parent's state changes, and how do I stop it?", 'debugging', 0.53, 1],
+    ['Write a SQL query for the top 3 customers by revenue in each region, ties broken by signup date.', 'data_sql', 0.58, 1],
+    ['Fix the failing test in utils/date.py: it expects UTC but gets local time.', 'debugging', 0.41, 1],
+    ["Refactor this 600-line Express server into modules with dependency injection, keep every route's behaviour the same, and add tests for each route.", 'architecture_planning', 0.89, 2],
+    ['Find and fix the data race in this lock-free queue; it only shows up under heavy load on ARM.', 'debugging', 0.95, 3],
+    ['Prove that there are infinitely many primes of the form 4k+3.', 'math_quant', 0.73, 3],
+    ['Design a sharded, multi-region rate limiter that stays correct under clock skew and network partitions, and explain its failure modes.', 'architecture_planning', 0.98, 3],
+    ['Derive the evidence lower bound for a hierarchical VAE with a learned prior, and say when the bound is tight.', 'ml_data_science', 0.98, 3],
+    ['Prove or refute: every bounded linear operator on a separable Hilbert space has a non-trivial closed invariant subspace. Outline where known approaches break down.', 'math_quant', 0.98, 3],
   ];
   const NAMED = [...REPORT, ...SAMPLES.map((s) => [s[0], s[1], s[3]])];
 
@@ -237,8 +240,8 @@
         w: Math.random() * Math.PI * 2, sp: (vert ? 70 : 95) + Math.random() * 60, ph: 0, t: 0, trail: [], r: named ? 5 : 2.2 + Math.random() * 1.4,
       };
       if (named) {
-        const [text, type, score] = NAMED[namedI]; namedI = (namedI + 1) % NAMED.length;
-        Object.assign(d, { named: text, type, score });
+        const [text, type, score, model] = NAMED[namedI]; namedI = (namedI + 1) % NAMED.length;
+        Object.assign(d, { named: text, type, score, model });
       } else {
         Object.assign(d, { type: TYPES[Math.floor(Math.random() * TYPES.length)], score: Math.random() });
       }
@@ -276,7 +279,7 @@
           const off = clamp(d.v0 * h * 0.9 + Math.sin(d.w) * h * 0.05 + d.dv, -h, h);
           p = P(d.u, c + off);
           if (d.u >= gu) {
-            d.ph = 1; d.m = route(d.score, d.type, profile);
+            d.ph = 1; d.m = d.model !== undefined && profile === BAL ? d.model : route(d.score, d.type, profile);
             d.a = g; d.e = ends[d.m];
             d.len = Math.hypot(d.e.x - g.x, d.e.y - g.y) * 1.15 + 1;
             d.sp2 = (vert ? 150 : 210) + Math.random() * 70;
@@ -630,6 +633,88 @@
         await nap(3200);
       }
     })();
+  }
+
+  // The demo: one Claude Code conversation plays itself. Each prompt is typed, then imr's status line,
+  // the ladder and the trail move to the model it was routed to. Older turns scroll off the top.
+  const cc = $('.cc');
+  if (cc) {
+    const steps = $$('.cc-step', cc);
+    const input = $('.cc-input', cc);
+    const typed = $('.cc-typed', cc);
+    const status = $('.cc-status', cc);
+    const st = $('.cc-st', cc);
+    const rungs = $$('.rung');
+    const whyT = $('.why-t');
+    const trail = $('.trail');
+    const line = $('.trail-l');
+    const LV = { fable: 0, opus: 1, sonnet: 2, haiku: 3 };
+    const at = (i, m) => [4 + (steps.length > 1 ? (i / (steps.length - 1)) * 92 : 0), 10 + LV[m] * (80 / 3)];
+    const pts = [];
+    const dot = (i, m) => {
+      const [x, y] = at(i, m);
+      pts.push(x.toFixed(1) + ',' + y.toFixed(1));
+      line.setAttribute('points', pts.join(' '));
+      const d = document.createElement('i');
+      d.className = 'dot m-' + m;
+      d.style.setProperty('--x', x.toFixed(1));
+      d.style.setProperty('--y', y.toFixed(1));
+      trail.appendChild(d);
+    };
+    const light = (m) => rungs.forEach((r) => r.classList.toggle('on', r.dataset.m === m));
+    if (still) {
+      steps.forEach((s, i) => dot(i, s.dataset.m));
+      light(steps[steps.length - 1].dataset.m);
+    } else {
+      let live = false;
+      onScreen(cc, (v) => { live = v; }, '0px 0px -10% 0px');
+      const nap = async (ms) => { await wait(ms); while (!live) await wait(250); };
+      const counts = {};
+      const reset = () => {
+        steps.forEach((s) => s.classList.remove('shown', 'on'));
+        $$('.cc-a', cc).forEach((a) => a.classList.remove('shown'));
+        $$('.dot', trail).forEach((d) => d.remove());
+        pts.length = 0;
+        line.setAttribute('points', '');
+        rungs.forEach((r) => { counts[r.dataset.m] = 0; $('.rung-n', r).textContent = '0'; r.classList.remove('on'); });
+        ORDER.forEach((k) => status.classList.remove('m-' + k));
+        st.textContent = 'imr · waiting for a prompt';
+        whyT.textContent = 'Nothing routed yet.';
+      };
+      const type = async (text) => {
+        input.classList.add('typing');
+        for (let k = 1; k <= text.length; k++) { typed.textContent = text.slice(0, k); await nap(text.length > 60 ? 18 : 42); }
+        await nap(420);
+        input.classList.remove('typing');
+        typed.textContent = '';
+      };
+      cc.classList.add('go');
+      (async () => {
+        for (;;) {
+          reset();
+          await nap(900);
+          let i = 0;
+          for (const s of steps) {
+            await type($('.cc-u', s).textContent);
+            const m = s.dataset.m;
+            steps.forEach((x) => x.classList.remove('on'));
+            s.classList.add('shown', 'on');
+            st.textContent = s.dataset.st;
+            setModelClass(status, m);
+            status.classList.remove('flash'); void status.offsetWidth; status.classList.add('flash');
+            light(m);
+            counts[m] += 1;
+            $('.rung-n', rungs.find((r) => r.dataset.m === m)).textContent = String(counts[m]);
+            whyT.textContent = s.dataset.why;
+            dot(i++, m);
+            await nap(650);
+            $('.cc-a', s).classList.add('shown');
+            await nap(2200);
+          }
+          await nap(6000);
+        }
+      })();
+    }
   }
 
   // One conversation: the messages arrive one at a time while the panel is on screen.

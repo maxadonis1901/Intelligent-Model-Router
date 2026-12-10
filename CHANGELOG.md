@@ -19,8 +19,13 @@ All notable changes to Intelligent Model Router. The format follows
   it. If the API cannot answer, the prompt goes to `default_model`.
 - Setup's last question: route only the sessions started with `imr claude`, or every Claude Code
   session in your terminal (a `claude` alias). Choosing the first takes out an alias setup added.
+- A demo of one Claude Code conversation being routed, on the website and in the README: easy asks on
+  Haiku, a refactor up to Opus, a failing test down to Sonnet, a data race up to Fable and a quick
+  question back to Haiku, all from imr's real output. `scripts/gen_demo_svg.py` draws the README's.
 
 ### Changed
+
+- The settings files' `$schema` link now points at the schema file itself, so editors can fetch it.
 
 - The code is Apache-2.0, like the model.
 - Install steps use `pip install intelligent-model-router`.
