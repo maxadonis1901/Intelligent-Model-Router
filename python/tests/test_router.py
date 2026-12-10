@@ -204,7 +204,7 @@ def test_the_device_setting_reaches_the_engine(monkeypatch):
 
     seen: dict = {}
 
-    def load(source, *, device, progress):
+    def load(source, *, device, progress, scorer="local", env=None):
         seen.update(device=device, progress=progress, revision=source.revision)
         return FakeEngine()
 

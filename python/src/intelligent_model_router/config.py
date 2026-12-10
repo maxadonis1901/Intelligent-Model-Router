@@ -36,9 +36,10 @@ PROJECT_FILE = ".intelligent-model-router.json"
 SCHEMA_URL = "https://github.com/sherwinvishesh/Intelligent-Model-Router/schema/config.schema.json"
 
 # A project file (in a repository someone may have cloned) may change how prompts are routed, nothing
-# else: not what runs (`command`, `target`), which model files load (`model_source`), where requests and
-# your key go (`proxy`), or where your prompts are written (`log`).
-USER_ONLY_KEYS = ("proxy", "command", "target", "model_source", "log")
+# else: not what runs (`command`, `target`), what scores prompts and where they are sent for it (`scorer`),
+# which model files load (`model_source`), where requests and your key go (`proxy`), or where your prompts
+# are written (`log`).
+USER_ONLY_KEYS = ("proxy", "command", "target", "scorer", "model_source", "log")
 
 # The settings a profile provides. Switching profile clears a file's own values for these.
 PROFILE_KEYS = ("tiers", "types", "default_model", "unsure")
@@ -617,6 +618,7 @@ ENV_SETTINGS: dict[str, tuple[tuple[str, ...], str]] = {
     "IMR_PROXY_IDLE": (("proxy", "idle_minutes"), "number"),
     "IMR_OPENAI_UPSTREAM": (("proxy", "openai", "upstream"), "text"),
     "IMR_COMMAND": (("command",), "text"),
+    "IMR_SCORER": (("scorer",), "text"),
     "IMR_MODEL_REPO": (("model_source", "repo"), "text"),
     "IMR_MODEL_REVISION": (("model_source", "revision"), "text"),
     "IMR_MODEL_PATH": (("model_source", "path"), "text"),

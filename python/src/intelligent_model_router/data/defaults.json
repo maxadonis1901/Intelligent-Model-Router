@@ -19,6 +19,7 @@
     "openai": { "upstream": "https://api.openai.com/v1", "models": {} }
   },
   "command": null,
+  "scorer": "local",
   "model_source": {
     "repo": "sherwinvishesh/intelligent-model-router-engine",
     "revision": "pinned",

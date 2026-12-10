@@ -127,19 +127,24 @@ def _model(ctx: Ctx) -> list[Check]:
     from intelligent_model_router.config import ConfigError
     from intelligent_model_router.engine import ModelSource, engine_kind, is_cached
 
-    if engine_kind() == "fake":
-        return [
-            Check(
-                "model",
-                WARN,
-                "IMR_ENGINE=fake: a stand-in that guesses from words, for tests only",
-                "unset IMR_ENGINE to use the real model",
-            )
-        ]
     try:
-        source = ModelSource.from_config(ctx.config()["model_source"])
+        config = ctx.config()
     except ConfigError:
-        source = ModelSource()
+        config = None
+    scorer = config.get("scorer", "local") if config is not None else "local"
+    if engine_kind() == "fake":
+        fake = Check(
+            "model",
+            WARN,
+            "IMR_ENGINE=fake: a stand-in that guesses from words, for tests only",
+            "unset IMR_ENGINE to use the real model"
+            if scorer == "local"
+            else f"unset IMR_ENGINE to use {scorer}",
+        )
+        return [fake] + (_scorer(ctx, scorer) if scorer != "local" else [])
+    if scorer != "local":
+        return _scorer(ctx, scorer)
+    source = ModelSource.from_config(config["model_source"]) if config is not None else ModelSource()
     folder = is_cached(source)
     if folder is None:
         fix = "download it now: imr download" + (
@@ -147,6 +152,30 @@ def _model(ctx: Ctx) -> list[Check]:
         )
         return [Check("model", WARN, f"not downloaded yet ({source.label})", fix)]
     return [Check("model", OK, f"{source.label} in {folder}")]
+
+
+def _scorer(ctx: Ctx, scorer: str) -> list[Check]:
+    from intelligent_model_router.engine.remote import SERVICES, find_key
+
+    service = SERVICES[scorer]
+    found = find_key(scorer, ctx.env)
+    if found is None:
+        return [
+            Check(
+                "scorer",
+                BAD,
+                f"{service.label}, but no API key; until there is one, every prompt goes to default_model",
+                f"run imr setup, or set {service.key_var} (get a key at {service.key_page})",
+            )
+        ]
+    return [
+        Check(
+            "scorer",
+            OK,
+            f"{service.label}, key from {found[1]}; each prompt is sent to {service.company} "
+            f"({service.price} per million tokens)",
+        )
+    ]
 
 
 def _load(ctx: Ctx) -> list[Check]:
@@ -168,13 +197,16 @@ def _load(ctx: Ctx) -> list[Check]:
         second = (time.perf_counter() - start) * 1000
         device = router.engine.device
     except ModelError as err:
-        return [Check("model load", BAD, str(err), "see: imr download")]
+        remote = router.config.get("scorer", "local") != "local"
+        return [Check("model load", BAD, str(err), "see: imr doctor" if remote else "see: imr download")]
     finally:
         router.unload()
     where = f" on {device}" if device else ""
     detail = f"loaded in {loaded:.1f}s{where}; a prompt takes {second:.0f} ms (first {first:.0f} ms)"
-    state = OK if second < 500 else WARN
-    fix = None if state == OK else "slow here; IMR_DEVICE=cpu or a GPU may help"
+    remote = str(device or "").endswith(" API")
+    state = OK if second < (3000 if remote else 500) else WARN
+    slow = "slow to answer" if remote else "slow here; IMR_DEVICE=cpu or a GPU may help"
+    fix = None if state == OK else slow
     return [Check("model load", state, detail + f"; an easy prompt went to {route.model}", fix)]
 
 
@@ -328,7 +360,12 @@ def download(ctx: Ctx, args: argparse.Namespace) -> int:
     if engine_kind() == "fake":
         ctx.say("IMR_ENGINE=fake: there is nothing to download.")
         return 0
-    source = ModelSource.from_config(ctx.config()["model_source"])
+    config = ctx.config()
+    if config.get("scorer", "local") != "local":
+        ctx.note(
+            f"Your scorer is {config['scorer']}; the model is only used with: imr config set scorer local"
+        )
+    source = ModelSource.from_config(config["model_source"])
     folder = is_cached(source)
     if folder is not None:
         ctx.say(f"The model is already here: {folder}")

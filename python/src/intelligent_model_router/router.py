@@ -173,7 +173,9 @@ class Router:
     def _apply(self, config: LoadedConfig) -> None:
         old = getattr(self, "config", None)
         policy = Policy(config)
-        if old is not None and old["model_source"] != config["model_source"]:
+        if old is not None and (
+            old["model_source"] != config["model_source"] or old.get("scorer") != config.get("scorer")
+        ):
             with self._lock:
                 self._engine, self._engine_error = self._given_engine, None
         self.config = config
@@ -238,6 +240,8 @@ class Router:
                     ModelSource.from_config(source),
                     device=None if device == "auto" else device,
                     progress=False,
+                    scorer=self.config.get("scorer") or "local",
+                    env=self._sources["env"],
                 )
             return self._engine
 

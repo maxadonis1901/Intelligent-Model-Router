@@ -290,8 +290,14 @@ class Tools:
 
     def _model_ready(self, router: Router) -> None:
         from intelligent_model_router.engine import ModelSource, engine_kind, is_cached
+        from intelligent_model_router.engine.remote import scorer_of
 
-        if router.engine_loaded or self._engine is not None or engine_kind(dict(self.env)) == "fake":
+        if (
+            router.engine_loaded
+            or self._engine is not None
+            or engine_kind(dict(self.env)) == "fake"
+            or scorer_of(router.config) != "local"
+        ):
             return
         if is_cached(ModelSource.from_config(router.config["model_source"])) is None:
             raise ToolError(DOWNLOAD_HINT)

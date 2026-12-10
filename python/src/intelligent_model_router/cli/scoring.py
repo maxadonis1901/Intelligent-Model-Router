@@ -106,8 +106,9 @@ def ensure_model(ctx: Ctx, config: LoadedConfig) -> None:
     is slow. Raises ModelError (exit 4) when it cannot be had.
     """
     from intelligent_model_router.engine import ModelSource, engine_kind, is_cached, resolve
+    from intelligent_model_router.engine.remote import scorer_of
 
-    if engine_kind() == "fake":
+    if engine_kind() == "fake" or scorer_of(config) != "local":
         return
     source = ModelSource.from_config(config["model_source"])
     if is_cached(source) is None:
@@ -119,7 +120,8 @@ def ensure_model(ctx: Ctx, config: LoadedConfig) -> None:
 
 
 def route(ctx: Ctx, args: argparse.Namespace) -> int:
-    """Where a prompt would go with your settings, and why. Nothing is sent anywhere."""
+    """Where a prompt would go with your settings, and why. With the local scorer nothing is sent anywhere;
+    with jev or the Decisions API the prompt is sent to be scored, as it would be when routed."""
     text = read_prompt(ctx, args)
     config = ctx.config()
     if args.pin and args.pin not in _known(config):

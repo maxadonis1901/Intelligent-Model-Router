@@ -47,17 +47,18 @@ Set up routing for Claude Code in a minute.
 Also: `imr init`.
 
 ```
-imr setup [--profile PROFILE] [--mode {proxy,shadow,launcher}] [--custom] [--statusline | --no-statusline] [--alias | --no-alias] [--no-download] [--project] [--yes]
+imr setup [--scorer {local,jev,decisions}] [--profile PROFILE] [--mode {proxy,shadow,launcher}] [--custom] [--statusline | --no-statusline] [--alias | --no-alias] [--no-download] [--project] [--yes]
 ```
 
 | Argument | What it does |
 |---|---|
+| `--scorer {local,jev,decisions}` | local (default: IMR-MODEL on this machine), jev or decisions |
 | `--profile PROFILE` | best-quality, balanced, save-money, max-savings, or one of yours |
 | `--mode {proxy,shadow,launcher}` | proxy (default), shadow or launcher |
 | `--custom` | also set your own tiers, limits and log |
 | `--statusline, --no-statusline` | show the routed model in Claude Code's status bar (asked if not given) |
-| `--alias, --no-alias` | make `claude` mean `imr claude` in your shell (asked if not given) |
-| `--no-download` | do not download the model now |
+| `--alias, --no-alias` | route every Claude Code session in this terminal (`claude` runs `imr claude`); else asked |
+| `--no-download` | do not download the model now (local scorer) |
 | `--project` | save the profile and mode for this folder, not just for you |
 | `-y, --yes` | do not ask; use the defaults and the flags |
 

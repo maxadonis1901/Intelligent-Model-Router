@@ -915,25 +915,97 @@ def test_setup_refuses_to_ask_without_a_terminal(env):
 
 
 def test_setup_with_piped_answers(env):
-    # profile 3 (save money), mode 2 (shadow), status line yes, alias yes
-    r = imr(env, "setup", inp="3\n2\ny\ny\n")
+    # scorer 1 (local), profile 3 (save money), mode 2 (shadow), status line yes, sessions 2 (every one)
+    r = imr(env, "setup", inp="1\n3\n2\ny\n2\n")
     assert r.code == 0, r.err
     saved = json.loads((Path(env["IMR_CONFIG_HOME"]) / "config.json").read_text(encoding="utf-8"))
-    assert saved["profile"] == "save-money" and saved["mode"] == "shadow"
+    assert saved["profile"] == "save-money" and saved["mode"] == "shadow" and saved["scorer"] == "local"
     assert "imr report" in r.out  # shadow mode's next steps
     assert is_our_status_line(json.loads(claude_settings(env).read_text(encoding="utf-8"))["statusLine"])
     rc = (Path(env["HOME"]) / ".zshrc").read_text(encoding="utf-8")
     assert MARK_BEGIN in rc and MARK_END in rc and 'claude"' in rc
 
 
+KEY = "sk-test-not-a-real-key-123"
+
+
+def test_setup_with_jev_saves_the_key_privately_and_never_shows_it(env):
+    # scorer 2 (jev), the key, profile 2, mode 1, status line no, sessions 1
+    r = imr(env, "setup", inp=f"2\n{KEY}\n2\n1\nn\n1\n")
+    assert r.code == 0, r.err
+    assert KEY not in r.out and KEY not in r.err
+    assert "console.typesafe.ai" in r.out and "readable by you alone" in r.out
+    config_home = Path(env["IMR_CONFIG_HOME"])
+    assert json.loads((config_home / "config.json").read_text(encoding="utf-8"))["scorer"] == "jev"
+    keys = config_home / "keys.env"
+    assert f"TYPESAFE_API_KEY={KEY}" in keys.read_text(encoding="utf-8")
+    if os.name != "nt":
+        assert stat.S_IMODE(keys.stat().st_mode) == 0o600
+    assert (
+        "Downloading" not in r.out and "840 MB" not in r.out.split("What should score")[-1].split("\n", 6)[-1]
+    )
+    # run again: the key is found, not asked for
+    r = imr(env, "setup", inp="2\n2\n1\nn\n1\n")
+    assert r.code == 0, r.err
+    assert "Using your TypeSafe API key from" in r.out
+
+
+def test_setup_can_skip_the_key(env):
+    r = imr(env, "setup", inp="3\n\n2\n1\nn\n1\n")
+    assert r.code == 0, r.err
+    assert "Skipped" in r.out and "OPENAI_API_KEY" in r.out
+    assert not (Path(env["IMR_CONFIG_HOME"]) / "keys.env").exists()
+
+
+def test_setup_yes_with_a_scorer_and_no_key_warns(env):
+    r = imr(env, "setup", "--yes", "--scorer", "decisions", "--no-statusline", "--no-alias")
+    assert r.code == 0, r.err
+    assert "no OpenAI API key" in r.err and "platform.openai.com" in r.err
+    saved = json.loads((Path(env["IMR_CONFIG_HOME"]) / "config.json").read_text(encoding="utf-8"))
+    assert saved["scorer"] == "decisions"
+    r = imr({**env, "OPENAI_API_KEY": KEY}, "setup", "--yes", "--scorer", "decisions", "--no-alias")
+    assert "from $OPENAI_API_KEY" in r.out and KEY not in r.out
+
+
+def test_setup_for_a_project_keeps_the_scorer_yours(env, tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    r = imr(env, "setup", "--yes", "--project", "--scorer", "jev", "--no-statusline", "--no-alias", cwd=work)
+    assert r.code == 0, r.err
+    user = json.loads((Path(env["IMR_CONFIG_HOME"]) / "config.json").read_text(encoding="utf-8"))
+    assert user["scorer"] == "jev"
+    project = next(work.rglob("*.json"))
+    assert "scorer" not in json.loads(project.read_text(encoding="utf-8"))
+
+
+def test_setup_only_imr_claude_takes_the_alias_out(env):
+    rc = Path(env["HOME"]) / ".zshrc"
+    rc.write_text("export A=1\n", encoding="utf-8")
+    assert imr(env, "setup", "--yes", "--no-statusline", "--alias").code == 0
+    assert MARK_BEGIN in rc.read_text(encoding="utf-8")
+    assert imr(env, "setup", "--yes", "--no-statusline").code == 0  # --yes alone leaves it
+    assert MARK_BEGIN in rc.read_text(encoding="utf-8")
+    r = imr(env, "setup", inp="1\n2\n1\nn\n1\n")
+    assert r.code == 0, r.err
+    assert rc.read_text(encoding="utf-8") == "export A=1\n" and "took the `claude` alias out" in r.out
+
+
+def test_doctor_checks_the_key_of_an_api_scorer(env):
+    imr(env, "config", "set", "scorer", "jev")
+    r = imr(env, "doctor")
+    assert "no API key" in r.out and "TYPESAFE_API_KEY" in r.out
+    r = imr({**env, "TYPESAFE_API_KEY": KEY}, "doctor")
+    assert "key from $TYPESAFE_API_KEY" in r.out and KEY not in r.out
+
+
 def test_setup_runs_out_of_answers_cleanly(env):
-    r = imr(env, "setup", inp="3\n")
+    r = imr(env, "setup", inp="1\n3\n")
     assert r.code == USAGE and "input ended" in r.err
 
 
 def test_setup_asks_before_clearing_your_own_tiers(env):
     imr(env, "tiers", "set", "haiku 30%, sonnet 50%, opus 20%")
-    r = imr(env, "setup", "--profile", "best-quality", "--mode", "proxy", inp="n\nn\nn\n")
+    r = imr(env, "setup", "--profile", "best-quality", "--mode", "proxy", inp="1\nn\nn\n1\n")
     assert r.code == 0, r.err
     assert "Kept" in r.out
     saved = json.loads((Path(env["IMR_CONFIG_HOME"]) / "config.json").read_text(encoding="utf-8"))
@@ -945,9 +1017,9 @@ def test_setup_asks_before_clearing_your_own_tiers(env):
 
 
 def test_setup_custom_checks_tiers_and_saves_them(env):
-    # profile 2, mode 1, bad tiers then good ones, security floor 1 (none), default 1, log no,
-    # status line no, alias no
-    answers = "2\n1\nhaiku 10%\nhaiku 40%, sonnet 40%, opus 20%\n1\n1\nn\nn\nn\n"
+    # scorer 1, profile 2, mode 1, bad tiers then good ones, security floor 1 (none), default 1, log no,
+    # status line no, sessions 1 (only imr claude)
+    answers = "1\n2\n1\nhaiku 10%\nhaiku 40%, sonnet 40%, opus 20%\n1\n1\nn\nn\n1\n"
     r = imr(env, "setup", "--custom", inp=answers)
     assert r.code == 0, r.err
     saved = json.loads((Path(env["IMR_CONFIG_HOME"]) / "config.json").read_text(encoding="utf-8"))
@@ -989,8 +1061,8 @@ def test_setup_asks_before_wrapping_your_own_status_line(env):
     path = claude_settings(env)
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps({"statusLine": {"type": "command", "command": "my-status"}}), encoding="utf-8")
-    # profile 2, mode 1, wrap the status line: yes, alias: no
-    r = imr(env, "setup", inp="2\n1\ny\nn\n")
+    # scorer 1, profile 2, mode 1, wrap the status line: yes, sessions 1 (only imr claude)
+    r = imr(env, "setup", inp="1\n2\n1\ny\n1\n")
     assert r.code == 0, r.err
     assert "asks for, not the one" in r.out
     assert wrapped_status_line(json.loads(path.read_text(encoding="utf-8"))["statusLine"]) == "my-status"

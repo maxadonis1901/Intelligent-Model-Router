@@ -13,6 +13,12 @@ All notable changes to Intelligent Model Router. The format follows
 - `./publish_model.sh --card-only`: rebuild the Hugging Face model card and upload it with its banner,
   never the weights.
 - A code of conduct, a changelog, a notice file, issue and pull request templates, and Dependabot.
+- A choice of scorer in `imr setup` and the `scorer` setting: IMR-MODEL on your machine (the default),
+  or, with no download, jev by TypeSafe or OpenAI's Decisions API, which receive each prompt and bill
+  per token. A key typed into setup is kept in `keys.env`, readable by you alone; `imr doctor` checks
+  it. If the API cannot answer, the prompt goes to `default_model`.
+- Setup's last question: route only the sessions started with `imr claude`, or every Claude Code
+  session in your terminal (a `claude` alias). Choosing the first takes out an alias setup added.
 
 ### Changed
 

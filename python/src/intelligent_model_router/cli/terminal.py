@@ -78,6 +78,24 @@ class Terminal:
                 return False
             self.out.write(f"  {self.style.warn('please answer y or n')}\n")
 
+    def secret(self, question: str) -> str:
+        """A line typed without being shown or echoed back, such as an API key. Empty if only Enter."""
+        prompt = f"{self.style.bold('?')} {question} "
+        if _is_tty(self.inp) and self.inp is sys.stdin:
+            import getpass
+
+            try:
+                return getpass.getpass(prompt, stream=self.out).strip()
+            except EOFError:
+                raise NoAnswer from None
+        self.out.write(prompt)
+        self.out.flush()
+        line = self.inp.readline()
+        self.out.write("\n")  # never write the answer back, even to a log of the run
+        if not line:
+            raise NoAnswer
+        return line.strip()
+
     @contextmanager
     def single_keys(self) -> Iterator[Callable[[], str]]:
         """Read one key at a time ('up', 'left', 'enter', 'esc', 'a', ...) while inside; the terminal is put

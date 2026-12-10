@@ -659,3 +659,24 @@ Code; here that is `imr claude …`, and `imr run` is one prompt for any tool. `
   learned from traffic once Anthropic has answered a request for it, so a version the account cannot
   use is never learned; `imr models update` also brings it. A new family needs a release, since its
   place among the others has to be decided.
+
+### The library: a choice of scorer, and which sessions to route (2026-12-09)
+
+- **Three scorers: `local` (IMR-MODEL, the default), `jev` and `decisions`.** The two APIs suit
+  someone who does not want an 840 MB download or a model in memory. They receive every prompt and
+  bill per token, so setup says so beside each choice and the default stays local.
+- **One request per prompt asks two questions:** the type (a choice over the 24) and the complexity (a
+  score over the five bands). Type rules keep working, at no extra cost, since output is free on both.
+- **Their complexity is the expected band divided by four,** not stretched to an even spread like
+  IMR-MODEL's: there is no calibration set for them yet. The README says the profiles' lines may split
+  prompts differently.
+- **Keys come from the environment first, then `keys.env`** next to the user's settings, written with
+  mode 0600. Setup reads a pasted key without echo. No key, value or prompt appears in an error
+  message, a log or a repr.
+- **`scorer` is a user-only setting,** like `proxy` and `model_source`: a project file could otherwise
+  send the user's prompts to a third party.
+- **An API failure is a scorer failure:** with fail-open (the proxy) the prompt goes to
+  `default_model` and is retried after a minute, as when the local model cannot load.
+- **"Every session" is the shell alias, not Claude Code's settings.** Pointing `ANTHROPIC_BASE_URL`
+  at the proxy in `~/.claude/settings.json` would break every session whenever the proxy is down;
+  the alias starts the proxy each time. Choosing "only `imr claude`" takes the alias out again.

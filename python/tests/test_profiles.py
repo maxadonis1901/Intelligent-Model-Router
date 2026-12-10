@@ -493,8 +493,8 @@ def test_edit_your_own_keeps_its_name(env):
 
 def test_setup_custom_in_lines(env):
     # profile 5 (Custom…): tiers, security floor 3 (at least sonnet), unsure and default kept, the name;
-    # then mode 1 (proxy), no status line, no alias.
-    answers = "5\nhaiku 60%, opus 40%\n3\n\n\nNight owl\n1\nn\nn\n"
+    # then mode 1 (proxy), no status line, only `imr claude`. The first answer keeps IMR-MODEL as the scorer.
+    answers = "1\n5\nhaiku 60%, opus 40%\n3\n\n\nNight owl\n1\nn\n1\n"
     r = imr(env, "setup", "--no-download", inp=answers)
     assert r.code == 0, r.err + r.out
     assert saved_profile(env) == "night-owl"
@@ -505,7 +505,7 @@ def test_setup_custom_in_lines(env):
 def test_setup_imports_a_shared_profile(env, other):
     pf.save(pf.parse(NIGHT_OWL), env)
     code = pf.encode(find_profile("night-owl", env))
-    r = imr(other, "setup", "--no-download", inp=f"6\n{code}\n1\nn\nn\n")
+    r = imr(other, "setup", "--no-download", inp=f"1\n6\n{code}\n1\nn\n1\n")
     assert r.code == 0, r.err + r.out
     assert saved_profile(other) == "night-owl"
 

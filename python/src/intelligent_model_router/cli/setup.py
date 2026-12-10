@@ -1,6 +1,7 @@
 """`imr setup`: a few questions, a test on five prompts, and Claude Code ready to route.
 
-imr setup                  profile, mode, model download, status line, optional `claude` alias
+imr setup                  scorer, profile, mode, model download or API key, status line, and which
+                           Claude Code sessions to route
 imr setup --custom         the same, then your own tiers, type limits, default model and log
 imr setup --yes            take the defaults (or the flags given) without asking
 imr uninstall-hooks        take out what setup added outside imr's own files (status line, alias)
@@ -110,6 +111,21 @@ class StoredScores:
         pass
 
 
+SCORERS = {
+    "local": (
+        "IMR-MODEL, on this machine (recommended)",
+        "free and private: prompts never leave this computer; a one-time 840 MB download",
+    ),
+    "jev": (
+        "jev, by TypeSafe",
+        "no download; each prompt is sent to TypeSafe to be scored, $0.042 per million tokens",
+    ),
+    "decisions": (
+        "OpenAI Decisions API (gpt-6-luna)",
+        "no download; each prompt is sent to OpenAI to be scored, $0.10 per million tokens",
+    ),
+}
+
 MODES = {
     "proxy": ("Route every prompt", "each prompt you type goes to the model it needs (recommended)"),
     "shadow": ("Try it first, change nothing", "Claude Code works as now; imr logs what it would do"),
@@ -125,6 +141,9 @@ def register(sub: argparse._SubParsersAction) -> None:
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    p.add_argument(
+        "--scorer", choices=list(SCORERS), help="local (default: IMR-MODEL on this machine), jev or decisions"
+    )
     p.add_argument("--profile", help="best-quality, balanced, save-money, max-savings, or one of yours")
     p.add_argument("--mode", choices=list(MODES), help="proxy (default), shadow or launcher")
     p.add_argument("--custom", action="store_true", help="also set your own tiers, limits and log")
@@ -138,9 +157,9 @@ def register(sub: argparse._SubParsersAction) -> None:
         "--alias",
         action=argparse.BooleanOptionalAction,
         default=None,
-        help="make `claude` mean `imr claude` in your shell (asked if not given)",
+        help="route every Claude Code session in this terminal (`claude` runs `imr claude`); else asked",
     )
-    p.add_argument("--no-download", action="store_true", help="do not download the model now")
+    p.add_argument("--no-download", action="store_true", help="do not download the model now (local scorer)")
     p.add_argument(
         "--project",
         dest="scope",
@@ -172,7 +191,7 @@ def setup(ctx: Ctx, args: argparse.Namespace) -> int:
     s = ctx.style
     ctx.say(s.bold("Intelligent Model Router"))
     ctx.say("Sends each prompt to the model it needs: easy ones to a small, cheap model, hard ones to the")
-    ctx.say("strongest. It runs on this machine; your prompts go nowhere new.")
+    ctx.say("strongest. With IMR-MODEL it all runs on this machine, and your prompts go nowhere new.")
     ctx.say()
 
     try:
@@ -184,7 +203,17 @@ def setup(ctx: Ctx, args: argparse.Namespace) -> int:
             hint="see them with: imr config show",
         ) from None
 
-    # 1. the profile ---------------------------------------------------------------------------
+    # 1. what scores each prompt, and its key ------------------------------------------------------
+    from intelligent_model_router.engine.remote import scorer_of
+
+    scorer = args.scorer or scorer_of(current)
+    if not args.scorer and asking:
+        options = [Option(k, label, detail) for k, (label, detail) in SCORERS.items()]
+        scorer = ctx.term.choose("What should score your prompts?", options, list(SCORERS).index(scorer))
+    key_ready = scorer == "local" or _get_key(ctx, scorer, asking)
+    ctx.say()
+
+    # 2. the profile ---------------------------------------------------------------------------
     if args.profile:
         profile = _profile_name(ctx, args.profile)
     elif asking:
@@ -193,7 +222,7 @@ def setup(ctx: Ctx, args: argparse.Namespace) -> int:
         profile = current.profile
     _show_profile(ctx, profile)
 
-    # 2. the mode -------------------------------------------------------------------------------
+    # 3. the mode -------------------------------------------------------------------------------
     mode = args.mode or current.get("mode", "proxy")
     if not args.mode and asking:
         options = [Option(k, label, detail) for k, (label, detail) in MODES.items()]
@@ -226,31 +255,37 @@ def setup(ctx: Ctx, args: argparse.Namespace) -> int:
                     ctx.style.dim(f"  Your own {', '.join(cleared)} will be cleared (the profile's apply).")
                 )
 
-    # 3. your own settings ------------------------------------------------------------------------
+    # 4. your own settings ------------------------------------------------------------------------
     if args.custom:
         changes = custom(ctx, current, profile, changes, asking)
 
-    # 4. the model --------------------------------------------------------------------------------
+    # 5. the model, when it runs here ---------------------------------------------------------------
     ctx.say()
-    model_ready = _get_model(ctx, current, asking, args.no_download)
+    model_ready = _get_model(ctx, current, asking, args.no_download) if scorer == "local" else key_ready
 
-    # 5. save, then try it on five prompts with the new settings ----------------------------------
+    # 6. save, then try it on five prompts with the new settings ----------------------------------
     from intelligent_model_router.config import save
 
+    if args.scope == "user":
+        changes["scorer"] = scorer
+    elif scorer != scorer_of(current):  # yours alone: a project file may not choose it
+        save("user", {"scorer": scorer}, cwd=ctx.cwd, env=ctx.env)
     saved_path, loaded = save(args.scope, changes, cwd=ctx.cwd, env=ctx.env)  # type: ignore[arg-type]
     ctx.say(f"{s.ok('✓')} Saved to {saved_path}")
     _self_test(ctx, loaded, model_ready=model_ready)
 
-    # 6. Claude Code: the status line and the alias ------------------------------------------------
+    # 7. Claude Code: the status line, then which sessions imr routes -------------------------------
     ctx.say()
     _offer_status_line(ctx, args.statusline, asking)
-    if mode != "launcher" or args.alias:
-        _offer_alias(ctx, args.alias, asking)
+    everywhere = _offer_alias(ctx, args.alias, asking)
 
-    # 7. what next --------------------------------------------------------------------------------
+    # 8. what next --------------------------------------------------------------------------------
     ctx.say()
     ctx.say(s.bold("Ready."))
-    rows = [["imr claude", "start Claude Code with routing"]]
+    if everywhere:
+        rows = [["claude", "Claude Code with routing (in a new terminal)"]]
+    else:
+        rows = [["imr claude", "start Claude Code with routing"]]
     if mode == "shadow":
         rows.append(["imr report", "what routing would have done and saved, after a few sessions"])
         rows.append(["imr config set mode proxy", "start routing for real"])
@@ -333,6 +368,39 @@ def _show_profile(ctx: Ctx, name: str) -> None:
         ctx.say(f"    {model:<7} {percent(share):>4} {ctx.style.accent(bar(share, 24))}")
 
 
+def _get_key(ctx: Ctx, scorer: str, asking: bool) -> bool:
+    """Make sure jev or the Decisions API has a key: from the environment, keys.env, or typed now."""
+    from intelligent_model_router.engine.remote import SERVICES, find_key, save_key
+
+    service = SERVICES[scorer]
+    s = ctx.style
+    found = find_key(scorer, ctx.env)
+    if found is not None:
+        ctx.say(f"{s.ok('✓')} Using your {service.company} API key from {found[1]}.")
+        return True
+    later = (
+        f"Until there is a key, every prompt goes to your default model. Set {service.key_var}, "
+        "or run imr setup again."
+    )
+    if not asking:
+        ctx.warn(f"no {service.company} API key (get one at {service.key_page})")
+        ctx.say(s.dim(later))
+        return False
+    ctx.say(f"  Get a key at {s.accent(service.key_page)}")
+    while True:
+        key = ctx.term.secret(f"Paste your {service.company} API key (it is not shown; Enter to skip):")
+        if not key:
+            ctx.say(s.dim(f"Skipped. {later}"))
+            return False
+        try:
+            path = save_key(scorer, key, ctx.env)
+        except ValueError as err:
+            ctx.warn(str(err))
+            continue
+        ctx.say(f"{s.ok('✓')} Saved to {path}, readable by you alone.")
+        return True
+
+
 def _get_model(ctx: Ctx, config, asking: bool, skip: bool) -> bool:
     from intelligent_model_router.engine import ModelError, ModelSource, engine_kind, is_cached, resolve
 
@@ -358,9 +426,10 @@ def _get_model(ctx: Ctx, config, asking: bool, skip: bool) -> bool:
 def stored_sample_scores(config) -> Mapping[str, Score] | None:
     """SAMPLES' scores when the model in use is one they were stored for (the pinned one), else None."""
     from intelligent_model_router.engine import ModelSource
+    from intelligent_model_router.engine.remote import scorer_of
 
     source = ModelSource.from_config(config["model_source"])
-    if source.path or source.repo != ModelSource().repo:
+    if scorer_of(config) != "local" or source.path or source.repo != ModelSource().repo:
         return None
     return SAMPLE_SCORES.get(source.revision)
 
@@ -369,8 +438,12 @@ def _self_test(ctx: Ctx, config, *, model_ready: bool) -> None:
     stored = stored_sample_scores(config)
     if stored is None and not model_ready:
         return
+    from intelligent_model_router.engine.remote import SERVICES, scorer_of
+
+    scorer = scorer_of(config)
+    by = f", scored by {SERVICES[scorer].label}" if scorer in SERVICES else ""
     ctx.say()
-    ctx.say(ctx.style.bold("A test on five prompts, with your settings:"))
+    ctx.say(ctx.style.bold(f"A test on five prompts, with your settings{by}:"))
     try:
         if stored is not None:
             router = ctx.router(config=config, log=False, engine=StoredScores(stored))
@@ -622,31 +695,49 @@ def rc_file(env: Mapping[str, str], imr: str = "imr") -> tuple[Path, str] | None
     return None
 
 
-def _offer_alias(ctx: Ctx, wanted: bool | None, asking: bool) -> None:
+def _offer_alias(ctx: Ctx, wanted: bool | None, asking: bool) -> bool:
+    """The last question: route only `imr claude`, or every Claude Code session started in a terminal
+    (an alias makes `claude` mean `imr claude`). True when every session is routed."""
+    s = ctx.style
     found = rc_file(ctx.env, imr_command(ctx))
     if found is None:
         if wanted:
             ctx.warn(
                 "your shell is not one setup knows (zsh, bash, fish); add an alias for `imr claude` yourself"
             )
-        return
+        return False
     path, line = found
     text = path.read_text(encoding="utf-8") if path.exists() else ""
-    if MARK_BEGIN in text:
-        ctx.say(f"{ctx.style.ok('✓')} `claude` already means `imr claude` (in {path}).")
-        return
-    if wanted is None:
-        wanted = asking and ctx.term.confirm(
-            "Make `claude` start Claude Code with routing (an alias in your shell)?", default=False
-        )
-    if not wanted:
-        ctx.say(ctx.style.dim("Start it with `imr claude` (plain `claude` stays unrouted)."))
-        return
-    block = f"\n{MARK_BEGIN}\n{line}\n{MARK_END}\n"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(block)
-    ctx.say(f"{ctx.style.ok('✓')} Alias added to {path}; open a new terminal for it to work.")
+    has = MARK_BEGIN in text and MARK_END in text
+    if wanted is None and asking:
+        options = [
+            Option(False, "Only when I start it with `imr claude`", "plain `claude` stays as it is"),
+            Option(True, "Every Claude Code session in my terminal", f"adds an alias to {path}"),
+        ]
+        wanted = ctx.term.choose("Which Claude Code sessions should imr route?", options, 1 if has else 0)
+    if wanted is None:  # --yes without --alias or --no-alias: leave it as it is
+        wanted = has
+    if wanted and has:
+        ctx.say(f"{s.ok('✓')} Every session: `claude` already means `imr claude` (in {path}).")
+    elif wanted:
+        block = f"\n{MARK_BEGIN}\n{line}\n{MARK_END}\n"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(block)
+        ctx.say(f"{s.ok('✓')} Every session: alias added to {path}; open a new terminal for it to work.")
+    elif has:
+        _remove_alias(path, text)
+        ctx.say(f"{s.ok('✓')} Only `imr claude`: took the `claude` alias out of {path}; open a new terminal.")
+    else:
+        ctx.say(s.dim("Start it with `imr claude` (plain `claude` stays unrouted)."))
+    return wanted
+
+
+def _remove_alias(path: Path, text: str) -> None:
+    start = text.index(MARK_BEGIN)
+    end = text.index(MARK_END) + len(MARK_END)
+    before, after = text[:start].rstrip("\n"), text[end:].lstrip("\n")
+    path.write_text((before + "\n" if before else "") + after, encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------------- uninstall
@@ -678,10 +769,7 @@ def uninstall_hooks(ctx: Ctx, args: argparse.Namespace) -> int:
         rc = found[0]
         text = rc.read_text(encoding="utf-8") if rc.exists() else ""
         if MARK_BEGIN in text and MARK_END in text:
-            start = text.index(MARK_BEGIN)
-            end = text.index(MARK_END) + len(MARK_END)
-            before, after = text[:start].rstrip("\n"), text[end:].lstrip("\n")
-            rc.write_text((before + "\n" if before else "") + after, encoding="utf-8")
+            _remove_alias(rc, text)
             ctx.say(f"Removed the `claude` alias from {rc}; open a new terminal for it to go.")
             did = True
     if not did:

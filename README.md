@@ -46,7 +46,7 @@ line and from Python.
 | ---: | --- |
 | **29%** | less than sending everything to Opus, with the default profile, which still gives the hardest 10% of prompts to Fable |
 | **76%** | less with `max-savings`, where the easiest 60% go to Haiku |
-| **0** | prompts sent anywhere to be scored. No account, no telemetry, no server of ours in the path |
+| **0** | prompts sent anywhere to be scored with IMR-MODEL, the default. No account, no telemetry, no server of ours in the path |
 | **24** | kinds of work it tells apart, from debugging and security to translation and small talk |
 | **4** | Claude models it chooses among: Haiku, Sonnet, Opus and Fable. Or the models you name, behind any OpenAI-style API |
 | **0.906** | agreement with two judge models' order of difficulty, on prompts it never saw. The judges agree with each other at 0.893 |
@@ -101,10 +101,14 @@ imr setup                                 # about a minute
 imr claude                                # Claude Code, routed
 ```
 
-`imr setup` asks which profile you want (or lets you make your own with **Custom…**), how to route and
-whether to show the routed model in Claude Code's status bar. It downloads the scoring model (about
-840 MB, once) and shows where five sample prompts would go with your new settings. It changes nothing
-outside imr's own files without asking.
+`imr setup` first asks what should score your prompts: IMR-MODEL on your machine (the default: free,
+private, a one-time 840 MB download), or, with no download, jev by TypeSafe or
+OpenAI's Decisions API, which receive each prompt and bill per token (see [scorers](#scorers)). Then it
+asks which profile you want (or lets you make your own with **Custom…**), how to route and whether to
+show the routed model in Claude Code's status bar, and shows where five sample prompts would go with
+your new settings. Its last question is which sessions imr routes: only the ones you start with
+`imr claude`, or every Claude Code session in your terminal (it adds a `claude` alias for that). It
+changes nothing outside imr's own files without asking.
 
 `imr claude` starts Claude Code with every prompt you type routed, and takes every option Claude Code
 does (`imr claude --resume`, `imr claude -p "fix it"`). A Claude subscription and an API key both
@@ -294,16 +298,33 @@ There are three modes: `proxy` (the default, as above), `shadow` (the proxy chan
 what it would have done) and `launcher` (no proxy: the first prompt picks the model for the whole
 session). [Claude Code](docs/CLAUDE-CODE.md#modes) has the details.
 
+### Scorers
+
+| `scorer` | What scores each prompt | Sent anywhere? | Cost |
+|---|---|---|---|
+| `local` (default) | IMR-MODEL, on your machine | No | Free; a one-time 840 MB download |
+| `jev` | jev, TypeSafe's API; key in `TYPESAFE_API_KEY` | Each prompt, to TypeSafe | $0.042 per million tokens |
+| `decisions` | OpenAI's Decisions API with gpt-6-luna; key in `OPENAI_API_KEY` | Each prompt, to OpenAI | $0.10 per million tokens |
+
+Change it with `imr setup` or `imr config set scorer jev`. A key typed into `imr setup` is kept in
+`keys.env` next to your settings, readable by you alone; a key in the environment comes first. Both
+APIs are asked for the type and the complexity in one request. Their complexity is the expected band
+(0, 0.25, 0.5, 0.75 or 1, weighted by their probabilities), not spread evenly the way IMR-MODEL's is,
+so the profiles' lines may split your prompts differently. If the API cannot answer (no key, no
+credit, a timeout), the prompt goes to your `default_model` and `imr doctor` says why.
+
 ## What imr can and cannot do on your machine
 
-- **It reads your prompts on your machine only.** The scoring model runs locally. No prompt is sent
-  anywhere to be scored, and there is no telemetry.
+- **With IMR-MODEL, it reads your prompts on your machine only.** The scoring model runs locally. No
+  prompt is sent anywhere to be scored, and there is no telemetry. If you choose jev or the Decisions
+  API as your scorer, each prompt is sent to that company to be scored.
 - **The proxies listen on 127.0.0.1 only** and refuse requests from web pages.
 - **Your key or sign-in passes through** to the API you already use. imr never stores or logs it.
 - **The decision log is off until you turn it on,** and keeps scores and reasons, not your prompts,
   unless you ask it to.
 - **It uses the network for three things only:** the API your requests were going to anyway, the
   model download from Hugging Face (once, about 840 MB), and `imr models update` when you run it.
+  A fourth only if you choose it: the jev or Decisions API scorer.
 - **It changes nothing outside its own files without asking.** `imr uninstall-hooks` takes out the
   status line and the shell alias setup added, and nothing else.
 - **It does not route Bedrock or Vertex.** `imr route "…"` still tells you which model a prompt needs.

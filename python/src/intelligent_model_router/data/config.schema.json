@@ -187,6 +187,10 @@
       "type": ["string", "null"],
       "description": "Generic adapter, e.g. \"my-tool --model {model} {prompt}\". Must contain {model}."
     },
+    "scorer": {
+      "enum": ["local", "jev", "decisions"],
+      "description": "What scores each prompt. local (default): IMR-MODEL on this machine; nothing is sent anywhere. jev: TypeSafe's jev API, key in TYPESAFE_API_KEY. decisions: OpenAI's Decisions API (gpt-6-luna), key in OPENAI_API_KEY. The two APIs receive every prompt scored and bill per token; if one fails, the prompt goes to default_model. Your own settings only: a project file may not set it."
+    },
     "model_source": {
       "type": "object",
       "additionalProperties": false,
