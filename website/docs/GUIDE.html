@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The full guide: imr docs</title>
+<meta name="description" content="Everything in one place: every agent, local models, the Python library, the model on its own.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/work-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body class="docs">
+<a class="skip" href="#doc">Skip to the doc</a>
+<header class="top">
+  <a class="mark" href="../index.html">imr</a>
+  <span class="docs-tag">Docs</span>
+  <nav aria-label="Site">
+    <a href="index.html">Docs</a>
+    <a class="opt" href="../index.html#demo">Demo</a>
+    <a class="opt" href="../index.html#install">Install</a>
+    <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+<aside class="side">
+<nav class="side-nav" aria-label="All docs"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html" aria-current="page">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav>
+</aside>
+<main class="main" id="doc">
+<details class="menu"><summary>All docs</summary><nav class="side-nav" aria-label="All docs, folded"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html" aria-current="page">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav></details>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="index.html">Docs</a></li><li>Get started</li><li aria-current="page">The full guide</li></ol></nav>
+<article class="doc">
+<h1 id="the-imr-guide-every-agent-local-models-the-library-the-model-and-changing-it">The imr guide: every agent, local models, the library, the model, and changing it</h1>
+<p class="doc-meta"><span>Get started</span><span>16 min read</span><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/GUIDE.md">Edit on GitHub</a></p><details class="toc-inline"><summary>On this page</summary><ul class="toc-list"><li class="t2"><a href="#contents">Contents</a></li><li class="t2"><a href="#which-way-in">Which way in</a></li><li class="t2"><a href="#claude-code-with-claude">Claude Code with Claude</a></li><li class="t2"><a href="#claude-code-with-a-local-model">Claude Code with a local model</a></li><li class="t3"><a href="#1-name-your-local-models">1. Name your local models</a></li><li class="t3"><a href="#2-route-to-them-and-only-to-them">2. Route to them, and only to them</a></li><li class="t3"><a href="#3-point-the-proxy-at-the-server-and-start-claude-code">3. Point the proxy at the server and start Claude Code</a></li><li class="t3"><a href="#what-still-asks-for-a-claude-model">What still asks for a Claude model</a></li><li class="t3"><a href="#things-to-know">Things to know</a></li><li class="t2"><a href="#local-and-claude-models-in-one-session">Local and Claude models in one session</a></li><li class="t2"><a href="#agents-that-speak-the-openai-api">Agents that speak the OpenAI API</a></li><li class="t3"><a href="#codex">Codex</a></li><li class="t3"><a href="#hermes">Hermes</a></li><li class="t3"><a href="#pi">Pi</a></li><li class="t3"><a href="#aider">aider</a></li><li class="t3"><a href="#opencode">OpenCode</a></li><li class="t3"><a href="#your-own-code-with-the-openai-sdk">Your own code with the OpenAI SDK</a></li><li class="t2"><a href="#one-prompt-per-run-imr-run">One prompt per run: <code>imr run</code></a></li><li class="t2"><a href="#any-language-imr-serve">Any language: <code>imr serve</code></a></li><li class="t2"><a href="#the-python-library">The Python library</a></li><li class="t3"><a href="#settings-in-code">Settings in code</a></li><li class="t3"><a href="#what-a-route-holds">What a route holds</a></li><li class="t3"><a href="#more-than-one-prompt">More than one prompt</a></li><li class="t3"><a href="#a-conversation">A conversation</a></li><li class="t3"><a href="#options-worth-knowing">Options worth knowing</a></li><li class="t2"><a href="#the-model-on-its-own">The model on its own</a></li><li class="t2"><a href="#changing-imr">Changing imr</a></li><li class="t3"><a href="#settings">Settings</a></li><li class="t3"><a href="#profiles">Profiles</a></li><li class="t3"><a href="#your-own-scorer">Your own scorer</a></li><li class="t3"><a href="#your-own-model">Your own model</a></li><li class="t3"><a href="#changing-the-code">Changing the code</a></li></ul></details>
+<p>This page brings everything together. It covers each coding agent imr can sit in front of, local
+models, the Python library, the model on its own, and how to change imr for your own needs.</p>
+<p>The shorter pages go deeper on single topics: <a href="CLAUDE-CODE.html">Claude Code</a>,
+<a href="OTHER-TOOLS.html">other tools</a>, <a href="CONFIG.html">settings</a>, <a href="CLI.html">commands</a>.</p>
+<p><strong>What &quot;tested&quot; means here.</strong> Claude Code with Claude, the OpenAI-style proxy, <code>imr run</code>, <code>imr serve</code>
+and the Python library are covered by imr's own tests and were run by hand. The setups for Codex,
+Hermes, Pi, aider, OpenCode, local model servers and LiteLLM are written from those tools' own docs
+(read December 2026). They are marked <strong>Untested</strong> and have not been run against imr yet. They should
+work, but each tool changes its config format often. If one does not work, check that tool's current
+docs, and please open an issue so the setup here can be fixed.</p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#which-way-in">Which way in</a></li>
+<li><a href="#claude-code-with-claude">Claude Code with Claude</a></li>
+<li><a href="#claude-code-with-a-local-model">Claude Code with a local model</a></li>
+<li><a href="#local-and-claude-models-in-one-session">Local and Claude models in one session</a></li>
+<li><a href="#agents-that-speak-the-openai-api">Agents that speak the OpenAI API</a>
+<ul>
+<li><a href="#codex">Codex</a></li>
+<li><a href="#hermes">Hermes</a></li>
+<li><a href="#pi">Pi</a></li>
+<li><a href="#aider">aider</a></li>
+<li><a href="#opencode">OpenCode</a></li>
+<li><a href="#your-own-code-with-the-openai-sdk">Your own code</a></li>
+</ul>
+</li>
+<li><a href="#one-prompt-per-run-imr-run">One prompt per run: <code>imr run</code></a></li>
+<li><a href="#any-language-imr-serve">Any language: <code>imr serve</code></a></li>
+<li><a href="#the-python-library">The Python library</a></li>
+<li><a href="#the-model-on-its-own">The model on its own</a></li>
+<li><a href="#changing-imr">Changing imr</a></li>
+</ul>
+<h2 id="which-way-in">Which way in</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>You use</th>
+<th>How</th>
+<th>What is routed</th>
+<th>Tested</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Claude Code with Claude</td>
+<td><code>imr claude</code></td>
+<td>every prompt you type</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Claude Code with a local model</td>
+<td><code>imr claude</code>, with <code>proxy.upstream</code> set to your local server</td>
+<td>every prompt you type</td>
+<td>Untested</td>
+</tr>
+<tr>
+<td>Codex, Hermes, Pi, aider, OpenCode</td>
+<td>the agent's API address set to <code>http://127.0.0.1:4747/openai/v1</code>, with the model <code>imr</code></td>
+<td>every prompt you type</td>
+<td>the proxy: yes; each agent's config: Untested</td>
+</tr>
+<tr>
+<td>Your own program, OpenAI SDK</td>
+<td><code>base_url</code> set to the address above, <code>model=&quot;imr&quot;</code></td>
+<td>every request</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>A tool that takes <code>--model</code></td>
+<td><code>imr run &quot;…&quot;</code></td>
+<td>one prompt per run</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Another language, decision only</td>
+<td><code>imr serve</code>, then <code>POST /route</code></td>
+<td>nothing is sent; you get the model and why</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Python, decision only</td>
+<td><code>from intelligent_model_router import Router</code></td>
+<td>nothing is sent; you get the model and why</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>The model only, no imr</td>
+<td><code>laya.load(...)</code> on the Hugging Face files</td>
+<td>nothing; you get a type and a complexity</td>
+<td>yes</td>
+</tr>
+</tbody>
+</table></div>
+<p>Two proxies listen on the same port, 127.0.0.1:4747:</p>
+<ul>
+<li>The <strong>Claude proxy</strong> at <code>/</code> speaks Anthropic's Messages API. Claude Code uses it.</li>
+<li>The <strong>OpenAI-style proxy</strong> at <code>/openai/v1</code> speaks Chat Completions and Responses. Every other agent
+uses it.</li>
+</ul>
+<p>Each side passes your requests to exactly one address, its upstream:</p>
+<ul>
+<li><code>proxy.upstream</code> for the Claude side, default <code>https://api.anthropic.com</code>;</li>
+<li><code>proxy.openai.upstream</code> for the OpenAI side, default <code>https://api.openai.com/v1</code>.</li>
+</ul>
+<h2 id="claude-code-with-claude">Claude Code with Claude</h2>
+<p>This is the main way imr is used, and it is fully tested.</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>pip install intelligent-model-router
+imr setup          <span class="cm"># a profile, the status line, the model download (about 840 MB, once)</span>
+imr claude         <span class="cm"># Claude Code, routed</span>
+</code></pre></div>
+<p>Every prompt you type is scored on your machine and sent to Haiku, Sonnet, Opus or Fable depending on
+how hard it is. The rest of that task (tool calls, their results) stays on the same model, so the
+prompt cache stays warm. Your sign-in (a subscription or an API key) is used as it is. Everything
+else is in <a href="CLAUDE-CODE.html">Claude Code</a>: what you see, <code>imr why</code>, <code>imr pin</code>, shadow mode, and
+troubleshooting.</p>
+<p>To change which model answers what, see <a href="#changing-imr">Changing imr</a> below. The quickest change is
+<code>imr profile use save-money</code>, or <code>imr tiers set 'haiku 40%, sonnet 45%, opus 15%'</code>.</p>
+<h2 id="claude-code-with-a-local-model">Claude Code with a local model</h2>
+<p><strong>Untested.</strong> The pieces are tested on their own: custom model names, routing to them, and a
+different <code>proxy.upstream</code>. The full path through a local server has not been run yet.</p>
+<p>Several local servers now answer Anthropic's Messages API, the format Claude Code speaks:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Server</th>
+<th>Address to use as the upstream</th>
+<th>Notes, from its docs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ollama 0.14 or newer</td>
+<td><code>http://localhost:11434</code></td>
+<td>Any token works. Use a model that can call tools. Raise <code>OLLAMA_CONTEXT_LENGTH</code>: Claude Code sends long prompts.</td>
+</tr>
+<tr>
+<td>LM Studio</td>
+<td><code>http://localhost:1234</code></td>
+<td>Serves <code>/v1/messages</code>.</td>
+</tr>
+<tr>
+<td>Docker Model Runner</td>
+<td><code>http://localhost:12434</code></td>
+<td>Check its docs for the Anthropic-format path.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Claude Code then talks to imr, and imr talks to the local server. Each prompt goes to the local model
+that its tier names.</p>
+<h3 id="1-name-your-local-models">1. Name your local models</h3>
+<p>Names such as <code>haiku</code> and <code>opus</code> mean Claude models. Add your own names for the local models, using the
+model id the server knows:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr config set models.small &#x27;{&quot;id&quot;: &quot;qwen3-coder:30b&quot;, &quot;context&quot;: 131072, &quot;price&quot;: {&quot;input&quot;: 0, &quot;output&quot;: 0}}&#x27;
+imr config set models.big   &#x27;{&quot;id&quot;: &quot;qwen3-coder:480b&quot;, &quot;context&quot;: 262144, &quot;price&quot;: {&quot;input&quot;: 0, &quot;output&quot;: 0}}&#x27;
+imr models                  <span class="cm"># both are listed with their ids</span>
+</code></pre></div>
+<ul>
+<li><code>context</code> lets imr move a long conversation to a model that can hold it.</li>
+<li>A price of 0 tells the cost figures that these models are free.</li>
+<li>Any id the server accepts works. imr sends it exactly as written.</li>
+</ul>
+<h3 id="2-route-to-them-and-only-to-them">2. Route to them, and only to them</h3>
+<p>The built-in profiles name Claude models in four places: the tiers, the default model, the security
+setting and the fallbacks. Change all four, or some prompts will ask your local server for a Claude
+model it does not have:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr tiers set &#x27;small 60%, big 40%&#x27;      <span class="cm"># the easiest 60% to small, the rest to big</span>
+imr config set default_model small      <span class="cm"># used when imr cannot score a prompt</span>
+imr types off security                  <span class="cm"># the profile sends security prompts to sonnet or higher</span>
+imr fallback off fable                  <span class="cm"># the profile&#x27;s only fallback is fable -&gt; opus</span>
+imr fallback set big small              <span class="cm"># optional: if big is busy, use small</span>
+imr route &quot;rename this variable&quot;        <span class="cm"># check: names small, and its id</span>
+</code></pre></div>
+<p>You can do the same in one step with a profile file of your own (see <a href="#profiles">Profiles</a>).</p>
+<h3 id="3-point-the-proxy-at-the-server-and-start-claude-code">3. Point the proxy at the server and start Claude Code</h3>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr config set proxy.upstream http://localhost:11434
+imr proxy restart                        <span class="cm"># the upstream is read when the proxy starts</span>
+ANTHROPIC_AUTH_TOKEN=local imr claude    <span class="cm"># any token; a local server ignores it</span>
+</code></pre></div>
+<p>If <code>ANTHROPIC_BASE_URL</code> is already set in your shell (to Ollama, for example), <code>imr claude</code> stops and
+tells you to make that address the upstream instead. That way your requests never quietly go
+somewhere you did not expect.</p>
+<h3 id="what-still-asks-for-a-claude-model">What still asks for a Claude model</h3>
+<p>imr leaves some requests unchanged: Claude Code's background calls (titles and the like), and
+subagents whose model is set in their own file. With a local server as the upstream, those ask the
+server for a Claude model id and fail. Claude Code's own settings can rename those models, and imr
+passes the new names on unchanged:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>export ANTHROPIC_DEFAULT_HAIKU_MODEL=qwen3-coder:30b     <span class="cm"># Claude Code&#x27;s background calls use this</span>
+export ANTHROPIC_DEFAULT_SONNET_MODEL=qwen3-coder:480b
+export ANTHROPIC_DEFAULT_OPUS_MODEL=qwen3-coder:480b
+</code></pre></div>
+<p>These are Claude Code settings, not imr settings. Check Claude Code's docs for the current names.</p>
+<h3 id="things-to-know">Things to know</h3>
+<ul>
+<li>A local model is usually much weaker at agentic work than Claude. Shadow mode
+(<code>imr config set mode shadow</code>) shows where prompts would go before anything changes.</li>
+<li>Your Claude sign-in token is sent to the upstream like any other request header. With a local
+server, it stays on your machine. Still, use a plain token (<code>ANTHROPIC_AUTH_TOKEN=local</code>) rather
+than your Claude login.</li>
+<li><code>imr report</code> counts these prompts. With price 0, it shows them as free.</li>
+</ul>
+<h2 id="local-and-claude-models-in-one-session">Local and Claude models in one session</h2>
+<p><strong>Not built into imr.</strong> Each proxy has one upstream, so one Claude Code session can reach either
+Anthropic or your local server, not both.</p>
+<p>The workaround is a gateway that knows both and picks by model id. <strong>LiteLLM</strong> does this, and it
+answers the Anthropic format. imr picks the model id and LiteLLM sends each id to the right place.
+<strong>Untested.</strong></p>
+<ol>
+<li>Run LiteLLM with a config that maps each id to its backend. Claude ids go to Anthropic with your
+key; the local ids go to Ollama. See LiteLLM's docs on its proxy and its <code>/v1/messages</code> endpoint.</li>
+<li>Point imr at it, and name the local model alongside the Claude ones:</li>
+</ol>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr config set proxy.upstream http://localhost:4000      <span class="cm"># LiteLLM&#x27;s address</span>
+imr config set models.local &#x27;{&quot;id&quot;: &quot;qwen3-coder:30b&quot;, &quot;context&quot;: 131072, &quot;price&quot;: {&quot;input&quot;: 0, &quot;output&quot;: 0}}&#x27;
+imr tiers set &#x27;local 40%, sonnet 40%, opus 20%&#x27;
+imr proxy restart
+imr claude
+</code></pre></div>
+<p>Easy prompts then go to the local model, and the rest to Claude. The same works on the OpenAI side,
+with <code>proxy.openai.upstream</code> set to the gateway.</p>
+<p>Things to know:</p>
+<ul>
+<li><strong>Moving between a local model and Claude mid-conversation costs the prompt cache.</strong> imr already
+holds back from stepping down when that would cost more. A free local model always looks cheaper,
+though, so expect more switches. <code>imr config set session.step_down never</code> keeps a conversation on
+the stronger model once it gets there.</li>
+<li><strong>Thinking blocks from Claude cannot be read by a local model.</strong> Whether LiteLLM strips them is up
+to LiteLLM. If a switch fails with an error about thinking, set <code>session.step_down never</code>.</li>
+</ul>
+<h2 id="agents-that-speak-the-openai-api">Agents that speak the OpenAI API</h2>
+<p>These agents all use the same OpenAI-style proxy. Three steps, once:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code><span class="cm"># 1. Say what each level means at your API: the model ids imr may choose from.</span>
+imr openai models haiku=gpt-6-mini sonnet=gpt-6.2-sol opus=gpt-6-pro
+imr openai              <span class="cm"># check: the address, each level&#x27;s id, whether the proxy runs</span>
+
+<span class="cm"># 2. Start the proxy (imr claude, imr openai run and imr openai env also start it).</span>
+imr proxy start
+
+<span class="cm"># 3. Point the agent at http://127.0.0.1:4747/openai/v1 and tell it to use the model &quot;imr&quot;.</span>
+</code></pre></div>
+<p>The ids above are examples. Use the ones your account has. <code>imr openai</code> shows the address, each level's id
+and whether the proxy runs.
+The full behaviour is in <a href="OTHER-TOOLS.html#tools-that-speak-the-openai-api">other tools</a>: what is
+routed, your key, and errors.</p>
+<ul>
+<li><strong>Your key passes through.</strong> The agent sends its key as usual (for example <code>OPENAI_API_KEY</code>). imr
+hands it to the upstream and never stores or logs it.</li>
+<li><strong>Only the model <code>imr</code> is routed.</strong> Cheap calls the agent makes on its own, with a real model id,
+go where it sends them.</li>
+<li><strong>A local OpenAI-style server works the same way.</strong> Run
+<code>imr openai upstream http://localhost:11434/v1</code>, then <code>imr proxy restart</code>, and name local ids as the
+levels: <code>imr openai models haiku=qwen3-coder:30b opus=qwen3-coder:480b</code>.</li>
+</ul>
+<h3 id="codex">Codex</h3>
+<p><strong>Untested.</strong> In <code>~/.codex/config.toml</code>:</p>
+<div class="code"><div class="code-head">TOML</div><pre><code>model = &quot;imr&quot;
+model_provider = &quot;imr&quot;
+
+[model_providers.imr]
+name = &quot;imr&quot;
+base_url = &quot;http://127.0.0.1:4747/openai/v1&quot;
+env_key = &quot;OPENAI_API_KEY&quot;
+wire_api = &quot;responses&quot;
+</code></pre></div>
+<p>Codex uses the Responses API only (<code>wire_api = &quot;responses&quot;</code>), and imr routes <code>POST /responses</code>. A
+Responses request that continues an earlier reply (<code>previous_response_id</code>) stays on that reply's model.
+To use imr only some of the time, put this in a profile file of its own and start Codex with
+<code>--profile</code>.</p>
+<h3 id="hermes">Hermes</h3>
+<p><strong>Untested.</strong> In <code>~/.hermes/config.yaml</code>:</p>
+<div class="code"><div class="code-head">YAML</div><pre><code>model:
+  provider: custom
+  base_url: http://127.0.0.1:4747/openai/v1
+  default: imr
+  key_env: OPENAI_API_KEY
+</code></pre></div>
+<p>Put the key itself in <code>~/.hermes/.env</code> (<code>OPENAI_API_KEY=...</code>), not in the YAML. <code>hermes model</code> can
+also pick &quot;Custom Endpoint&quot; for you. Hermes versions before the fix for its issue #12146 (June 2026)
+sent <code>custom</code> providers to OpenRouter instead. Run <code>hermes update</code> first.</p>
+<h3 id="pi">Pi</h3>
+<p><strong>Untested.</strong> In <code>~/.pi/agent/models.json</code>:</p>
+<div class="code"><div class="code-head">JSON</div><pre><code>{
+  &quot;providers&quot;: {
+    &quot;imr&quot;: {
+      &quot;baseUrl&quot;: &quot;http://127.0.0.1:4747/openai/v1&quot;,
+      &quot;api&quot;: &quot;openai-completions&quot;,
+      &quot;apiKey&quot;: &quot;$OPENAI_API_KEY&quot;,
+      &quot;models&quot;: [{ &quot;id&quot;: &quot;imr&quot; }]
+    }
+  }
+}
+</code></pre></div>
+<p>Then choose the model <code>imr</code> from the provider <code>imr</code> in Pi. <code>apiKey</code> takes <code>$NAME</code> for an environment
+variable. Pi's docs list more model fields (<code>contextWindow</code>, <code>maxTokens</code>, <code>cost</code>); add them if Pi asks.</p>
+<p>Pi can also send its built-in Anthropic provider through imr's Claude proxy instead:
+<code>{&quot;providers&quot;: {&quot;anthropic&quot;: {&quot;baseUrl&quot;: &quot;http://127.0.0.1:4747&quot;}}}</code>. Pi's docs do not say whether it
+adds <code>/v1</code> to the address, so try both <code>http://127.0.0.1:4747</code> and <code>http://127.0.0.1:4747/v1</code>.</p>
+<h3 id="aider">aider</h3>
+<p><strong>Untested</strong> against a live aider. The command <code>imr openai run</code> uses is tested.</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr openai run aider --model openai/imr
+</code></pre></div>
+<p>Or by hand:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>export OPENAI_API_BASE=http://127.0.0.1:4747/openai/v1
+export OPENAI_API_KEY=sk-...          <span class="cm"># your real key; it goes on to the upstream</span>
+aider --model openai/imr
+</code></pre></div>
+<p>aider's &quot;weak model&quot; (commit messages, summaries) keeps its own id and is not routed.</p>
+<h3 id="opencode">OpenCode</h3>
+<p><strong>Untested.</strong> In <code>opencode.json</code>. This is OpenCode's current provider format as its docs show it:</p>
+<div class="code"><div class="code-head">JSON</div><pre><code>{
+  &quot;$schema&quot;: &quot;https://opencode.ai/config.json&quot;,
+  &quot;model&quot;: &quot;imr/imr&quot;,
+  &quot;providers&quot;: {
+    &quot;imr&quot;: {
+      &quot;env&quot;: [&quot;OPENAI_API_KEY&quot;],
+      &quot;package&quot;: &quot;@opencode/ai/providers/openai-compatible&quot;,
+      &quot;settings&quot;: { &quot;baseURL&quot;: &quot;http://127.0.0.1:4747/openai/v1&quot; },
+      &quot;models&quot;: { &quot;imr&quot;: { &quot;modelID&quot;: &quot;imr&quot; } }
+    }
+  }
+}
+</code></pre></div>
+<p>Older OpenCode versions used <code>provider</code> (singular), <code>&quot;npm&quot;: &quot;@ai-sdk/openai-compatible&quot;</code> and
+<code>&quot;options&quot;: {&quot;baseURL&quot;: ...}</code>. If yours rejects the shape above, use that one.</p>
+<h3 id="your-own-code-with-the-openai-sdk">Your own code with the OpenAI SDK</h3>
+<p>Tested.</p>
+<div class="code"><div class="code-head">Python</div><pre><code>from openai import OpenAI
+
+client = OpenAI(base_url=&quot;http://127.0.0.1:4747/openai/v1&quot;)   # the key comes from OPENAI_API_KEY
+reply = client.chat.completions.create(model=&quot;imr&quot;, messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;…&quot;}])
+print(reply.model)    # the model that answered
+</code></pre></div>
+<p>The reply's <code>x-imr-model</code> header names the level imr chose.</p>
+<h2 id="one-prompt-per-run-imr-run">One prompt per run: <code>imr run</code></h2>
+<p>For a tool that takes a model on its command line. Tested.</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr config set command &#x27;aider --model {model} --message {prompt}&#x27;
+imr config set target command
+imr run &quot;add a test for the parser&quot;
+imr run --dry-run &quot;…&quot;                 <span class="cm"># print the command instead of running it</span>
+</code></pre></div>
+<p><code>{model}</code> becomes the chosen model's id, and <code>{prompt}</code> becomes the prompt, as one argument that no
+shell reads. Without <code>{prompt}</code>, the prompt goes to the tool's standard input. Each run sends one
+prompt. A conversation is not followed.</p>
+<h2 id="any-language-imr-serve">Any language: <code>imr serve</code></h2>
+<p>Tested.</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr serve       <span class="cm"># http://127.0.0.1:4748, this machine only</span>
+curl -s http://127.0.0.1:4748/route -d &#x27;{&quot;prompt&quot;: &quot;rename this variable&quot;}&#x27;
+</code></pre></div>
+<p>The answer is JSON with the model, its id, the level, the type, the score and the reason, the same
+fields as <code>imr route --json</code>. <code>POST /score</code> gives the scores only, and <code>GET /health</code> says whether it
+is up. Nothing is sent anywhere. Your program calls whichever model the answer
+names.</p>
+<h2 id="the-python-library">The Python library</h2>
+<p>Tested. <code>pip install intelligent-model-router</code>, then:</p>
+<div class="code"><div class="code-head">Python</div><pre><code>from intelligent_model_router import Router
+
+router = Router()                        # your settings files and IMR_* variables, like the CLI
+route = router.route(&quot;add a retry to the uploader&quot;)
+print(route.model, route.model_id)        # sonnet claude-sonnet-5-5
+print(route.score, route.level, route.type)
+print(route.reason)
+</code></pre></div>
+<h3 id="settings-in-code">Settings in code</h3>
+<p>Pass settings to use them instead of your files. They take the same shape as a settings file:</p>
+<div class="code"><div class="code-head">Python</div><pre><code>router = Router({
+    &quot;models&quot;: {
+        &quot;small&quot;: {&quot;id&quot;: &quot;qwen3-coder:30b&quot;, &quot;context&quot;: 131072},
+        &quot;big&quot;: {&quot;id&quot;: &quot;claude-opus-5-5&quot;},
+    },
+    &quot;tiers&quot;: [{&quot;model&quot;: &quot;small&quot;, &quot;share&quot;: 0.6}, {&quot;model&quot;: &quot;big&quot;, &quot;share&quot;: 0.4}],
+    &quot;rules&quot;: [{&quot;match&quot;: &quot;migration&quot;, &quot;min_model&quot;: &quot;big&quot;}],
+    &quot;types&quot;: {&quot;security&quot;: {&quot;model&quot;: &quot;big&quot;}},
+})
+router.route(&quot;write a schema migration&quot;).model     # big, by the rule
+</code></pre></div>
+<p><code>Router(settings, use_files=True)</code> uses both, with your files and the environment on top.</p>
+<h3 id="what-a-route-holds">What a route holds</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>model</code>, <code>model_id</code></td>
+<td>the short name and the id to send to the API</td>
+</tr>
+<tr>
+<td><code>effort</code></td>
+<td>the reasoning effort for that model, when one is set</td>
+</tr>
+<tr>
+<td><code>score</code>, <code>level</code></td>
+<td>the complexity from 0 to 1, and its band (trivial to expert)</td>
+</tr>
+<tr>
+<td><code>type</code>, <code>type_confidence</code></td>
+<td>one of the <a href="TYPES.html">24 types</a>, and how sure the model is</td>
+</tr>
+<tr>
+<td><code>complexity_confidence</code>, <code>unsure</code></td>
+<td>how sure the model is of the level; whether that moved the prompt</td>
+</tr>
+<tr>
+<td><code>reason</code>, <code>decided_by</code>, <code>steps</code></td>
+<td>the decision in words, the stage that made it, and every step</td>
+</tr>
+<tr>
+<td><code>rule</code>, <code>followup</code>, <code>kept</code>, <code>pinned</code>, <code>fell_back_from</code>, <code>cut</code></td>
+<td>what else played a part</td>
+</tr>
+<tr>
+<td><code>error</code></td>
+<td>why the scorer could not run (with <code>fail_open=True</code> only)</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>route.as_dict()</code> gives all of it as JSON-ready data.</p>
+<h3 id="more-than-one-prompt">More than one prompt</h3>
+<div class="code"><div class="code-head">Python</div><pre><code>routes = router.route_many([&quot;fix the typo&quot;, &quot;design a sharded queue&quot;])    # scored in batches
+scores = router.score_many([&quot;fix the typo&quot;])     # the scores only: type, complexity, band
+</code></pre></div>
+<h3 id="a-conversation">A conversation</h3>
+<p>A session keeps a task's level across short follow-ups, and steps down only when that pays for the
+prompt cache:</p>
+<div class="code"><div class="code-head">Python</div><pre><code>chat = router.session()
+chat.route(&quot;fix the race in the worker pool&quot;).model     # opus, say
+chat.route(&quot;continue&quot;).model                           # still opus: a follow-up keeps the level
+chat.observe(reply.usage, model=route.model)           # optional: the real token counts, for the cache maths
+chat.pin(&quot;sonnet&quot;); chat.unpin(); chat.clear()
+</code></pre></div>
+<h3 id="options-worth-knowing">Options worth knowing</h3>
+<ul>
+<li><code>Router(fail_open=True)</code>: when the model cannot run, use the default model instead of raising.</li>
+<li><code>Router(unavailable=[&quot;fable&quot;])</code>: models this account cannot use. <code>router.mark_unavailable(&quot;opus&quot;)</code>
+does the same later.</li>
+<li><code>router.route(text, context_tokens=180_000)</code>: make sure the model can hold a long conversation.</li>
+<li><code>router.route(text, pin=&quot;opus&quot;)</code>: one prompt to one model, with the decision still logged.</li>
+<li><code>Router(log=True)</code>: write the decision log even if the settings do not.</li>
+<li><code>router.warm_up()</code> loads the model now. <code>router.unload()</code> frees its memory.</li>
+<li><code>IMR_ENGINE=fake</code> runs a tiny stand-in scorer with no download, for tests.</li>
+</ul>
+<h2 id="the-model-on-its-own">The model on its own</h2>
+<p>The model is on Hugging Face. It is a ModernBERT-large model fine-tuned with the <code>laya</code> library. You
+can use it without imr:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>pip install laya==0.5.4 huggingface_hub numpy
+</code></pre></div>
+<div class="code"><div class="code-head">Python</div><pre><code>import json, laya, numpy as np
+from huggingface_hub import snapshot_download
+
+path = snapshot_download(&quot;sherwinvishesh/intelligent-model-router-engine&quot;)
+agent = laya.load(path)
+questions = json.load(open(f&quot;{path}/questions.json&quot;))
+stretch = json.load(open(f&quot;{path}/output_map.json&quot;))
+
+out = agent.predict(&quot;Fix the race condition in this Go worker pool&quot;, questions)
+kind = out[&quot;answers&quot;][&quot;type&quot;][&quot;choice&quot;]
+kind_confidence = out[&quot;answers&quot;][&quot;type&quot;][&quot;answer_confidence&quot;]
+raw = out[&quot;answers&quot;][&quot;complexity&quot;][&quot;score&quot;] / 4                     # five levels, 0 to 4
+complexity = float(np.interp(raw, stretch[&quot;raw&quot;], stretch[&quot;flat&quot;]))   # 0 to 1, evenly spread
+</code></pre></div>
+<ul>
+<li><strong>Always apply <code>output_map.json</code>.</strong> It spreads the scores evenly without changing their order, so a
+score of 0.8 means &quot;harder than about 80% of a balanced mix of prompts&quot;.</li>
+<li><code>agent.predict_batch(texts, questions, batch_size=32)</code> scores many at once.</li>
+<li><strong>Long prompts.</strong> The model reads 512 tokens. imr keeps the start and the end of a longer prompt, as
+in training (<code>truncation.json</code> in the model folder; the code is
+<code>python/src/intelligent_model_router/engine/truncate.py</code>).</li>
+<li><strong>Easier: the library's engine,</strong> which does all of the above:</li>
+</ul>
+<div class="code"><div class="code-head">Python</div><pre><code>from intelligent_model_router.engine.laya_engine import LayaEngine
+engine = LayaEngine(path)               # device: auto (NVIDIA GPU, Mac GPU, then CPU)
+engine.score(&quot;Fix the race condition in this Go worker pool&quot;)
+# Score(type=&#x27;debugging&#x27;, complexity=…, band=&#x27;hard&#x27;, cut=False, …)
+</code></pre></div>
+<p>How the model was made and how well it does: <a href="MODEL-REPORT.html">model report</a>,
+<a href="LABEL-REPORT.html">label report</a>, <a href="DATASET-REPORT.html">dataset report</a>.</p>
+<h2 id="changing-imr">Changing imr</h2>
+<p>From the least work to the most.</p>
+<h3 id="settings">Settings</h3>
+<p>Everything in <a href="CONFIG.html">settings</a> can be set with <code>imr config set</code>, in a file, or with an <code>IMR_*</code>
+variable. The ones people change most:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>To</th>
+<th>Run</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Spend less, or get more quality</td>
+<td><code>imr profile use save-money</code> (or <code>best-quality</code>, <code>max-savings</code>)</td>
+</tr>
+<tr>
+<td>Move the lines</td>
+<td><code>imr tiers set 'haiku 30%, sonnet 50%, opus 20%'</code></td>
+</tr>
+<tr>
+<td>Send a kind of prompt somewhere fixed</td>
+<td><code>imr types set security --min opus</code>, <code>imr types set conversation haiku</code></td>
+</tr>
+<tr>
+<td>Match words in the prompt</td>
+<td><code>imr rules add 'migration|schema change' --min opus</code></td>
+</tr>
+<tr>
+<td>Say what to try when a model is busy</td>
+<td><code>imr fallback set opus sonnet</code></td>
+</tr>
+<tr>
+<td>Add a model, local or any other</td>
+<td><code>imr config set models.NAME '{&quot;id&quot;: &quot;…&quot;}'</code></td>
+</tr>
+<tr>
+<td>Settings for one project only</td>
+<td>add <code>--project</code> to the command; it writes <code>.intelligent-model-router.json</code> at the top of the repository</td>
+</tr>
+</tbody>
+</table></div>
+<p>A running proxy reads changed settings within two seconds. No restart is needed, except for the
+upstream addresses.</p>
+<h3 id="profiles">Profiles</h3>
+<p>A profile is a short text file you can edit, copy and share. Make one in a full-screen editor with
+<code>imr profile new</code>. Or write it by hand in the <code>profiles</code> folder (<code>imr profile list</code> prints where):</p>
+<div class="code"><pre><code>name: local-first
+label: Local first
+about: small 60% · big 40%, all on this machine
+tiers: small 60%, big 40%
+default: small
+unsure: escalate
+</code></pre></div>
+<p><code>imr profile use local-first</code> switches to it. <code>imr profile share local-first</code> prints a code that
+another computer can import with <code>imr profile import</code>. The format is in
+<a href="CONFIG.html#your-own-profiles">your own profiles</a>.</p>
+<h3 id="your-own-scorer">Your own scorer</h3>
+<p><code>Router</code> takes any object with the scorer's four members (<code>device</code>, <code>score</code>, <code>score_many</code>,
+<code>warm_up</code>). All of imr's routing then works on your scores: tiers, types, rules, sessions, fallbacks
+and the log.</p>
+<div class="code"><div class="code-head">Python</div><pre><code>from intelligent_model_router import Router, Score
+from intelligent_model_router.engine import band_for
+
+class MyScorer:
+    device = &quot;cpu&quot;
+
+    def score(self, text):
+        return self.score_many([text])[0]
+
+    def score_many(self, texts, batch_size=32):
+        out = []
+        for text in texts:
+            c = my_complexity(text)        # yours: from 0 to 1
+            out.append(Score(type=&quot;other&quot;, type_confidence=0.0, complexity=c, complexity_raw=c,
+                             band=band_for(c)))
+        return out
+
+    def warm_up(self):
+        pass
+
+router = Router(engine=MyScorer())
+</code></pre></div>
+<p>Keep <code>complexity</code> spread evenly from 0 to 1 over the prompts you care about, since the tier shares
+assume that. If your scores bunch up, stretch them the way <code>output_map.json</code> does: put each score at
+its position among a sample of prompts.</p>
+<h3 id="your-own-model">Your own model</h3>
+<p>To use a model you trained yourself (for example, fine-tuned on your own labels with the code in
+<code>training/</code>):</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr config set model_source.path /path/to/your/model/final   <span class="cm"># a folder like the Hugging Face one</span>
+imr route &quot;…&quot;                                                <span class="cm"># uses it, with no download</span>
+</code></pre></div>
+<p>The folder needs the same files as the published model: <code>model.safetensors</code>, <code>rl_agent_config.json</code>,
+<code>questions.json</code>, <code>truncation.json</code>, <code>output_map.json</code>, <code>tokenizer/tokenizer.json</code> and
+<code>encoder/config.json</code> (the list is <code>REQUIRED</code> in <code>engine/source.py</code>). Its types must be the 24 imr
+knows, or imr refuses it and says why. The <a href="RUNBOOK.html">runbook</a> describes the full path: dataset,
+labels, training, evaluation, publishing.</p>
+<h3 id="changing-the-code">Changing the code</h3>
+<p>Fork the repository, run <code>./setup.sh --dev</code>, and keep <code>sh scripts/check.sh</code> passing
+(<a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CONTRIBUTING.md">contributing</a>). Where things live, in <code>python/src/intelligent_model_router/</code>:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>To change</th>
+<th>Look in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>How a model is picked: the order of rules, types, tiers, unsure, fallbacks</td>
+<td><code>policy.py</code> (<code>Policy.decide</code>)</td>
+</tr>
+<tr>
+<td>Follow-ups, step-down and cache maths in a conversation</td>
+<td><code>session.py</code></td>
+</tr>
+<tr>
+<td>What a route holds, and the decision log</td>
+<td><code>router.py</code>, <code>log.py</code></td>
+</tr>
+<tr>
+<td>Settings, layers, the environment and checks</td>
+<td><code>config.py</code>, <code>data/config.schema.json</code>, <code>data/defaults.json</code></td>
+</tr>
+<tr>
+<td>The built-in profiles</td>
+<td><code>data/profiles.json</code></td>
+</tr>
+<tr>
+<td>The model list, prices and ids</td>
+<td><code>data/models.json</code>, <code>models.py</code></td>
+</tr>
+<tr>
+<td>How the model is downloaded and run</td>
+<td><code>engine/source.py</code>, <code>engine/laya_engine.py</code>, <code>engine/output_map.py</code>, <code>engine/truncate.py</code></td>
+</tr>
+<tr>
+<td>The Claude proxy</td>
+<td><code>proxy/anthropic.py</code>, <code>proxy/server.py</code>, <code>proxy/upstream.py</code>, <code>proxy/stream.py</code></td>
+</tr>
+<tr>
+<td>The OpenAI-style proxy</td>
+<td><code>proxy/openai.py</code>, <code>proxy/openai_routing.py</code></td>
+</tr>
+<tr>
+<td>Fallbacks during a request</td>
+<td><code>proxy/fallback.py</code></td>
+</tr>
+<tr>
+<td>The commands</td>
+<td><code>cli/</code> (one file per group of commands)</td>
+</tr>
+<tr>
+<td><code>imr serve</code> and the MCP server</td>
+<td><code>cli/serve.py</code>, <code>localserver.py</code>, <code>mcp.py</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Some parts of the docs are generated from those data files (the settings table, the model list, the
+profiles). After changing one, run <code>.venv/bin/python scripts/gen_docs.py</code>. A test fails if you forget.</p>
+<p>Useful while working on it:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>IMR_ENGINE=fake imr route &quot;…&quot;          <span class="cm"># no model download; a stand-in scorer</span>
+IMR_CONFIG_HOME=/tmp/imr-cfg imr …     <span class="cm"># a settings folder of its own, so yours are left alone</span>
+cd python &amp;&amp; IMR_SKIP_MODEL_TESTS=1 ../.venv/bin/python -m pytest -q
+</code></pre></div>
+<p>For a change in how prompts are routed, please open an issue first, so we can agree on it before you
+spend time on code.</p>
+</article>
+<nav class="pager" aria-label="Previous and next"><a class="prev" href="OTHER-TOOLS.html" rel="prev"><span>Previous</span>Other tools</a><a class="next" href="CLI.html" rel="next"><span>Next</span>The imr command</a></nav>
+<footer class="dfoot">
+  <p><a href="../index.html">Intelligent Model Router (imr)</a>: the right Claude for every prompt.
+  Free and open source under Apache-2.0.</p>
+  <p>Made with ❤️ by <a href="https://github.com/sherwinvishesh">Sherwin Vishesh Jathanna</a>.
+  Copyright © 2026.</p>
+  <p class="links"><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a><a href="https://pypi.org/project/intelligent-model-router/">PyPI</a><a href="https://huggingface.co/sherwinvishesh/intelligent-model-router-engine">The model on Hugging Face</a><a href="https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset">The dataset</a><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CHANGELOG.md">Changelog</a></p>
+</footer>
+</main>
+<aside class="toc"><nav aria-label="On this page"><p class="side-title">On this page</p><ul class="toc-list"><li class="t2"><a href="#contents">Contents</a></li><li class="t2"><a href="#which-way-in">Which way in</a></li><li class="t2"><a href="#claude-code-with-claude">Claude Code with Claude</a></li><li class="t2"><a href="#claude-code-with-a-local-model">Claude Code with a local model</a></li><li class="t3"><a href="#1-name-your-local-models">1. Name your local models</a></li><li class="t3"><a href="#2-route-to-them-and-only-to-them">2. Route to them, and only to them</a></li><li class="t3"><a href="#3-point-the-proxy-at-the-server-and-start-claude-code">3. Point the proxy at the server and start Claude Code</a></li><li class="t3"><a href="#what-still-asks-for-a-claude-model">What still asks for a Claude model</a></li><li class="t3"><a href="#things-to-know">Things to know</a></li><li class="t2"><a href="#local-and-claude-models-in-one-session">Local and Claude models in one session</a></li><li class="t2"><a href="#agents-that-speak-the-openai-api">Agents that speak the OpenAI API</a></li><li class="t3"><a href="#codex">Codex</a></li><li class="t3"><a href="#hermes">Hermes</a></li><li class="t3"><a href="#pi">Pi</a></li><li class="t3"><a href="#aider">aider</a></li><li class="t3"><a href="#opencode">OpenCode</a></li><li class="t3"><a href="#your-own-code-with-the-openai-sdk">Your own code with the OpenAI SDK</a></li><li class="t2"><a href="#one-prompt-per-run-imr-run">One prompt per run: <code>imr run</code></a></li><li class="t2"><a href="#any-language-imr-serve">Any language: <code>imr serve</code></a></li><li class="t2"><a href="#the-python-library">The Python library</a></li><li class="t3"><a href="#settings-in-code">Settings in code</a></li><li class="t3"><a href="#what-a-route-holds">What a route holds</a></li><li class="t3"><a href="#more-than-one-prompt">More than one prompt</a></li><li class="t3"><a href="#a-conversation">A conversation</a></li><li class="t3"><a href="#options-worth-knowing">Options worth knowing</a></li><li class="t2"><a href="#the-model-on-its-own">The model on its own</a></li><li class="t2"><a href="#changing-imr">Changing imr</a></li><li class="t3"><a href="#settings">Settings</a></li><li class="t3"><a href="#profiles">Profiles</a></li><li class="t3"><a href="#your-own-scorer">Your own scorer</a></li><li class="t3"><a href="#your-own-model">Your own model</a></li><li class="t3"><a href="#changing-the-code">Changing the code</a></li></ul></nav></aside>
+</div>
+</body>
+</html>

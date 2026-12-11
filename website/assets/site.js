@@ -396,7 +396,7 @@
         ctx.globalAlpha = 1;
       }
       ctx.fillStyle = '#999999';
-      ctx.fillText(vert ? 'the model is laya' : 'the model is laya, scoring each prompt on your machine', g.x, g.y + ch / 2 + (vert ? 16 : 22));
+      ctx.fillText(vert ? 'on your machine' : 'scoring each prompt on your machine', g.x, g.y + ch / 2 + (vert ? 16 : 22));
       ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
       // Lanes on the page.
       for (let k = 0; k < 4; k++) {

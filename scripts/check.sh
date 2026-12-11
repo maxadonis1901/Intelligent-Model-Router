@@ -55,6 +55,8 @@ if [ -d python ]; then
     # scripts/ holds the docs generator; it follows the library's style.
     run "scripts: ruff check" "$PY" -m ruff check --config python/pyproject.toml scripts
     run "scripts: ruff format" "$PY" -m ruff format --check --config python/pyproject.toml scripts
+    # The website's docs pages are built from docs/*.md: python scripts/gen_site_docs.py
+    run "website: docs pages match docs/" "$PY" scripts/gen_site_docs.py --check
   fi
 fi
 

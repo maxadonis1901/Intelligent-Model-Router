@@ -62,6 +62,14 @@ help, a setting, a profile, the model list, the types or `README.md`:
 
 A test fails when they are out of date, and another when a link in the docs leads nowhere.
 
+The website's docs pages, `website/docs/`, are built from `docs/*.md`. After you change a doc:
+
+```sh
+.venv/bin/python scripts/gen_site_docs.py
+```
+
+`sh scripts/check.sh` and CI fail when the pages are out of date.
+
 ## Pull requests
 
 - One change per pull request, with tests that fail without it.

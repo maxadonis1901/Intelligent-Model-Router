@@ -44,7 +44,8 @@ Model = "https://huggingface.co/sherwinvishesh/intelligent-model-router-engine"
 imr = "intelligent_model_router.cli:console"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.8"]
+# markdown-it-py builds the website's docs pages (scripts/gen_site_docs.py).
+dev = ["pytest>=8", "ruff>=0.8", "markdown-it-py>=3"]
 # The settings page's browser tests; they are skipped when Playwright or its browser is missing.
 browser = ["playwright>=1.45"]
 

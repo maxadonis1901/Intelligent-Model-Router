@@ -11,6 +11,7 @@ on:
       - "schema/**"
       - "docs/**"
       - "integrations/**"
+      - "website/**"
       - "README.md"
       - "CONTRIBUTING.md"
       - "SECURITY.md"
@@ -24,6 +25,7 @@ on:
       - "schema/**"
       - "docs/**"
       - "integrations/**"
+      - "website/**"
       - "README.md"
       - "CONTRIBUTING.md"
       - "SECURITY.md"
@@ -70,6 +72,11 @@ jobs:
           ruff format --check --config python/pyproject.toml scripts
       - name: JSON files parse
         run: for f in project.json schema/*.json; do python -m json.tool "$f" > /dev/null || exit 1; done
+      - name: The website's docs pages match docs/
+        run: |
+          python -m pip install "markdown-it-py==4.3.0"   # the version the pages were built with
+          python scripts/gen_site_docs.py --check
+          python scripts/check_site.py website
 
   test:
     name: test (${{ matrix.os }}, Python ${{ matrix.python }})

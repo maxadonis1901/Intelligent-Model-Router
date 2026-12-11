@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Roadmap: imr docs</title>
+<meta name="description" content="What version 0.1 does, what it does not, and what may come next.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/work-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body class="docs">
+<a class="skip" href="#doc">Skip to the doc</a>
+<header class="top">
+  <a class="mark" href="../index.html">imr</a>
+  <span class="docs-tag">Docs</span>
+  <nav aria-label="Site">
+    <a href="index.html">Docs</a>
+    <a class="opt" href="../index.html#demo">Demo</a>
+    <a class="opt" href="../index.html#install">Install</a>
+    <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+<aside class="side">
+<nav class="side-nav" aria-label="All docs"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html" aria-current="page">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav>
+</aside>
+<main class="main" id="doc">
+<details class="menu"><summary>All docs</summary><nav class="side-nav" aria-label="All docs, folded"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html" aria-current="page">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav></details>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="index.html">Docs</a></li><li>The project</li><li aria-current="page">Roadmap</li></ol></nav>
+<article class="doc">
+<h1 id="roadmap">Roadmap</h1>
+<p class="doc-meta"><span>The project</span><span>2 min read</span><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/ROADMAP.md">Edit on GitHub</a></p><details class="toc-inline"><summary>On this page</summary><ul class="toc-list"><li class="t2"><a href="#in-01">In 0.1</a></li><li class="t2"><a href="#not-in-01">Not in 0.1</a></li><li class="t2"><a href="#known-limits">Known limits</a></li></ul></details>
+<p>What version 0.1 does, what it does not, and what may come next. Nothing below &quot;Later&quot; is promised;
+say in an issue which of these would help you most.</p>
+<h2 id="in-01">In 0.1</h2>
+<ul>
+<li>The scoring model: 24 prompt types and a complexity from 0 to 1, spread evenly over a balanced mix
+of prompts, with how sure it is of each. Runs on your machine (NVIDIA GPU, Mac GPU or CPU).</li>
+<li>Routing: four profiles, your own tiers, per-type settings, rules, fallbacks, unsure handling,
+follow-ups and step-down that waits until it pays.</li>
+<li>Claude Code: a local proxy (<code>imr claude</code>), shadow and launcher modes, the status line, and a plugin
+for asking about and changing routing in plain words.</li>
+<li>Other tools: an OpenAI-style proxy, <code>imr run</code> for command-line tools, <code>imr serve</code> for any language,
+and the Python <code>Router</code>.</li>
+<li><code>imr settings</code>, a page in your browser for every setting, with what each change does.</li>
+<li>The decision log, <code>imr why</code> and <code>imr report</code>.</li>
+</ul>
+<h2 id="not-in-01">Not in 0.1</h2>
+<ul>
+<li><strong>An npm package.</strong> Python only for now; <code>imr serve</code> answers any language over HTTP.</li>
+<li><strong>A smaller, faster model</strong> (ONNX, 8-bit). The PyTorch model is about 840 MB and needs about 2.5 GB
+of memory while loaded.</li>
+<li><strong>Spend budgets</strong> that lower the lines by themselves as you near a limit.</li>
+<li><strong>Other providers' models inside Claude Code.</strong> The Claude Code proxy chooses among Claude models;
+the OpenAI-style proxy covers other APIs.</li>
+<li><strong>LiteLLM, LangChain and Vercel AI SDK adapters.</strong> Their OpenAI-compatible clients can use the
+OpenAI-style proxy today.</li>
+<li><strong>Moving up after a failure</strong>, such as a test or command failing on a cheaper model's change.</li>
+</ul>
+<h2 id="known-limits">Known limits</h2>
+<ul>
+<li><strong>How hard a prompt is, not how hard the task turns out to be.</strong> The model reads what you typed,
+not your codebase. A short prompt about a subtle bug can score low; <code>imr pin</code>, a rule or a type
+setting covers the cases you know about.</li>
+<li><strong>Real difficulty is only partly proven.</strong> On exam questions the model never saw, its order matches
+how many of 112 open models get each one wrong better than random, and better than prompt length
+but not by a margin the test can be sure of. As a router it still helps: sending half the questions
+to the cheap model by its score sends easier ones than by length or at random. The
+<a href="MODEL-REPORT.html">model report</a> has the figures.</li>
+<li><strong>English only.</strong> The base model and every training prompt are English. A prompt in another language
+still gets a score, but nothing has tested it.</li>
+<li><strong>512 tokens.</strong> A longer prompt is read as its start and its end, which is where the ask usually is.
+Pasting a long log before a one-line question works; a request buried in the middle may be missed.</li>
+<li><strong>Bedrock and Vertex</strong> are not routed by the proxy.</li>
+</ul>
+</article>
+<nav class="pager" aria-label="Previous and next"><a class="prev" href="RUNBOOK.html" rel="prev"><span>Previous</span>Train it yourself</a><a class="next" href="DECISIONS.html" rel="next"><span>Next</span>Decisions</a></nav>
+<footer class="dfoot">
+  <p><a href="../index.html">Intelligent Model Router (imr)</a>: the right Claude for every prompt.
+  Free and open source under Apache-2.0.</p>
+  <p>Made with ❤️ by <a href="https://github.com/sherwinvishesh">Sherwin Vishesh Jathanna</a>.
+  Copyright © 2026.</p>
+  <p class="links"><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a><a href="https://pypi.org/project/intelligent-model-router/">PyPI</a><a href="https://huggingface.co/sherwinvishesh/intelligent-model-router-engine">The model on Hugging Face</a><a href="https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset">The dataset</a><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CHANGELOG.md">Changelog</a></p>
+</footer>
+</main>
+<aside class="toc"><nav aria-label="On this page"><p class="side-title">On this page</p><ul class="toc-list"><li class="t2"><a href="#in-01">In 0.1</a></li><li class="t2"><a href="#not-in-01">Not in 0.1</a></li><li class="t2"><a href="#known-limits">Known limits</a></li></ul></nav></aside>
+</div>
+</body>
+</html>

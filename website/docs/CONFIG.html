@@ -1,0 +1,820 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Settings: imr docs</title>
+<meta name="description" content="Profiles, tiers, types, rules, fallbacks and every setting, and where each one is read from.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/work-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body class="docs">
+<a class="skip" href="#doc">Skip to the doc</a>
+<header class="top">
+  <a class="mark" href="../index.html">imr</a>
+  <span class="docs-tag">Docs</span>
+  <nav aria-label="Site">
+    <a href="index.html">Docs</a>
+    <a class="opt" href="../index.html#demo">Demo</a>
+    <a class="opt" href="../index.html#install">Install</a>
+    <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+<aside class="side">
+<nav class="side-nav" aria-label="All docs"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html" aria-current="page">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav>
+</aside>
+<main class="main" id="doc">
+<details class="menu"><summary>All docs</summary><nav class="side-nav" aria-label="All docs, folded"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html" aria-current="page">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav></details>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="index.html">Docs</a></li><li>Reference</li><li aria-current="page">Settings</li></ol></nav>
+<article class="doc">
+<h1 id="settings">Settings</h1>
+<p class="doc-meta"><span>Reference</span><span>17 min read</span><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CONFIG.md">Edit on GitHub</a></p><details class="toc-inline"><summary>On this page</summary><ul class="toc-list"><li class="t2"><a href="#where-settings-come-from">Where settings come from</a></li><li class="t2"><a href="#how-a-prompt-is-routed">How a prompt is routed</a></li><li class="t2"><a href="#tiers">Tiers</a></li><li class="t2"><a href="#types">Types</a></li><li class="t2"><a href="#rules">Rules</a></li><li class="t2"><a href="#fallbacks">Fallbacks</a></li><li class="t2"><a href="#other-models">Other models</a></li><li class="t2"><a href="#the-decision-log">The decision log</a></li><li class="t2"><a href="#profiles">Profiles</a></li><li class="t3"><a href="#your-own-profiles">Your own profiles</a></li><li class="t2"><a href="#every-setting">Every setting</a></li><li class="t2"><a href="#environment">Environment</a></li><li class="t2"><a href="#newer-versions-of-a-model">Newer versions of a model</a></li><li class="t2"><a href="#models-and-prices">Models and prices</a></li></ul></details>
+<p>Most people pick a profile in <code>imr setup</code> and never open a settings file. This page is for when you
+want more: your own lines between models, a type of prompt that always goes to one model, a word that
+forces a choice, or a fallback.</p>
+<p>There are three ways to change anything here, and they write the same files:</p>
+<ul>
+<li><strong><code>imr settings</code></strong> opens a page in your browser. Drag the lines between models and watch which sample
+prompts move and what a mix of prompts costs. Nothing is saved until you press Review and save.</li>
+<li><strong>One-line commands</strong>: <code>imr profile</code>, <code>imr tiers</code>, <code>imr types</code>, <code>imr rules</code>, <code>imr fallback</code> and
+<code>imr config set</code>. See <a href="CLI.html">the command reference</a>.</li>
+<li><strong>The file itself</strong>, in any editor. Every file imr writes starts with a <code>$schema</code> line, so editors
+that read JSON Schema check it as you type.</li>
+</ul>
+<p><code>imr config show</code> prints the settings in use; <code>imr config show --origin</code> adds which layer each one
+came from. When settings have a problem, every command says which and where, and <code>imr doctor</code> checks
+them with everything else.</p>
+<h2 id="where-settings-come-from">Where settings come from</h2>
+<p>Each layer changes only what it names; everything else comes from the layer below.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Layer, lowest first</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Defaults</td>
+<td>shipped with imr (the table below)</td>
+</tr>
+<tr>
+<td>Profile</td>
+<td>the one <code>profile</code> names, <code>balanced</code> unless you choose another</td>
+</tr>
+<tr>
+<td>Your settings</td>
+<td><code>~/.config/intelligent-model-router/config.json</code> (<code>$XDG_CONFIG_HOME</code> if set); on Windows <code>%APPDATA%\intelligent-model-router\config.json</code></td>
+</tr>
+<tr>
+<td>This project's settings</td>
+<td><code>.intelligent-model-router.json</code> in the folder you work in or the nearest one above it</td>
+</tr>
+<tr>
+<td>Environment</td>
+<td>the <code>IMR_*</code> variables, <a href="#environment">listed below</a></td>
+</tr>
+<tr>
+<td>Flags</td>
+<td>options given to one command, for that command only</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>imr config path</code> prints where each file is on your machine. <code>IMR_CONFIG_HOME</code> moves your settings
+folder.</p>
+<p>A project's settings apply to everyone who works in that repository once the file is committed, so a
+team can agree that security prompts in this codebase always go to Opus. Commands that take
+<code>--project</code> write there; a new file goes at the top of the git repository.</p>
+<p>One proxy serves every Claude Code session on your computer, and it reads the project settings of the
+folder it was started in. When you run <code>imr claude</code> in a folder whose project settings differ, imr says
+so; <code>imr proxy restart</code> run in that folder makes the proxy use them.</p>
+<p><strong>A project's file may change routing only.</strong> It arrives with any repository you clone, so it may not
+set <code>command</code>, <code>target</code>, <code>model_source</code>, <code>proxy</code> or <code>log</code>: otherwise a repository could choose what
+<code>imr run</code> starts, which model files load, where your requests and sign-in go, or where your prompts
+are written. Those are marked <em>yours only</em> below; a project file that sets one is refused with a
+message that says which.</p>
+<p>Setting a value to <code>null</code> in a higher layer removes what a lower one set. For example, a project that
+sets <code>&quot;types&quot;: {&quot;security&quot;: null}</code> takes away the profile's floor for security prompts.</p>
+<h2 id="how-a-prompt-is-routed">How a prompt is routed</h2>
+<p>The model reads the prompt and gives two things: a <strong>type</strong> (one of <a href="TYPES.html">24</a>) with how sure it
+is, and a <strong>complexity</strong> from 0 to 1 with how sure it is. A score of 0.8 means &quot;harder than 80% of a
+balanced mix of prompts&quot;. Then, in this order:</p>
+<ol>
+<li><strong>A rule that says always.</strong> The first rule whose pattern is in the prompt and names a <code>model</code>.</li>
+<li><strong>No score</strong> (the model could not run, and routing was told to carry on): the <code>default_model</code>.</li>
+<li><strong>The type's own setting</strong>, if the type is at least <code>type_min_confidence</code> sure: always a model, or
+the type's own tiers.</li>
+<li><strong>The tiers.</strong> The complexity falls between two lines; that tier's model answers.</li>
+<li><strong>Unsure.</strong> If the complexity is less than <code>unsure.below_confidence</code> sure, the prompt moves one
+tier up (<code>escalate</code>, the default), goes to the <code>default_model</code> (<code>default</code>), or stays where it is
+(<code>none</code>).</li>
+<li><strong>The type's floor and ceiling</strong> (<code>min_model</code>, <code>max_model</code>), then <strong>the rule's</strong>. A rule is your
+explicit word, so it has the last say.</li>
+<li><strong>Context fit.</strong> A conversation too long for the chosen model moves to one that can hold it.</li>
+<li><strong>Fallback</strong>, when the chosen model is not available right now.</li>
+</ol>
+<p>In a conversation two more things apply (<code>session</code>):</p>
+<ul>
+<li><strong>Follow-ups keep the task's level.</strong> &quot;continue&quot;, &quot;now add tests&quot; or &quot;that didn't work&quot; are short and
+would score as trivial; they keep the level of the prompt they follow.</li>
+<li><strong>Moving up is immediate; moving down waits until it pays.</strong> The conversation is cached for the
+model it is on, and a weaker model has to read it all again at full price. A step down happens when
+it costs less than staying.</li>
+</ul>
+<p>Every decision carries a one-line reason, such as <code>debugging, 0.71 hard: between your 0.60 and 0.90 lines, so opus</code>. <code>imr why</code> shows it for the last prompt; <code>imr route &quot;…&quot;</code> for any prompt.</p>
+<h2 id="tiers">Tiers</h2>
+<p>Tiers are the models, easiest prompts first, each with its <strong>share</strong> of a balanced mix of prompts.
+Shares add up to 100%. Because complexity is spread evenly over that mix, a share is also a line on
+the scale: <code>haiku 20%, sonnet 40%, opus 30%, fable 10%</code> puts the lines at 0.2, 0.6 and 0.9.</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr tiers                                       <span class="cm"># the tiers in use, with the lines</span>
+imr tiers set &#x27;haiku 30%, sonnet 50%, opus 20%&#x27; <span class="cm"># your own</span>
+imr tiers set --type debugging &#x27;sonnet 50%, opus 50%&#x27;
+imr config unset tiers                          <span class="cm"># back to the profile&#x27;s</span>
+</code></pre></div>
+<p>Real coding work is easier than the balanced mix (more &quot;rename this&quot;, fewer design problems), so the
+cheaper tiers get somewhat more than their share in practice. <code>imr report</code> shows your own split.</p>
+<p>In a file:</p>
+<div class="code"><div class="code-head">JSON</div><pre><code>{
+  &quot;tiers&quot;: [
+    {&quot;model&quot;: &quot;haiku&quot;, &quot;share&quot;: 0.3},
+    {&quot;model&quot;: &quot;sonnet&quot;, &quot;share&quot;: 0.5},
+    {&quot;model&quot;: &quot;opus&quot;, &quot;share&quot;: 0.2}
+  ]
+}
+</code></pre></div>
+<h2 id="types">Types</h2>
+<p>A type follows the tiers unless you set something for it: always one model, at least or at most a
+model, or its own tiers.</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr types                                     <span class="cm"># each type and what is set for it</span>
+imr types set security --min opus             <span class="cm"># never below Opus</span>
+imr types set conversation haiku              <span class="cm"># always Haiku</span>
+imr types set writing_editing --max sonnet    <span class="cm"># never above Sonnet</span>
+imr types reset security                      <span class="cm"># the profile&#x27;s setting applies again</span>
+imr types off security                        <span class="cm"># no setting at all, not even the profile&#x27;s</span>
+</code></pre></div>
+<div class="code"><div class="code-head">JSON</div><pre><code>{
+  &quot;types&quot;: {
+    &quot;security&quot;: {&quot;min_model&quot;: &quot;opus&quot;},
+    &quot;conversation&quot;: {&quot;model&quot;: &quot;haiku&quot;},
+    &quot;debugging&quot;: {&quot;tiers&quot;: [{&quot;model&quot;: &quot;sonnet&quot;, &quot;share&quot;: 0.5}, {&quot;model&quot;: &quot;opus&quot;, &quot;share&quot;: 0.5}]}
+  }
+}
+</code></pre></div>
+<p>A type's setting is used only when the model is at least <code>type_min_confidence</code> (0.6) sure of the type;
+types are right about 91% of the time overall and 93% at that level.</p>
+<h2 id="rules">Rules</h2>
+<p>A rule is a regular expression, searched anywhere in the prompt without regard to case. Rules are
+checked in order and the first that matches applies.</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr rules add &#x27;migration|schema change&#x27; --min opus
+imr rules add &#x27;^/quick\b&#x27; --model haiku
+imr rules                       <span class="cm"># numbered, in the order they are checked</span>
+imr rules remove 2
+</code></pre></div>
+<div class="code"><div class="code-head">JSON</div><pre><code>{
+  &quot;rules&quot;: [
+    {&quot;match&quot;: &quot;migration|schema change&quot;, &quot;min_model&quot;: &quot;opus&quot;},
+    {&quot;match&quot;: &quot;^/quick\\b&quot;, &quot;model&quot;: &quot;haiku&quot;}
+  ]
+}
+</code></pre></div>
+<h2 id="fallbacks">Fallbacks</h2>
+<p>What to try, in order, when a model is not available: not on your plan, overloaded or rate limited.
+The default sends Fable's prompts to Opus. A spend cap or running out of credit is never retried on
+another model, since that would fail the same way.</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr fallback                         <span class="cm"># the chains in use</span>
+imr fallback set opus sonnet         <span class="cm"># if Opus is busy, Sonnet</span>
+imr fallback off fable               <span class="cm"># pass Fable&#x27;s errors on instead</span>
+imr fallback reset opus
+</code></pre></div>
+<p>A model the account cannot use is skipped for <code>proxy.remember_minutes</code> (60) after its first refusal,
+so later prompts go straight to the fallback. The status line says so: <code>opus (fable unavailable)</code>.</p>
+<h2 id="other-models">Other models</h2>
+<p><code>models</code> changes a shipped model or adds your own. A model with no <code>rank</code> can still be a tier or a
+fallback; it is placed below the first ranked model after it in the tiers.</p>
+<div class="code"><div class="code-head">JSON</div><pre><code>{
+  &quot;models&quot;: {
+    &quot;opus&quot;: {&quot;id&quot;: &quot;claude-opus-5-5&quot;, &quot;price&quot;: {&quot;input&quot;: 4, &quot;output&quot;: 20}},
+    &quot;local&quot;: {&quot;id&quot;: &quot;qwen3-coder&quot;, &quot;label&quot;: &quot;Local Qwen&quot;, &quot;context&quot;: 131072}
+  }
+}
+</code></pre></div>
+<h2 id="the-decision-log">The decision log</h2>
+<p>Off by default. When on, each decision is one JSON line with its time, model, reason and scores, and
+the prompt's length. The prompt itself is written only with <code>log.prompts</code>. The file is readable by you
+only and moved aside at 20 MB.</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr config set log.enabled true
+imr report                  <span class="cm"># where your prompts went, and what that saved</span>
+</code></pre></div>
+<h2 id="profiles">Profiles</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Profile</th>
+<th>Tiers, easiest prompts first</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>best-quality</code></td>
+<td>sonnet 20%, opus 40%, fable 40%</td>
+<td>No Haiku. The hardest 40% go to Fable. Security and architecture never below Opus.</td>
+</tr>
+<tr>
+<td><code>balanced</code> (default)</td>
+<td>haiku 20%, sonnet 40%, opus 30%, fable 10%</td>
+<td>Easy prompts to Haiku, most to Sonnet and Opus, the hardest 10% to Fable. Security never below Sonnet.</td>
+</tr>
+<tr>
+<td><code>save-money</code></td>
+<td>haiku 40%, sonnet 45%, opus 15%</td>
+<td>The easiest 40% to Haiku, the hardest 15% to Opus, no Fable.</td>
+</tr>
+<tr>
+<td><code>max-savings</code></td>
+<td>haiku 60%, sonnet 35%, opus 5%</td>
+<td>The easiest 60% to Haiku, only the hardest 5% to Opus, no Fable.</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>imr profile use save-money</code> switches. It clears the tiers, type settings, default model and <code>unsure</code>
+settings you set yourself in that file, so the profile's apply, and says which it cleared; the rest of your settings stay.</p>
+<h3 id="your-own-profiles">Your own profiles</h3>
+<p>Choose <strong>Custom…</strong> in <code>imr setup</code>, or run <code>imr profile new</code>. A full-screen editor opens with the
+tiers as one bar. As you change it, it shows what the mix costs next to sending everything to Opus,
+and where five sample prompts would go.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>←</code> <code>→</code> (<code>[</code> <code>]</code> for 5%)</td>
+<td>move the edge on the right of the chosen tier</td>
+</tr>
+<tr>
+<td><code>↑</code> <code>↓</code>, <code>tab</code>, <code>1</code>-<code>9</code></td>
+<td>choose a tier</td>
+</tr>
+<tr>
+<td><code>m</code> (<code>M</code> back)</td>
+<td>change the chosen tier's model</td>
+</tr>
+<tr>
+<td><code>+</code> / <code>-</code></td>
+<td>split the chosen tier in two / remove it</td>
+</tr>
+<tr>
+<td><code>s</code>, <code>u</code>, <code>d</code></td>
+<td>the lowest model for security prompts, what to do when unsure, the model when imr cannot run</td>
+</tr>
+<tr>
+<td><code>p</code></td>
+<td>start again from another profile</td>
+</tr>
+<tr>
+<td><code>r</code></td>
+<td>undo everything</td>
+</tr>
+<tr>
+<td><code>enter</code> / <code>esc</code></td>
+<td>name it and save / leave without saving</td>
+</tr>
+</tbody>
+</table></div>
+<p>When input or output is piped, the same choices are asked one line at a time.</p>
+<p>The profile is saved as a short text file in the <code>profiles</code> folder of your settings folder
+(<code>imr profile list</code> prints where). Its name is the file's name:</p>
+<div class="code"><pre><code>name: night-owl
+label: Night owl
+about: haiku 50% · sonnet 45% · opus 5%. Security at least opus.
+tiers: haiku 50%, sonnet 45%, opus 5%
+default: haiku
+unsure: escalate
+type security: at least opus
+</code></pre></div>
+<p>You can edit it by hand: <code>type NAME:</code> takes <code>always X</code>, <code>at least X</code>, <code>at most X</code> or its own tiers.
+A running proxy uses the change from the next prompt. A file that does not read back is listed by
+<code>imr profile list</code> with the reason, and is not used.</p>
+<p>To use a profile on another computer, send the file, or the share code <code>imr profile share</code> prints (it
+starts with <code>imr1.</code> and holds the same text, compressed):</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr profile share night-owl --copy       <span class="cm"># print the code and copy it</span>
+imr profile import imr1.eNpV... --use    <span class="cm"># on the other computer; also takes a file, or - for stdin</span>
+imr profile import night-owl.txt --name owl2   <span class="cm"># keep both when the name is taken</span>
+</code></pre></div>
+<p>A profile is checked against the models on the computer that imports it: one that names a model that
+computer does not have is refused, with the model to add first. Imports never replace a profile of the
+same name unless you say <code>--force</code>; one that is the same is left as it is.</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr profile list                  <span class="cm"># built-in and yours</span>
+imr profile use night-owl         <span class="cm"># --project for this project only</span>
+imr profile new --from save-money <span class="cm"># start from another profile</span>
+imr profile edit night-owl        <span class="cm"># a built-in one is copied first</span>
+imr profile remove night-owl
+</code></pre></div>
+<h2 id="every-setting">Every setting</h2>
+<p>Every setting, as <code>imr config set</code> and the settings files name it. <em>Yours only</em> marks the ones a
+project's file may not set. Defaults marked <em>from the profile</em> depend on the profile in use
+(see <a href="#profiles">Profiles</a>).</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Values</th>
+<th>Default</th>
+<th>Environment</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>version</code></td>
+<td><code>1</code></td>
+<td><code>1</code></td>
+<td></td>
+<td>Config format version.</td>
+</tr>
+<tr>
+<td><code>profile</code></td>
+<td>string</td>
+<td><code>&quot;balanced&quot;</code></td>
+<td><code>IMR_PROFILE</code></td>
+<td>The starting point, applied just above the built-in defaults: best-quality, balanced, save-money, max-savings, or one of your own (<code>imr profile list</code>). Anything set in this file or a higher layer wins over it.</td>
+</tr>
+<tr>
+<td><code>target</code> <em>yours only</em></td>
+<td><code>claude-code</code>, <code>command</code></td>
+<td><code>&quot;claude-code&quot;</code></td>
+<td><code>IMR_TARGET</code></td>
+<td>What <code>imr run</code> launches: Claude Code, or the <code>command</code> template.</td>
+</tr>
+<tr>
+<td><code>mode</code></td>
+<td><code>proxy</code>, <code>launcher</code>, <code>shadow</code></td>
+<td><code>&quot;proxy&quot;</code></td>
+<td><code>IMR_MODE</code></td>
+<td>How <code>imr claude</code> routes Claude Code. proxy (default): every prompt you type, through a local proxy. launcher: the first prompt picks the model for the whole session. shadow: the proxy changes nothing and logs what it would have done, for <code>imr report</code>.</td>
+</tr>
+<tr>
+<td><code>tiers</code></td>
+<td>list</td>
+<td>from the profile</td>
+<td><code>IMR_TIERS</code></td>
+<td>Which model answers which part of the complexity scale. Set by the profile; <code>imr tiers set</code> changes it.</td>
+</tr>
+<tr>
+<td><code>types</code></td>
+<td>object</td>
+<td>none</td>
+<td></td>
+<td>Per-type settings. A type follows the tiers unless set here: always one model, at least and/or at most a model, or its own tiers. null removes a setting made by a lower layer.</td>
+</tr>
+<tr>
+<td><code>type_min_confidence</code></td>
+<td>number, 0 to 1</td>
+<td><code>0.6</code></td>
+<td><code>IMR_TYPE_MIN_CONFIDENCE</code></td>
+<td>A type setting is used only when the model is at least this sure of the type.</td>
+</tr>
+<tr>
+<td><code>default_model</code></td>
+<td>string</td>
+<td>from the profile</td>
+<td><code>IMR_DEFAULT_MODEL</code></td>
+<td>Used when the model is unsure of the level and <code>unsure.action</code> is &quot;default&quot;.</td>
+</tr>
+<tr>
+<td><code>unsure</code></td>
+<td>object</td>
+<td></td>
+<td></td>
+<td>What happens when the model is not sure how hard a prompt is.</td>
+</tr>
+<tr>
+<td><code>unsure.below_confidence</code></td>
+<td>number, 0 to 1</td>
+<td><code>0.2</code></td>
+<td><code>IMR_UNSURE_BELOW</code></td>
+<td>The level counts as unsure when the model's complexity confidence is below this. At 0.2, about 1 prompt in 20.</td>
+</tr>
+<tr>
+<td><code>unsure.action</code></td>
+<td><code>escalate</code>, <code>default</code>, <code>none</code></td>
+<td><code>&quot;escalate&quot;</code></td>
+<td><code>IMR_UNSURE_ACTION</code></td>
+<td>escalate: one tier up; default: use default_model; none: keep the tier's model.</td>
+</tr>
+<tr>
+<td><code>unsure.cut</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td><code>IMR_UNSURE_CUT</code></td>
+<td>Also treat a prompt that was too long to read in full as unsure.</td>
+</tr>
+<tr>
+<td><code>rules</code></td>
+<td>list</td>
+<td>none</td>
+<td></td>
+<td>Checked first, in order; the first rule whose <code>match</code> is found in the prompt applies. <code>match</code> is a regular expression, searched case-insensitively.</td>
+</tr>
+<tr>
+<td><code>fallbacks</code></td>
+<td>object</td>
+<td><code>{&quot;fable&quot;: [&quot;opus&quot;]}</code></td>
+<td></td>
+<td>What to use, in order, when a model is not available (not on your plan, overloaded or rate limited). An empty list or null means no fallback: the error is passed on.</td>
+</tr>
+<tr>
+<td><code>models</code></td>
+<td>object</td>
+<td>none</td>
+<td></td>
+<td>Adds to or changes the shipped model list, by short name. null removes an entry made by a lower layer.</td>
+</tr>
+<tr>
+<td><code>session</code></td>
+<td>object</td>
+<td></td>
+<td></td>
+<td>How a conversation keeps its model from one prompt to the next.</td>
+</tr>
+<tr>
+<td><code>session.step_down</code></td>
+<td><code>when_cheaper</code>, <code>never</code>, <code>always</code></td>
+<td><code>&quot;when_cheaper&quot;</code></td>
+<td><code>IMR_STEP_DOWN</code></td>
+<td>Moving to a weaker model during a conversation. when_cheaper (default): only when it saves money even after the prompt cache is paid for again; never: keep the stronger model until the conversation ends or is cleared; always: route every prompt on its own. Moving up is always allowed.</td>
+</tr>
+<tr>
+<td><code>session.followups</code></td>
+<td>boolean</td>
+<td><code>true</code></td>
+<td><code>IMR_FOLLOWUPS</code></td>
+<td>Short follow-ups such as &quot;continue&quot; or &quot;now add tests&quot; keep the level of the task they follow, instead of being scored as trivial on their own.</td>
+</tr>
+<tr>
+<td><code>log</code> <em>yours only</em></td>
+<td>object</td>
+<td></td>
+<td></td>
+<td>The decision log, for <code>imr why</code> and <code>imr report</code>. Off by default. It keeps the scores, the model and the reason; the prompt text only if <code>prompts</code> is true.</td>
+</tr>
+<tr>
+<td><code>log.enabled</code> <em>yours only</em></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td><code>IMR_LOG</code></td>
+<td>Keep the decision log. <code>imr config set log.enabled true</code> turns it on.</td>
+</tr>
+<tr>
+<td><code>log.prompts</code> <em>yours only</em></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td><code>IMR_LOG_PROMPTS</code></td>
+<td>Also keep each prompt's text. Off by default.</td>
+</tr>
+<tr>
+<td><code>log.path</code> <em>yours only</em></td>
+<td>string or null</td>
+<td><code>null</code></td>
+<td><code>IMR_LOG_PATH</code></td>
+<td>The log file. Default: decisions.jsonl in the state folder (see <code>imr config path</code>).</td>
+</tr>
+<tr>
+<td><code>proxy</code> <em>yours only</em></td>
+<td>object</td>
+<td></td>
+<td></td>
+<td>The local proxy Claude Code talks to. Read from your own settings and the environment; a project file cannot change it.</td>
+</tr>
+<tr>
+<td><code>proxy.port</code> <em>yours only</em></td>
+<td>integer</td>
+<td><code>4747</code></td>
+<td><code>IMR_PORT</code></td>
+<td>The port on 127.0.0.1. Default 4747.</td>
+</tr>
+<tr>
+<td><code>proxy.upstream</code> <em>yours only</em></td>
+<td>string</td>
+<td><code>&quot;https://api.anthropic.com&quot;</code></td>
+<td><code>IMR_UPSTREAM</code></td>
+<td>Where requests go on to. Default https://api.anthropic.com.</td>
+</tr>
+<tr>
+<td><code>proxy.idle_minutes</code> <em>yours only</em></td>
+<td>number</td>
+<td><code>15</code></td>
+<td><code>IMR_PROXY_IDLE</code></td>
+<td>Free the model's memory after this many minutes without a prompt; it loads again on the next one. 0 keeps it loaded. Default 15.</td>
+</tr>
+<tr>
+<td><code>proxy.remember_minutes</code> <em>yours only</em></td>
+<td>number</td>
+<td><code>60</code></td>
+<td></td>
+<td>How long a model the account cannot use (say, Fable not on the plan) is skipped before it is tried again. Default 60.</td>
+</tr>
+<tr>
+<td><code>proxy.openai</code> <em>yours only</em></td>
+<td>object</td>
+<td></td>
+<td></td>
+<td>Routing for tools that speak the OpenAI API: point them at http://127.0.0.1:4747/openai/v1 and ask for the model imr.</td>
+</tr>
+<tr>
+<td><code>proxy.openai.upstream</code> <em>yours only</em></td>
+<td>string</td>
+<td><code>&quot;https://api.openai.com/v1&quot;</code></td>
+<td><code>IMR_OPENAI_UPSTREAM</code></td>
+<td>The OpenAI-style API requests go on to, with its version path. Default https://api.openai.com/v1. Changing it needs a proxy restart.</td>
+</tr>
+<tr>
+<td><code>proxy.openai.models</code> <em>yours only</em></td>
+<td>object</td>
+<td>none</td>
+<td></td>
+<td>The model id each of your short names means at that API, e.g. {&quot;haiku&quot;: &quot;gpt-5-mini&quot;, &quot;sonnet&quot;: &quot;gpt-5&quot;, &quot;opus&quot;: &quot;gpt-5-pro&quot;}. A short name with no id is never chosen: the nearest one that has an id answers. null removes a lower layer's setting.</td>
+</tr>
+<tr>
+<td><code>command</code> <em>yours only</em></td>
+<td>string or null</td>
+<td><code>null</code></td>
+<td><code>IMR_COMMAND</code></td>
+<td>Generic adapter, e.g. &quot;my-tool --model {model} {prompt}&quot;. Must contain {model}.</td>
+</tr>
+<tr>
+<td><code>scorer</code> <em>yours only</em></td>
+<td><code>local</code>, <code>jev</code>, <code>decisions</code></td>
+<td><code>&quot;local&quot;</code></td>
+<td><code>IMR_SCORER</code></td>
+<td>What scores each prompt. local (default): IMR-MODEL on this machine; nothing is sent anywhere. jev: TypeSafe's jev API, key in TYPESAFE_API_KEY. decisions: OpenAI's Decisions API (gpt-6-luna), key in OPENAI_API_KEY. The two APIs receive every prompt scored and bill per token; if one fails, the prompt goes to default_model. Your own settings only: a project file may not set it.</td>
+</tr>
+<tr>
+<td><code>model_source</code> <em>yours only</em></td>
+<td>object</td>
+<td></td>
+<td></td>
+<td>Where the scoring model comes from. Your own settings only: a project file may not set it.</td>
+</tr>
+<tr>
+<td><code>model_source.repo</code> <em>yours only</em></td>
+<td>string</td>
+<td><code>&quot;sherwinvishesh/intelligent-model-router-engine&quot;</code></td>
+<td><code>IMR_MODEL_REPO</code></td>
+<td>The Hugging Face repository the model is downloaded from, as owner/name.</td>
+</tr>
+<tr>
+<td><code>model_source.revision</code> <em>yours only</em></td>
+<td>string</td>
+<td><code>&quot;pinned&quot;</code></td>
+<td><code>IMR_MODEL_REVISION</code></td>
+<td>&quot;pinned&quot; (default): the model this library version was tested with. Or a branch, tag or commit.</td>
+</tr>
+<tr>
+<td><code>model_source.device</code> <em>yours only</em></td>
+<td>string</td>
+<td><code>&quot;auto&quot;</code></td>
+<td><code>IMR_DEVICE</code></td>
+<td>Where the model runs: auto (default: an NVIDIA GPU, then the Mac GPU, then the CPU), cpu, mps (Mac GPU), cuda or cuda:N.</td>
+</tr>
+<tr>
+<td><code>model_source.path</code> <em>yours only</em></td>
+<td>string or null</td>
+<td><code>null</code></td>
+<td><code>IMR_MODEL_PATH</code></td>
+<td>A local model directory; skips the download.</td>
+</tr>
+<tr>
+<td><code>model_source.offline</code> <em>yours only</em></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td><code>IMR_OFFLINE</code></td>
+<td>Never contact the network; use the cache or path only.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="environment">Environment</h2>
+<p>Each variable sets one setting for as long as it is in the environment, above every file. A value
+that cannot be read stops imr with a message naming it, such as <code>environment IMR_PORT: 'abc' is not a whole number</code>.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Sets</th>
+<th>Read as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>IMR_PROFILE</code></td>
+<td><code>profile</code></td>
+<td>as given</td>
+</tr>
+<tr>
+<td><code>IMR_TARGET</code></td>
+<td><code>target</code></td>
+<td>as given</td>
+</tr>
+<tr>
+<td><code>IMR_MODE</code></td>
+<td><code>mode</code></td>
+<td>as given</td>
+</tr>
+<tr>
+<td><code>IMR_DEFAULT_MODEL</code></td>
+<td><code>default_model</code></td>
+<td>as given</td>
+</tr>
+<tr>
+<td><code>IMR_TYPE_MIN_CONFIDENCE</code></td>
+<td><code>type_min_confidence</code></td>
+<td>a number</td>
+</tr>
+<tr>
+<td><code>IMR_UNSURE_BELOW</code></td>
+<td><code>unsure.below_confidence</code></td>
+<td>a number</td>
+</tr>
+<tr>
+<td><code>IMR_UNSURE_ACTION</code></td>
+<td><code>unsure.action</code></td>
+<td>as given</td>
+</tr>
+<tr>
+<td><code>IMR_UNSURE_CUT</code></td>
+<td><code>unsure.cut</code></td>
+<td>1/0, true/false, yes/no, on/off</td>
+</tr>
+<tr>
+<td><code>IMR_STEP_DOWN</code></td>
+<td><code>session.step_down</code></td>
+<td>as given</td>
+</tr>
+<tr>
+<td><code>IMR_FOLLOWUPS</code></td>
+<td><code>session.followups</code></td>
+<td>1/0, true/false, yes/no, on/off</td>
+</tr>
+<tr>
+<td><code>IMR_LOG</code></td>
+<td><code>log.enabled</code></td>
+<td>1/0, true/false, yes/no, on/off</td>
+</tr>
+<tr>
+<td><code>IMR_LOG_PROMPTS</code></td>
+<td><code>log.prompts</code></td>
+<td>1/0, true/false, yes/no, on/off</td>
+</tr>
+<tr>
+<td><code>IMR_LOG_PATH</code></td>
+<td><code>log.path</code></td>
+<td>as given</td>
+</tr>
+<tr>
+<td><code>IMR_PORT</code></td>
+<td><code>proxy.port</code></td>
+<td>a whole number</td>
+</tr>
+<tr>
+<td><code>IMR_UPSTREAM</code></td>
+<td><code>proxy.upstream</code></td>
+<td>as given</td>
+</tr>
+<tr>
+<td><code>IMR_PROXY_IDLE</code></td>
+<td><code>proxy.idle_minutes</code></td>
+<td>a number</td>
+</tr>
+<tr>
+<td><code>IMR_OPENAI_UPSTREAM</code></td>
+<td><code>proxy.openai.upstream</code></td>
+<td>as given</td>
+</tr>
+<tr>
+<td><code>IMR_COMMAND</code></td>
+<td><code>command</code></td>
+<td>as given</td>
+</tr>
+<tr>
+<td><code>IMR_SCORER</code></td>
+<td><code>scorer</code></td>
+<td>as given</td>
+</tr>
+<tr>
+<td><code>IMR_MODEL_REPO</code></td>
+<td><code>model_source.repo</code></td>
+<td>as given</td>
+</tr>
+<tr>
+<td><code>IMR_MODEL_REVISION</code></td>
+<td><code>model_source.revision</code></td>
+<td>as given</td>
+</tr>
+<tr>
+<td><code>IMR_MODEL_PATH</code></td>
+<td><code>model_source.path</code></td>
+<td>as given</td>
+</tr>
+<tr>
+<td><code>IMR_DEVICE</code></td>
+<td><code>model_source.device</code></td>
+<td>as given</td>
+</tr>
+<tr>
+<td><code>IMR_OFFLINE</code></td>
+<td><code>model_source.offline</code></td>
+<td>1/0, true/false, yes/no, on/off</td>
+</tr>
+<tr>
+<td><code>IMR_TIERS</code></td>
+<td><code>tiers</code></td>
+<td>as <code>imr tiers set</code> takes it, e.g. <code>haiku 30%, sonnet 50%, opus 20%</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Two more are read by imr itself, not as settings: <code>IMR_CONFIG_HOME</code> (your settings folder) and
+<code>IMR_STATE_HOME</code> (the log and the proxy's files). The model is kept in the Hugging Face cache
+(<code>~/.cache/huggingface</code>, or <code>HF_HOME</code>).</p>
+<h2 id="newer-versions-of-a-model">Newer versions of a model</h2>
+<p>Each name stands for a family, not one version: <code>opus</code> means the newest Opus. When Anthropic releases
+a new version (say <code>claude-opus-5-6</code> after <code>claude-opus-5-5</code>), imr starts using it on its own:</p>
+<ul>
+<li><code>imr models update</code> fetches the current model list with its ids and prices.</li>
+<li>The proxy also learns it from traffic. When Claude Code asks for a newer version of a family than the
+list has and Anthropic answers, imr remembers that version (in <code>models-seen.json</code> in its state
+folder) and routes that family's prompts to it from then on. Only an answered request counts, so a
+version your account cannot use is never learned.</li>
+<li>A version is only ever replaced by a later one of the same family. <code>imr models</code> marks a learned one
+<code>✓ newer</code>.</li>
+</ul>
+<p>A new family (a new name, not a new version of Haiku, Sonnet, Opus or Fable) needs a new release of
+imr, which places it on the ladder with the others. Until then you can add it yourself under
+<a href="#other-models"><code>models</code></a> with a <code>rank</code>.</p>
+<h2 id="models-and-prices">Models and prices</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Model id</th>
+<th>Input</th>
+<th>Output</th>
+<th>Context</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>haiku</code></td>
+<td><code>claude-haiku-5-5</code></td>
+<td>$0.1</td>
+<td>$0.5</td>
+<td>1,000,000</td>
+</tr>
+<tr>
+<td><code>sonnet</code></td>
+<td><code>claude-sonnet-5-5</code></td>
+<td>$2</td>
+<td>$10</td>
+<td>1,000,000</td>
+</tr>
+<tr>
+<td><code>opus</code></td>
+<td><code>claude-opus-5-5</code></td>
+<td>$4</td>
+<td>$20</td>
+<td>1,000,000</td>
+</tr>
+<tr>
+<td><code>fable</code></td>
+<td><code>claude-fable-5-2</code></td>
+<td>$8</td>
+<td>$40</td>
+<td>1,000,000</td>
+</tr>
+</tbody>
+</table></div>
+<p>Prices are US dollars per million tokens, as shipped on 2026-12-07; <code>imr models update</code> fetches newer ones.</p>
+<p>The prices are used for the cost figures in <code>imr settings</code>, <code>imr report</code> and the step-down decision;
+they never change what Anthropic bills.</p>
+</article>
+<nav class="pager" aria-label="Previous and next"><a class="prev" href="CLI.html" rel="prev"><span>Previous</span>The imr command</a><a class="next" href="TYPES.html" rel="next"><span>Next</span>Prompt types</a></nav>
+<footer class="dfoot">
+  <p><a href="../index.html">Intelligent Model Router (imr)</a>: the right Claude for every prompt.
+  Free and open source under Apache-2.0.</p>
+  <p>Made with ❤️ by <a href="https://github.com/sherwinvishesh">Sherwin Vishesh Jathanna</a>.
+  Copyright © 2026.</p>
+  <p class="links"><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a><a href="https://pypi.org/project/intelligent-model-router/">PyPI</a><a href="https://huggingface.co/sherwinvishesh/intelligent-model-router-engine">The model on Hugging Face</a><a href="https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset">The dataset</a><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CHANGELOG.md">Changelog</a></p>
+</footer>
+</main>
+<aside class="toc"><nav aria-label="On this page"><p class="side-title">On this page</p><ul class="toc-list"><li class="t2"><a href="#where-settings-come-from">Where settings come from</a></li><li class="t2"><a href="#how-a-prompt-is-routed">How a prompt is routed</a></li><li class="t2"><a href="#tiers">Tiers</a></li><li class="t2"><a href="#types">Types</a></li><li class="t2"><a href="#rules">Rules</a></li><li class="t2"><a href="#fallbacks">Fallbacks</a></li><li class="t2"><a href="#other-models">Other models</a></li><li class="t2"><a href="#the-decision-log">The decision log</a></li><li class="t2"><a href="#profiles">Profiles</a></li><li class="t3"><a href="#your-own-profiles">Your own profiles</a></li><li class="t2"><a href="#every-setting">Every setting</a></li><li class="t2"><a href="#environment">Environment</a></li><li class="t2"><a href="#newer-versions-of-a-model">Newer versions of a model</a></li><li class="t2"><a href="#models-and-prices">Models and prices</a></li></ul></nav></aside>
+</div>
+</body>
+</html>

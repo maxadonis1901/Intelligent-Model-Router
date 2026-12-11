@@ -100,6 +100,25 @@ def glance(model_eval: dict, baselines: dict | None, report: str | None) -> list
 
 
 WEBSITE = "https://sherwinvishesh.github.io/Intelligent-Model-Router/"
+DOCS = WEBSITE + "docs/"
+# The built-in profiles: share of a balanced mix per model, easiest first, and the cost against sending
+# every prompt to Opus. Checked against the library's own figures by test_publish.py.
+PROFILES = (
+    ("balanced", "the default", "Haiku 20%, Sonnet 40%, Opus 30%, Fable 10%", "71%"),
+    ("save-money", "", "Haiku 40%, Sonnet 45%, Opus 15%", "38.5%"),
+    ("max-savings", "", "Haiku 60%, Sonnet 35%, Opus 5%", "24%"),
+    ("best-quality", "", "Sonnet 20%, Opus 40%, Fable 40%", "131%"),
+)
+# What each file in the model repository is for.
+REPO_FILES = (
+    ("model.safetensors", "the fine-tuned weights"),
+    ("rl_agent_config.json", "laya's settings for the model, with its calibration"),
+    ("tokenizer/", "the tokenizer"),
+    ("questions.json", "the two questions the model answers: type and complexity"),
+    ("output_map.json", "spreads the complexity evenly from 0 to 1; always apply it"),
+    ("truncation.json", "how long prompts were cut in training: keep the start and the end"),
+    ("MODEL-REPORT.md", "every check on the test split, with charts"),
+)
 # The website's model colours: Haiku, Sonnet, Opus, Fable.
 HEAT = ("93F1F7", "9AE187", "FBB65C", "B9C8FF")
 
@@ -143,6 +162,7 @@ def header(repo_id: str, cfg: dict, dataset: str, n_types: int) -> list[str]:
         f'  <a href="{cfg["github_remote"]}"><b>Code</b></a> ·',
         f'  <a href="{dataset}">Dataset and labels</a> ·',
         f'  <a href="{WEBSITE}">Website</a> ·',
+        f'  <a href="{DOCS}">Docs</a> ·',
         f'  <a href="{pypi}">imr on PyPI</a>',
         "</p>",
         "",
@@ -205,9 +225,29 @@ def card(
         f" [{cfg['model']['base']}](https://huggingface.co/{cfg['model']['base']})"
         " (ModernBERT-large, 512 tokens).",
         "",
+        "It is small enough to run next to your editor: it scores a prompt in under a tenth of a second on"
+        " a recent Mac GPU once loaded, and the prompt is never sent anywhere to be scored.",
+        "",
     ]
     if model_eval:
         lines += ["## At a glance", "", *glance(model_eval, baselines, report)]
+    lines += [
+        "## What routing saves",
+        "",
+        "In imr, a profile says which share of prompts each Claude model gets, easiest first. The cost is"
+        " for a balanced mix of prompts at list prices, against sending every prompt to Opus.",
+        "",
+        "| profile | where prompts go | cost against all Opus |",
+        "|---|---|---:|",
+        *(
+            f"| `{name}`{f' ({note})' if note else ''} | {spread} | {cost} |"
+            for name, note, spread, cost in PROFILES
+        ),
+        "",
+        "The default spends 29% less than all-Opus and still gives the hardest tenth of prompts to Fable."
+        f" The lines can be moved anywhere: see [Settings]({DOCS}CONFIG.html).",
+        "",
+    ]
     lines += [
         "## Use",
         "",
@@ -256,6 +296,12 @@ def card(
         "",
         "Prompts longer than the model's window are best cut keeping the start and the end"
         " (see `truncation.json` and `imr_training/model/truncate.py`), as in training.",
+        "",
+        "### Files",
+        "",
+        "| file | what it is |",
+        "|---|---|",
+        *(f"| `{name}` | {what} |" for name, what in REPO_FILES),
         "",
     ]
     examples = section(report, "6. Twenty prompts to read")
@@ -324,7 +370,11 @@ def card(
     if routing(report):
         lines += ["", "### Routing on real outcomes", "", *routing(report)]
     if report:
-        lines += ["", "Every check, with charts: `MODEL-REPORT.md` in this repository."]
+        lines += [
+            "",
+            "Every check, with charts: `MODEL-REPORT.md` in this repository, also on the"
+            f" [website]({DOCS}MODEL-REPORT.html).",
+        ]
     lines += [
         "",
         "## Limits",
@@ -335,6 +385,25 @@ def card(
         " can score low. Send prompts near a threshold up a tier.",
         "- Complexity is relative: it ranks a prompt against a balanced mix, it is not a chance of failure.",
         "- Only the first and last part of a very long prompt is read.",
+        "",
+        "## Learn more",
+        "",
+        f"- [The docs]({DOCS}): setup for Claude Code and other tools, every command and setting.",
+        f"- [How the labels were made]({DOCS}LABELLING.html) and"
+        f" [the label report]({DOCS}LABEL-REPORT.html).",
+        f"- [Train it yourself]({DOCS}RUNBOOK.html), from the dataset to this repository.",
+        f"- [The code]({cfg['github_remote']}), Apache-2.0. Issues and pull requests are welcome.",
+        "",
+        "## Citation",
+        "",
+        "```bibtex",
+        "@software{imr_model_2026,",
+        f"  author = {{{AUTHOR[0]}}},",
+        "  title = {IMR-MODEL: prompt type and complexity for routing between language models},",
+        "  year = {2026},",
+        f"  url = {{https://huggingface.co/{repo_id}}}",
+        "}",
+        "```",
         "",
         *footer(),
     ]

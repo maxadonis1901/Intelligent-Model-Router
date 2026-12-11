@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Label report: imr docs</title>
+<meta name="description" content="How two judges labelled 33,414 prompts, and how far they agree.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/work-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body class="docs">
+<a class="skip" href="#doc">Skip to the doc</a>
+<header class="top">
+  <a class="mark" href="../index.html">imr</a>
+  <span class="docs-tag">Docs</span>
+  <nav aria-label="Site">
+    <a href="index.html">Docs</a>
+    <a class="opt" href="../index.html#demo">Demo</a>
+    <a class="opt" href="../index.html#install">Install</a>
+    <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+<aside class="side">
+<nav class="side-nav" aria-label="All docs"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html" aria-current="page">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav>
+</aside>
+<main class="main" id="doc">
+<details class="menu"><summary>All docs</summary><nav class="side-nav" aria-label="All docs, folded"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html" aria-current="page">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav></details>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="index.html">Docs</a></li><li>The model</li><li aria-current="page">Label report</li></ol></nav>
+<article class="doc">
+<h1 id="label-report">Label report</h1>
+<p class="doc-meta"><span>The model</span><span>6 min read</span><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/LABEL-REPORT.md">Edit on GitHub</a></p><details class="toc-inline"><summary>On this page</summary><ul class="toc-list"><li class="t2"><a href="#rows">Rows</a></li><li class="t2"><a href="#how-the-scores-spread">How the scores spread</a></li><li class="t2"><a href="#do-the-judges-agree">Do the judges agree</a></li><li class="t2"><a href="#type-agreement-per-type">Type agreement per type</a></li><li class="t2"><a href="#most-common-disagreements">Most common disagreements</a></li><li class="t2"><a href="#what-the-labels-call-easy-and-hard">What the labels call easy and hard</a></li></ul></details>
+<p><strong>Spread: PASS.</strong> Every band must hold 15% to 25% of the final scores. The bands hold 20.0% to 20.0% on the 26,451 grid prompts of the training split, which fix the scale and 18.7% to 20.9% on the 2,934 of validation and test, placed on it.</p>
+<p>Written by <code>python -m imr_training.labelling finalize</code> at 2026-12-06 22:20 UTC, from judge prompt v4. Judge A: <code>claude-sonnet-5-5</code> (claude). Judge B: <code>gpt-6.2-sol</code> (openai).</p>
+<h2 id="rows">Rows</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>rows</th>
+<th>share</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>prompts</td>
+<td>33,414</td>
+<td>100.0%</td>
+</tr>
+<tr>
+<td>both judges answered</td>
+<td>33,358</td>
+<td>99.8%</td>
+</tr>
+<tr>
+<td>types agree: teach the type too</td>
+<td>27,923</td>
+<td>83.6%</td>
+</tr>
+<tr>
+<td>types differ: teach complexity only</td>
+<td>5,435</td>
+<td>16.3%</td>
+</tr>
+<tr>
+<td>a judge failed twice</td>
+<td>56</td>
+<td>0.2%</td>
+</tr>
+<tr>
+<td>still pending</td>
+<td>0</td>
+<td>0.0%</td>
+</tr>
+</tbody>
+</table></div>
+<p>Answered rows per split: gold 414, test 1,647, train 29,651, validation 1,646</p>
+<h2 id="how-the-scores-spread">How the scores spread</h2>
+<p>The judges' own numbers bunch up; they are used only to put the prompts in order. The final score is a prompt's place in that order (labelling/flatten.py).</p>
+<p>Judge A (<code>claude-sonnet-5-5</code>), raw overall scores:</p>
+<div class="code"><pre><code>trivial   0.0-0.2   20.7%  ████████
+simple    0.2-0.4   49.3%  ████████████████████
+moderate  0.4-0.6   24.0%  ██████████
+hard      0.6-0.8    5.2%  ██
+expert    0.8-1.0    0.8%
+</code></pre></div>
+<p>Judge B (<code>gpt-6.2-sol</code>), raw overall scores:</p>
+<div class="code"><pre><code>trivial   0.0-0.2   10.7%  ████
+simple    0.2-0.4   33.9%  ██████████████
+moderate  0.4-0.6   40.4%  ████████████████
+hard      0.6-0.8   13.8%  ██████
+expert    0.8-1.0    1.2%
+</code></pre></div>
+<p>Final score, grid prompts of the training split:</p>
+<div class="code"><pre><code>trivial   0.0-0.2   20.0%  ████████
+simple    0.2-0.4   20.0%  ████████
+moderate  0.4-0.6   20.0%  ████████
+hard      0.6-0.8   20.0%  ████████
+expert    0.8-1.0   20.0%  ████████
+</code></pre></div>
+<p>Final score, grid prompts of validation and test:</p>
+<div class="code"><pre><code>trivial   0.0-0.2   20.0%  ████████
+simple    0.2-0.4   20.0%  ████████
+moderate  0.4-0.6   18.7%  ███████
+hard      0.6-0.8   20.4%  ████████
+expert    0.8-1.0   20.9%  ████████
+</code></pre></div>
+<p>9,170 distinct final scores among 33,358 prompts; the largest tie holds 95.</p>
+<p>Every pool, on the same scale. Only the grid is balanced; a pool of easy asks should sit low.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>pool</th>
+<th>prompts</th>
+<th>trivial</th>
+<th>simple</th>
+<th>moderate</th>
+<th>hard</th>
+<th>expert</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>coding_agent</td>
+<td>2,000</td>
+<td>25.9%</td>
+<td>14.3%</td>
+<td>11.9%</td>
+<td>19.7%</td>
+<td>28.2%</td>
+</tr>
+<tr>
+<td>followup</td>
+<td>559</td>
+<td>53.3%</td>
+<td>26.8%</td>
+<td>13.4%</td>
+<td>5.0%</td>
+<td>1.4%</td>
+</tr>
+<tr>
+<td>grid</td>
+<td>29,799</td>
+<td>20.0%</td>
+<td>20.0%</td>
+<td>19.8%</td>
+<td>20.0%</td>
+<td>20.1%</td>
+</tr>
+<tr>
+<td>short_ask</td>
+<td>1,000</td>
+<td>87.0%</td>
+<td>9.8%</td>
+<td>2.5%</td>
+<td>0.7%</td>
+<td>0.0%</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="do-the-judges-agree">Do the judges agree</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>measure</th>
+<th>value</th>
+<th>reading</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>rank correlation of the two orders</td>
+<td>0.895</td>
+<td>1 is the same order</td>
+</tr>
+<tr>
+<td>Krippendorff's alpha, raw overall scores</td>
+<td>0.769</td>
+<td>1 is the same number, 0 is chance</td>
+</tr>
+<tr>
+<td>mean gap between the two places</td>
+<td>0.098</td>
+<td>0 is the same place</td>
+</tr>
+<tr>
+<td>places more than one band apart</td>
+<td>13.7%</td>
+<td>a gap over 0.2</td>
+</tr>
+</tbody>
+</table></div>
+<p>Where the judges place a prompt further apart, training teaches a wider target around its score. Whether a judge orders a prompt the same way when asked twice is measured by the bake-off: see docs/BAKEOFF-REPORT.md.</p>
+<h2 id="type-agreement-per-type">Type agreement per type</h2>
+<p>By the type judge A gave. <code>agreed</code> are the rows where judge B gave the same type.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>type</th>
+<th>judge A</th>
+<th>judge B</th>
+<th>agreed</th>
+<th>agreement</th>
+<th>share of type rows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>frontend_ui</td>
+<td>1,012</td>
+<td>936</td>
+<td>826</td>
+<td>81.6%</td>
+<td>3.0%</td>
+</tr>
+<tr>
+<td>backend_logic</td>
+<td>1,216</td>
+<td>1,243</td>
+<td>914</td>
+<td>75.2%</td>
+<td>3.3%</td>
+</tr>
+<tr>
+<td>debugging</td>
+<td>2,643</td>
+<td>3,550</td>
+<td>2,564</td>
+<td>97.0%</td>
+<td>9.2%</td>
+</tr>
+<tr>
+<td>testing</td>
+<td>602</td>
+<td>726</td>
+<td>548</td>
+<td>91.0%</td>
+<td>2.0%</td>
+</tr>
+<tr>
+<td>devops_shell</td>
+<td>1,741</td>
+<td>1,126</td>
+<td>1,023</td>
+<td>58.8%</td>
+<td>3.7%</td>
+</tr>
+<tr>
+<td>data_sql</td>
+<td>1,399</td>
+<td>1,400</td>
+<td>1,264</td>
+<td>90.4%</td>
+<td>4.5%</td>
+</tr>
+<tr>
+<td>ml_data_science</td>
+<td>1,102</td>
+<td>1,163</td>
+<td>950</td>
+<td>86.2%</td>
+<td>3.4%</td>
+</tr>
+<tr>
+<td>security</td>
+<td>694</td>
+<td>946</td>
+<td>673</td>
+<td>97.0%</td>
+<td>2.4%</td>
+</tr>
+<tr>
+<td>architecture_planning</td>
+<td>1,340</td>
+<td>1,061</td>
+<td>917</td>
+<td>68.4%</td>
+<td>3.3%</td>
+</tr>
+<tr>
+<td>code_explain_review</td>
+<td>1,751</td>
+<td>1,783</td>
+<td>1,527</td>
+<td>87.2%</td>
+<td>5.5%</td>
+</tr>
+<tr>
+<td>math_quant</td>
+<td>1,930</td>
+<td>2,171</td>
+<td>1,772</td>
+<td>91.8%</td>
+<td>6.3%</td>
+</tr>
+<tr>
+<td>reasoning</td>
+<td>727</td>
+<td>894</td>
+<td>633</td>
+<td>87.1%</td>
+<td>2.3%</td>
+</tr>
+<tr>
+<td>science_engineering</td>
+<td>1,581</td>
+<td>1,692</td>
+<td>1,323</td>
+<td>83.7%</td>
+<td>4.7%</td>
+</tr>
+<tr>
+<td>medical_health</td>
+<td>1,393</td>
+<td>1,363</td>
+<td>1,295</td>
+<td>93.0%</td>
+<td>4.6%</td>
+</tr>
+<tr>
+<td>law_finance</td>
+<td>1,443</td>
+<td>1,455</td>
+<td>1,299</td>
+<td>90.0%</td>
+<td>4.7%</td>
+</tr>
+<tr>
+<td>general_knowledge</td>
+<td>3,163</td>
+<td>1,830</td>
+<td>1,722</td>
+<td>54.4%</td>
+<td>6.2%</td>
+</tr>
+<tr>
+<td>writing_editing</td>
+<td>1,078</td>
+<td>1,197</td>
+<td>1,002</td>
+<td>92.9%</td>
+<td>3.6%</td>
+</tr>
+<tr>
+<td>summarization</td>
+<td>943</td>
+<td>1,039</td>
+<td>929</td>
+<td>98.5%</td>
+<td>3.3%</td>
+</tr>
+<tr>
+<td>translation</td>
+<td>1,288</td>
+<td>1,299</td>
+<td>1,286</td>
+<td>99.8%</td>
+<td>4.6%</td>
+</tr>
+<tr>
+<td>extraction_classification</td>
+<td>1,137</td>
+<td>1,451</td>
+<td>1,072</td>
+<td>94.3%</td>
+<td>3.8%</td>
+</tr>
+<tr>
+<td>creative</td>
+<td>1,253</td>
+<td>1,145</td>
+<td>1,038</td>
+<td>82.8%</td>
+<td>3.7%</td>
+</tr>
+<tr>
+<td>agent_tool_use</td>
+<td>2,103</td>
+<td>2,150</td>
+<td>1,861</td>
+<td>88.5%</td>
+<td>6.7%</td>
+</tr>
+<tr>
+<td>conversation</td>
+<td>1,763</td>
+<td>1,734</td>
+<td>1,483</td>
+<td>84.1%</td>
+<td>5.3%</td>
+</tr>
+<tr>
+<td>other</td>
+<td>56</td>
+<td>4</td>
+<td>2</td>
+<td>3.6%</td>
+<td>0.0%</td>
+</tr>
+</tbody>
+</table></div>
+<p>Share of <code>other</code>: judge A 0.2%, judge B 0.0%.</p>
+<h2 id="most-common-disagreements">Most common disagreements</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>judge A</th>
+<th>judge B</th>
+<th>rows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>devops_shell</td>
+<td>debugging</td>
+<td>374</td>
+</tr>
+<tr>
+<td>general_knowledge</td>
+<td>science_engineering</td>
+<td>256</td>
+</tr>
+<tr>
+<td>general_knowledge</td>
+<td>reasoning</td>
+<td>210</td>
+</tr>
+<tr>
+<td>general_knowledge</td>
+<td>extraction_classification</td>
+<td>209</td>
+</tr>
+<tr>
+<td>science_engineering</td>
+<td>math_quant</td>
+<td>145</td>
+</tr>
+<tr>
+<td>devops_shell</td>
+<td>security</td>
+<td>141</td>
+</tr>
+<tr>
+<td>frontend_ui</td>
+<td>debugging</td>
+<td>140</td>
+</tr>
+<tr>
+<td>backend_logic</td>
+<td>debugging</td>
+<td>118</td>
+</tr>
+<tr>
+<td>creative</td>
+<td>writing_editing</td>
+<td>118</td>
+</tr>
+<tr>
+<td>general_knowledge</td>
+<td>law_finance</td>
+<td>117</td>
+</tr>
+<tr>
+<td>architecture_planning</td>
+<td>debugging</td>
+<td>106</td>
+</tr>
+<tr>
+<td>general_knowledge</td>
+<td>conversation</td>
+<td>95</td>
+</tr>
+<tr>
+<td>math_quant</td>
+<td>backend_logic</td>
+<td>82</td>
+</tr>
+<tr>
+<td>code_explain_review</td>
+<td>backend_logic</td>
+<td>75</td>
+</tr>
+<tr>
+<td>data_sql</td>
+<td>debugging</td>
+<td>75</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="what-the-labels-call-easy-and-hard">What the labels call easy and hard</h2>
+<p>Up to 5 prompts from each band, with their final score. Worth reading: does the order look right? A prompt that looks like it holds a secret is never shown.</p>
+<div class="code"><pre><code>trivial
+  0.00  Hello there
+  0.04  Answer the following question. What do you miss out on if you stay in and read book all day? A. learning B. e…
+  0.09  Help me understand this code: ```php public function setHour($value) { if ($value &lt; 0 || $value &gt; 23) { throw…
+  0.14  Show me the list of NFT Upcoming Sales.
+  0.20  what is “经济技术指标” in English, IT&#x27;S A WORD OFTEN USED IN ARCHITECTURE OR BUILDING CONSTRUCTION
+simple
+  0.20  Add clients to Sapient banner project ``` &lt;!-- Opening section --&gt; &lt;header class=&quot;row project-header sapient-…
+  0.25  What&#x27;s good practice for holding a very short, predefined set of data? When I was working on a programming pr…
+  0.30  帮我解决一下Codex could not find system bubblewrap at /usr/bin/bwrap. Please install bubblewrap with your package m…
+  0.35  Tag every entity in the text below with a specific category, as a list of entity: type. BBC THIRD PROGRAMME, …
+  0.40  autodetected cuda architectures 12.0
+moderate
+  0.40  Can you update this SCSS so that: Apply super awesome styling to inline edit fields ``` //Fonts @import &quot;font…
+  0.45  How to move forward in balancing this equation? I want to get the molecular formula for this reaction: $$\ce{…
+  0.50  Should I switch to a dark theme UI if the app is used at night? Should I dynamically change the theming of my…
+  0.55  A 29-year-old Hispanic woman, gravida 3, para 3, comes to the office because of recurrent low back pain durin…
+  0.60  what do my federal taxes look like
+hard
+  0.60  As a non-U.S. citizen, who can I write to in the U.S. government about a corrupt organization? I am a South A…
+  0.65  How to &quot;add&quot; a parse error from an action in Jison? Is there a way to add a parse error from an action in Jis…
+  0.70  Write a BigQuery query against the san_francisco_plus database: Which month in 2017 had the largest absolute …
+  0.75  Why would five hundred and five be same as one? Grandpa was in his crazy math mood again. &quot;using rot13 and yo…
+  0.80  what cluster management software to use for linux? I have found the following cluster management software too…
+expert
+  0.80  auditctl - logging the CPU or identifier of pthread that invoked the system call `auditctl` is a great utilit…
+  0.85  RabbitListenerTestHarness injects actual objects in listeners Scenario: Junit for a microservice which listen…
+  0.90  Saving changes to database from WCF service not working I work on some hotel application. I have a listview i…
+  0.95  Unusual Graph Ivan on his birthday was presented with array of non-negative integers $a_1, a_2, \ldots, a_n$.…
+  1.00  Name the trolls TL;DR There are 11 trolls named and you should discover their names by asking yes-or-no quest…
+</code></pre></div>
+</article>
+<nav class="pager" aria-label="Previous and next"><a class="prev" href="MODEL-REPORT.html" rel="prev"><span>Previous</span>Model report</a><a class="next" href="BAKEOFF-REPORT.html" rel="next"><span>Next</span>Bake-off report</a></nav>
+<footer class="dfoot">
+  <p><a href="../index.html">Intelligent Model Router (imr)</a>: the right Claude for every prompt.
+  Free and open source under Apache-2.0.</p>
+  <p>Made with ❤️ by <a href="https://github.com/sherwinvishesh">Sherwin Vishesh Jathanna</a>.
+  Copyright © 2026.</p>
+  <p class="links"><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a><a href="https://pypi.org/project/intelligent-model-router/">PyPI</a><a href="https://huggingface.co/sherwinvishesh/intelligent-model-router-engine">The model on Hugging Face</a><a href="https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset">The dataset</a><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CHANGELOG.md">Changelog</a></p>
+</footer>
+</main>
+<aside class="toc"><nav aria-label="On this page"><p class="side-title">On this page</p><ul class="toc-list"><li class="t2"><a href="#rows">Rows</a></li><li class="t2"><a href="#how-the-scores-spread">How the scores spread</a></li><li class="t2"><a href="#do-the-judges-agree">Do the judges agree</a></li><li class="t2"><a href="#type-agreement-per-type">Type agreement per type</a></li><li class="t2"><a href="#most-common-disagreements">Most common disagreements</a></li><li class="t2"><a href="#what-the-labels-call-easy-and-hard">What the labels call easy and hard</a></li></ul></nav></aside>
+</div>
+</body>
+</html>

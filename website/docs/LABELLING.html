@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>How it was labelled: imr docs</title>
+<meta name="description" content="How the labels were made: the two judges, the prompt they were given, and how to run it.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/work-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body class="docs">
+<a class="skip" href="#doc">Skip to the doc</a>
+<header class="top">
+  <a class="mark" href="../index.html">imr</a>
+  <span class="docs-tag">Docs</span>
+  <nav aria-label="Site">
+    <a href="index.html">Docs</a>
+    <a class="opt" href="../index.html#demo">Demo</a>
+    <a class="opt" href="../index.html#install">Install</a>
+    <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+<aside class="side">
+<nav class="side-nav" aria-label="All docs"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html" aria-current="page">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav>
+</aside>
+<main class="main" id="doc">
+<details class="menu"><summary>All docs</summary><nav class="side-nav" aria-label="All docs, folded"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html" aria-current="page">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav></details>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="index.html">Docs</a></li><li>The model</li><li aria-current="page">How it was labelled</li></ol></nav>
+<article class="doc">
+<h1 id="labelling-step-2">Labelling (Step 2)</h1>
+<p class="doc-meta"><span>The model</span><span>5 min read</span><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/LABELLING.md">Edit on GitHub</a></p><details class="toc-inline"><summary>On this page</summary><ul class="toc-list"><li class="t2"><a href="#before-you-start">Before you start</a></li><li class="t2"><a href="#commands">Commands</a></li><li class="t2"><a href="#what-is-kept-and-why-a-rerun-is-always-safe">What is kept, and why a rerun is always safe</a></li><li class="t2"><a href="#label-rules">Label rules</a></li><li class="t2"><a href="#judge-settings">Judge settings</a></li></ul></details>
+<p>Two judges label every prompt with <code>type,complexity</code>: Claude <code>claude-sonnet-5-5</code> (judge A) and
+OpenAI <code>gpt-6.2-sol</code> (judge B). Model facts and prices: <code>docs/VERIFIED.md</code>, &quot;Judge models&quot;.
+The code is <code>training/imr_training/labelling/</code>.</p>
+<h2 id="before-you-start">Before you start</h2>
+<ol>
+<li>Put <code>ANTHROPIC_API_KEY</code> and <code>OPENAI_API_KEY</code> in <code>.env</code> (copy <code>.env.example</code>). Never paste keys in chat,
+tickets or commits. There is no spend cap: everything is sent and what was paid is reported
+from the providers' usage. An empty account stops the run cleanly with exit 6.</li>
+<li>The prompts are in git: <code>dataset/questions.jsonl</code> and <code>dataset/gold.jsonl</code>.</li>
+<li>The judge prompt must be chosen first: the bake-off tries v3, v4 and v4r on 600 prompts and locks
+the winner in <code>project.json</code> (<code>labelling.prompt_version</code>). Until then labelling refuses (exit 8).</li>
+<li>The easy way is four scripts (see <code>docs/RUNBOOK.md</code>): <code>./test_labeling.sh</code> checks each API with
+one short question (<code>ping</code>); <code>./start_bakeoff.sh</code> locks the judge prompt; <code>./start_labeling.sh</code>
+labels every question and is simply run again if it stops; <code>./finalize_labeling.sh</code> writes the
+final labels and pushes them.</li>
+</ol>
+<p>Run every command from the repo root with the project's virtual environment:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>.venv/bin/python -m imr_training.labelling &lt;command&gt;
+</code></pre></div>
+<h2 id="commands">Commands</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Spends money</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>status</code></td>
+<td>no</td>
+<td>Per judge: questions with a usable answer, waiting for a second try, failed, not yet asked. Questions done, and spend so far per judge. Reads local files only.</td>
+</tr>
+<tr>
+<td><code>run --yes</code></td>
+<td>yes</td>
+<td><strong>Label every open question.</strong> One question at a time, both judges at once, through the normal API. Saved every 25 questions and on any stop, with a progress line each save. Then <code>build</code>. What <code>./start_labeling.sh</code> runs.</td>
+</tr>
+<tr>
+<td><code>build</code></td>
+<td>no</td>
+<td>Combines both judges into <code>labels.jsonl</code> in the run folder.</td>
+</tr>
+<tr>
+<td><code>root</code></td>
+<td>no</td>
+<td>Prints the run folder of the locked judge prompt, <code>artifacts/labels/&lt;version&gt;/</code>.</td>
+</tr>
+<tr>
+<td><code>ping --yes</code></td>
+<td>under a cent</td>
+<td>Per judge: one short question through the normal API, read with the prompt version's parser. OK or the reason, one line each; exit 0 or the first failure's code. Works before a lock (v4 then). Writes nothing. What <code>./test_labeling.sh</code> runs.</td>
+</tr>
+<tr>
+<td><code>finalize</code></td>
+<td>no</td>
+<td>Flattens both judges into <code>dataset/labels.jsonl</code> and writes <code>docs/LABEL-REPORT.md</code>, spread PASS or FAIL first. What <code>./finalize_labeling.sh</code> runs, after checking every question is done.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The bake-off has its own commands (<code>.venv/bin/python -m imr_training.labelling.bakeoff</code>: <code>sample</code>,
+<code>run --yes</code>, <code>status</code>, <code>report</code>, <code>winner</code>, <code>lock</code>); <code>./start_bakeoff.sh</code> runs them in order.</p>
+<h2 id="what-is-kept-and-why-a-rerun-is-always-safe">What is kept, and why a rerun is always safe</h2>
+<p>Each judge prompt version has its own run folder, and the run records its version: a folder is
+never continued with another prompt (exit 9). The bake-off's runs are <code>artifacts/labels/bakeoff-*</code>.</p>
+<div class="code"><pre><code>artifacts/labels/&lt;version&gt;/
+  manifest.json              the prompt version; written just before the first answer is saved
+  replies/&lt;judge&gt;.jsonl      every reply, appended: question id, text, usage, raw provider response,
+                             model, prompt version, attempt (1 or 2)
+  labels.jsonl               the combined labels
+</code></pre></div>
+<ul>
+<li>The loop: for each open question, ask every judge that still needs it, at the same time; keep the
+replies in memory; every 25 questions append them to <code>replies/&lt;judge&gt;.jsonl</code> (one write and one
+fsync per judge) and print where it stands.</li>
+<li>On any stop (an error or Ctrl-C) the calls in flight finish, everything received is saved, then
+the reason is printed. Only a power cut or a killed process loses the replies since the last save
+(at most 24 questions); a rerun asks those again.</li>
+<li>A question's state is derived from the reply files every time: a usable answer is final, an
+unreadable first one gets one more try, a second unreadable one is final as failed. A rerun asks
+only what is open, starting from the next attempt.</li>
+<li>Spend is computed from the usage the providers report, reply by reply, each counted once.</li>
+<li>A provider that does not answer (network down, rate limit, overload) is tried again every 5
+minutes, 12 times in a row, before the run stops with exit 4.</li>
+<li>A stop always says why and what to do. Everything already done is kept; rerun the same command.</li>
+</ul>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Exit</th>
+<th>Why</th>
+<th>Do this</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4</td>
+<td>A provider did not answer for about an hour (network down, rate limit, overload)</td>
+<td>Check the connection, rerun</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Out of credits at a provider</td>
+<td>Top up, rerun</td>
+</tr>
+<tr>
+<td>8</td>
+<td>No judge prompt locked in <code>project.json</code>, or a paid command named another version with <code>--prompt-version</code></td>
+<td>Run <code>./start_bakeoff.sh</code>. Paid runs use the locked version only</td>
+</tr>
+<tr>
+<td>9</td>
+<td>The run folder belongs to another prompt version</td>
+<td>Use that version's folder, or the locked one</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Bake-off only: no report yet (<code>winner</code>, <code>lock</code>)</td>
+<td>Let <code>./start_bakeoff.sh</code> finish</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Bake-off only: NO-GO, no version won (or the judges were fake)</td>
+<td>Nothing is locked; bring <code>docs/BAKEOFF-REPORT.md</code> to the agent</td>
+</tr>
+<tr>
+<td>12</td>
+<td>The provider refused the key (401), the account's access (403) or the model (404)</td>
+<td>Fix the key in <code>.env</code> or the account, <code>./test_labeling.sh</code>, rerun</td>
+</tr>
+<tr>
+<td>130</td>
+<td>Ctrl-C. No traceback; the calls in flight finish and are saved</td>
+<td>Rerun</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="label-rules">Label rules</h2>
+<ul>
+<li>v3 replies <code>type,complexity</code>; v4 replies <code>type,R,S,K,A,M,overall</code> (five criteria from 0 to 4, then
+0 to 100); v4r adds one reason line of at most 20 words above it. Anything else does not parse.</li>
+<li>The judges' numbers only put prompts in order. Each judge's order (overall score, criteria breaking
+ties) gives every prompt a place from 0 to 1; the two places are averaged and ordered once more,
+and the final <code>complexity</code> is the place in that last order. The scale is fixed on the balanced
+grid of the training split, so a fifth of those prompts sits in every band; validation, test and
+the other pools are placed on the same scale. Raw answers and both places (<code>flat_a</code>, <code>flat_b</code>)
+are kept.</li>
+<li>Type: if the judges agree, that type. Otherwise <code>type</code> is empty, both are kept, <code>type_agreed</code> is
+false, and the row teaches complexity only (owner decision 2026-12-05; it replaced the 2026-11-27
+rule that skipped such rows).</li>
+<li>Rows without two valid labels are kept in <code>labels.jsonl</code> with <code>status</code> <code>failed</code> or <code>pending</code>.</li>
+</ul>
+<h2 id="judge-settings">Judge settings</h2>
+<ul>
+<li>Claude: <code>max_tokens</code> 24 for v3, 64 for v4, 160 for v4r, system prompt cached (5-minute TTL), thinking <code>between_tools</code> (no thinking on a single turn), no temperature
+(Sonnet 5.5 rejects non-default sampling).</li>
+<li>OpenAI: Responses API. The system prompt is the first <code>developer</code> message with an explicit cache
+breakpoint (<code>prompt_cache_options.mode</code> explicit), so it is read from the cache at a twentieth of
+the price; v3, v4 and v4r are 1,119, 1,528 and 1,565 tokens (<code>o200k_base</code>), over the 1,024 below which OpenAI caches nothing. <code>reasoning.effort</code> <code>low</code>
+(<code>none</code> is rejected; reasoning cannot be switched off; <code>OPENAI_REASONING_EFFORT=minimal</code> can be
+set in <code>.env</code> before a rerun; questions already answered keep their answers), <code>text.verbosity</code> low, no temperature
+(unsupported), <code>store</code> false, <code>max_output_tokens</code> 1024 because the hidden reasoning counts against
+it. The visible reply is still the one or two short lines.</li>
+<li>Tokens are billed as used at the normal (not batch) price; spend is read back from reported usage.</li>
+</ul>
+</article>
+<nav class="pager" aria-label="Previous and next"><a class="prev" href="DATASET-REPORT.html" rel="prev"><span>Previous</span>Dataset report</a><a class="next" href="RUNBOOK.html" rel="next"><span>Next</span>Train it yourself</a></nav>
+<footer class="dfoot">
+  <p><a href="../index.html">Intelligent Model Router (imr)</a>: the right Claude for every prompt.
+  Free and open source under Apache-2.0.</p>
+  <p>Made with ❤️ by <a href="https://github.com/sherwinvishesh">Sherwin Vishesh Jathanna</a>.
+  Copyright © 2026.</p>
+  <p class="links"><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a><a href="https://pypi.org/project/intelligent-model-router/">PyPI</a><a href="https://huggingface.co/sherwinvishesh/intelligent-model-router-engine">The model on Hugging Face</a><a href="https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset">The dataset</a><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CHANGELOG.md">Changelog</a></p>
+</footer>
+</main>
+<aside class="toc"><nav aria-label="On this page"><p class="side-title">On this page</p><ul class="toc-list"><li class="t2"><a href="#before-you-start">Before you start</a></li><li class="t2"><a href="#commands">Commands</a></li><li class="t2"><a href="#what-is-kept-and-why-a-rerun-is-always-safe">What is kept, and why a rerun is always safe</a></li><li class="t2"><a href="#label-rules">Label rules</a></li><li class="t2"><a href="#judge-settings">Judge settings</a></li></ul></nav></aside>
+</div>
+</body>
+</html>

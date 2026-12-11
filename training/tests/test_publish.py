@@ -281,3 +281,30 @@ def test_card_only_dry_run_writes_the_card_and_uploads_nothing(tmp_path):
         card_only=True, dry_run=True, out=out, ask=lambda q: pytest.fail("asked"), **stand_in(tmp_path)
     )
     assert not r["uploaded"] and "Dry run: nothing uploaded" in out.getvalue()
+
+
+def test_the_card_shows_what_routing_saves_the_files_and_a_citation(tmp_path):
+    report = tmp_path / "MODEL-REPORT.md"
+    report.write_text(REPORT_WITH_SECTIONS)
+    publish.publish(dry_run=True, out=io.StringIO(), **{**stand_in(tmp_path), "report": report})
+    text = (tmp_path / "models" / "run-1" / "final" / "README.md").read_text()
+    assert f'<a href="{publish.DOCS}">Docs</a>' in text[: text.index("## What it does")]
+    assert "| `balanced` (the default) | Haiku 20%, Sonnet 40%, Opus 30%, Fable 10% | 71% |" in text
+    assert "| `max-savings` | Haiku 60%, Sonnet 35%, Opus 5% | 24% |" in text
+    assert all(f"| `{name}` |" in text for name, _ in publish.REPO_FILES)
+    assert f"[website]({publish.DOCS}MODEL-REPORT.html)" in text
+    assert "@software{imr_model_2026," in text and "huggingface.co/<your-hf-name>/" in text
+    assert text.index("## Citation") < text.index('<div align="center">\n<br>')
+
+
+def test_the_profile_table_matches_the_library():
+    app = pytest.importorskip("intelligent_model_router.ui.app")
+    cards = {c["name"]: c for c in json.loads(app._builtin_cards())}
+    names = {"haiku": "Haiku", "sonnet": "Sonnet", "opus": "Opus", "fable": "Fable"}
+    assert [p[0] for p in publish.PROFILES] == ["balanced", "save-money", "max-savings", "best-quality"]
+    assert set(cards) == {p[0] for p in publish.PROFILES}
+    for name, _, spread, cost in publish.PROFILES:
+        tiers = ", ".join(f"{names[t['model']]} {t['share']:.0%}" for t in cards[name]["tiers"])
+        assert spread == tiers
+        shown = float(cost.rstrip("%"))
+        assert abs(shown - cards[name]["cost"] * 100) < 0.5, (name, cards[name]["cost"])

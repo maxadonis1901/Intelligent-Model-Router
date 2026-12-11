@@ -2,8 +2,9 @@
 
     python3 scripts/check_site.py website
 
-Fails when the page names a local file that does not exist, links to an #anchor that no element has,
-or breaks its own Content-Security-Policy (an inline script, a <style> element or a style="" attribute
+Checks every page, the docs under website/docs/ too. Fails when a page names a local file that does not
+exist, links to an #anchor that no element has (on itself or on the page it names), or breaks its own
+Content-Security-Policy (an inline script, a <style> element or a style="" attribute
 would be blocked in the browser). Also checks every url() in the CSS. Standard library only, so the
 Pages workflow can run it without installing anything.
 """
@@ -65,16 +66,27 @@ def local_target(value: str) -> str | None:
 
 def check(root: Path) -> list[str]:
     problems: list[str] = []
-    for html in sorted(root.glob("*.html")):
+    pages: dict[Path, Page] = {}
+    for html in sorted(root.rglob("*.html")):
         page = Page()
         page.feed(html.read_text(encoding="utf-8"))
-        problems += [f"{html.name}: {p}" for p in page.problems]
+        pages[html.resolve()] = page
+    for html, page in pages.items():
+        name = html.relative_to(root.resolve()).as_posix()
+        problems += [f"{name}: {p}" for p in page.problems]
         for where, value in page.refs:
             if value.startswith("#") and value != "#" and value[1:] not in page.ids:
-                problems.append(f"{html.name}: {where} links to {value}, which no element has")
+                problems.append(f"{name}: {where} links to {value}, which no element has")
             path = local_target(value)
-            if path and not (html.parent / path).resolve().is_file():
-                problems.append(f"{html.name}: {where} names {value}, which does not exist")
+            if not path:
+                continue
+            target = (html.parent / path).resolve()
+            if not target.is_file():
+                problems.append(f"{name}: {where} names {value}, which does not exist")
+                continue
+            anchor = urlsplit(value).fragment
+            if anchor and target in pages and anchor not in pages[target].ids:
+                problems.append(f"{name}: {where} links to {value}, which has no #{anchor}")
     for css in sorted(root.rglob("*.css")):
         for value in re.findall(r"url\(\s*['\"]?([^'\")]+)", css.read_text(encoding="utf-8")):
             path = local_target(value.strip())

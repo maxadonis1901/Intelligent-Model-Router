@@ -23,14 +23,18 @@ line and from Python.
 <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-FBB65C?style=flat-square" alt="macOS, Linux and Windows">
 <img src="https://img.shields.io/badge/scoring-100%25%20local-B9C8FF?style=flat-square" alt="Scoring runs locally">
 <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router#what-imr-can-and-cannot-do-on-your-machine"><img src="https://img.shields.io/badge/telemetry-none-9AE187?style=flat-square" alt="Telemetry: none"></a>
+<a href="https://huggingface.co/sherwinvishesh/intelligent-model-router-engine"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-IMR--MODEL-FBB65C?style=flat-square" alt="IMR-MODEL on Hugging Face"></a>
 
 **[Website](https://sherwinvishesh.github.io/Intelligent-Model-Router/)** ·
+**[Docs](https://sherwinvishesh.github.io/Intelligent-Model-Router/docs/)** ·
 **[Start in a minute](https://github.com/sherwinvishesh/Intelligent-Model-Router#start-in-a-minute)** ·
 **[Guide](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/GUIDE.md)** ·
 **[Claude Code](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CLAUDE-CODE.md)** ·
 **[Commands](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CLI.md)** ·
 **[Settings](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CONFIG.md)** ·
 **[Model report](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/MODEL-REPORT.md)** ·
+**[Model on Hugging Face](https://huggingface.co/sherwinvishesh/intelligent-model-router-engine)** ·
+**[Dataset](https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset)** ·
 **[Contributing](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CONTRIBUTING.md)**
 
 </div>
@@ -362,7 +366,7 @@ sh scripts/check.sh        # every lint and test suite, in order
 
 `scripts/check.sh` runs ruff and the tests for the library, the training code and the scripts, and
 checks that the website links only to files that exist and breaks none of its own CSP. The latest
-full run passed 874 library tests and 635 training tests.
+full run passed 874 library tests and 637 training tests.
 
 <details>
 <summary><b>Project structure</b></summary>
@@ -458,7 +462,13 @@ where they are.
 
 ## More
 
-- [The website](https://sherwinvishesh.github.io/Intelligent-Model-Router/): an overview.
+- [The website](https://sherwinvishesh.github.io/Intelligent-Model-Router/): an overview, and
+  [the docs](https://sherwinvishesh.github.io/Intelligent-Model-Router/docs/), every page below in one
+  place.
+- [IMR-MODEL on Hugging Face](https://huggingface.co/sherwinvishesh/intelligent-model-router-engine):
+  the scoring model, its card and its test results.
+- [The dataset on Hugging Face](https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset):
+  33,410 prompts with both judges' labels.
 - [Claude Code](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CLAUDE-CODE.md): start, what you see, modes, the proxy, troubleshooting.
 - [Settings](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CONFIG.md): profiles, tiers, types, rules, fallbacks, every setting and environment
   variable.
@@ -479,7 +489,9 @@ follows the [code of conduct](https://github.com/sherwinvishesh/Intelligent-Mode
 ## License
 
 The code and the scoring model are both Apache-2.0 ([LICENSE](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/LICENSE), [NOTICE](https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/NOTICE)); the model is
-published on Hugging Face.
+published on [Hugging Face](https://huggingface.co/sherwinvishesh/intelligent-model-router-engine). The
+[dataset](https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset) is
+CC BY-SA 4.0, and each row keeps its source's licence and credit.
 
 <div align="center">
 <br>

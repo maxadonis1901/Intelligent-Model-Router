@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The library idea: imr docs</title>
+<meta name="description" content="The idea behind the library, written before it was built, and how it compares.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/work-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body class="docs">
+<a class="skip" href="#doc">Skip to the doc</a>
+<header class="top">
+  <a class="mark" href="../index.html">imr</a>
+  <span class="docs-tag">Docs</span>
+  <nav aria-label="Site">
+    <a href="index.html">Docs</a>
+    <a class="opt" href="../index.html#demo">Demo</a>
+    <a class="opt" href="../index.html#install">Install</a>
+    <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+<aside class="side">
+<nav class="side-nav" aria-label="All docs"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html" aria-current="page">The library idea</a></li></ul></nav>
+</aside>
+<main class="main" id="doc">
+<details class="menu"><summary>All docs</summary><nav class="side-nav" aria-label="All docs, folded"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html" aria-current="page">The library idea</a></li></ul></nav></details>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="index.html">Docs</a></li><li>The project</li><li aria-current="page">The library idea</li></ol></nav>
+<article class="doc">
+<h1 id="the-router-libraries-the-idea-the-competition-and-how-to-be-clearly-better">The router libraries: the idea, the competition, and how to be clearly better</h1>
+<p class="doc-meta"><span>The project</span><span>7 min read</span><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/LIBRARY-IDEA.md">Edit on GitHub</a></p><details class="toc-inline"><summary>On this page</summary><ul class="toc-list"><li class="t2"><a href="#the-one-line-pitch">The one-line pitch</a></li><li class="t2"><a href="#what-exists-today">What exists today</a></li><li class="t2"><a href="#six-gaps-none-of-them-closes">Six gaps none of them closes</a></li><li class="t2"><a href="#what-we-build">What we build</a></li><li class="t3"><a href="#the-core-python-first-npm-the-same-by-test-vectors">The core (Python first, npm the same by test vectors)</a></li><li class="t3"><a href="#what-makes-it-better-than-the-field">What makes it better than the field</a></li><li class="t2"><a href="#claude-code-what-is-possible-and-what-is-not">Claude Code: what is possible and what is not</a></li><li class="t2"><a href="#risks-and-how-each-is-handled">Risks and how each is handled</a></li><li class="t2"><a href="#open-questions-for-later">Open questions for later</a></li></ul></details>
+<p>Status: the idea as written before the library was built, kept as a record. What shipped is in
+<code>README.md</code>, and what is still to come is in <code>docs/ROADMAP.md</code>. Some names here changed on the way:
+shadow mode, for example, is <code>imr setup --mode shadow</code>, not an <code>imr shadow</code> command.</p>
+<h2 id="the-one-line-pitch">The one-line pitch</h2>
+<p>A router that runs on your machine, reads each prompt like a person would, and sends it to the
+cheapest model that will do it well. It proves its choices on your own traffic before it changes
+anything, and it never breaks your prompt cache.</p>
+<h2 id="what-exists-today">What exists today</h2>
+<p>Read in December 2026. Download and star counts are as shown on the pages then.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Router</th>
+<th>How it decides</th>
+<th>Where it runs</th>
+<th>What it lacks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>switch-ai</code> (npm)</td>
+<td>Keywords and prompt length, as a proxy</td>
+<td>Local</td>
+<td>Understanding: &quot;fix the typo&quot; and &quot;fix the race&quot; look alike. About 31 downloads a week.</td>
+</tr>
+<tr>
+<td>claude-code-router (about 38k stars) and its forks such as <code>ccr</code></td>
+<td>Rules the user writes: background tasks, long context, &quot;think&quot; mode, web search</td>
+<td>Local proxy for Claude Code</td>
+<td>Any reading of the prompt itself; the rules route by situation, not by difficulty.</td>
+</tr>
+<tr>
+<td>RouteLLM (LMSYS)</td>
+<td>A learned strong-or-weak choice, trained on Chatbot Arena preferences</td>
+<td>Local</td>
+<td>A task type, more than two models, a score that means anything in between.</td>
+</tr>
+<tr>
+<td>NVIDIA prompt task and complexity classifier</td>
+<td>DeBERTa: task type and several complexity measures</td>
+<td>Local</td>
+<td>A router around it; complexity is raw and bunched, not spread over the scale.</td>
+</tr>
+<tr>
+<td>Arch-Router (Katanemo)</td>
+<td>A 1.5B model matches the prompt to routes the user describes in words</td>
+<td>Local or their gateway</td>
+<td>A notion of difficulty: it routes by topic and action, not by how hard.</td>
+</tr>
+<tr>
+<td>semantic-router (Aurelio)</td>
+<td>Embedding similarity to example sentences per route</td>
+<td>Local</td>
+<td>Difficulty; each route needs hand-written examples.</td>
+</tr>
+<tr>
+<td>LiteLLM auto routing</td>
+<td>semantic-router inside the LiteLLM proxy</td>
+<td>Self-hosted proxy</td>
+<td>Same as semantic-router.</td>
+</tr>
+<tr>
+<td>OpenRouter Auto</td>
+<td>Not Diamond's router picks among OpenRouter's models</td>
+<td>Hosted</td>
+<td>Privacy (the prompt goes to a third party), control, a local option.</td>
+</tr>
+<tr>
+<td>Not Diamond</td>
+<td>A trained router, also custom-trained on your data</td>
+<td>Hosted</td>
+<td>The same; paid.</td>
+</tr>
+<tr>
+<td>Requesty</td>
+<td>A gateway with smart routing and fallbacks</td>
+<td>Hosted</td>
+<td>The same.</td>
+</tr>
+<tr>
+<td>GitHub Copilot &quot;Auto&quot;, Cursor &quot;Auto&quot;</td>
+<td>The vendor picks a model</td>
+<td>Inside the product</td>
+<td>Any say in the matter, or a view of why.</td>
+</tr>
+<tr>
+<td>Weave Router, NadirClaw, <code>@metaharness/router</code></td>
+<td>Small newer projects found in the search</td>
+<td>Mixed</td>
+<td>Not studied in depth; none showed a published evaluation.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="six-gaps-none-of-them-closes">Six gaps none of them closes</h2>
+<ol>
+<li><strong>No understanding, or no difficulty.</strong> Rule and keyword routers do not read the prompt. Learned
+ones read it for topic (Arch-Router, semantic-router) or give a two-way choice (RouteLLM).
+None gives a type and a difficulty together.</li>
+<li><strong>Scores that mean nothing.</strong> A threshold of 0.6 on a raw classifier score says nothing about how
+much traffic goes where. Ours is flat by construction: 0.8 means &quot;harder than 80% of a balanced mix
+of prompts&quot;, so a threshold is a share of traffic you can reason about.</li>
+<li><strong>No proof.</strong> None of those read publishes how its choices track real difficulty or what routing
+costs in quality. Our model report does both, against prompt length and random, on questions the
+model never saw.</li>
+<li><strong>Blind to the conversation.</strong> Each prompt is routed on its own. A follow-up (&quot;now add tests&quot;) is
+scored as trivial although it continues hard work; a tool turn gets routed at all.</li>
+<li><strong>Blind to the cache.</strong> Switching model mid-conversation throws away the prompt cache, which is
+kept per model. None of them weighs that cost.</li>
+<li><strong>Hosted or nothing.</strong> The routers that learn from data mostly need your prompts on their servers.</li>
+</ol>
+<h2 id="what-we-build">What we build</h2>
+<h3 id="the-core-python-first-npm-the-same-by-test-vectors">The core (Python first, npm the same by test vectors)</h3>
+<ul>
+<li><strong>Local, small, fast.</strong> The ONNX model, quantised; no PyTorch; no network after the first download;
+no prompt ever leaves the machine. Target: under 30 ms a prompt on a laptop CPU for the quantised
+model (to be measured, not promised).</li>
+<li><strong>One answer, explained.</strong> <code>route()</code> returns the type, the flat complexity, the band, the chosen
+model and the reason in words (&quot;debugging, 0.71 hard: above your 0.65 line for sonnet&quot;).</li>
+<li><strong>Thresholds as traffic shares.</strong> Because the score is flat, <code>init</code> can ask &quot;what share of your
+prompts should go to the cheap model?&quot; and set the line from the answer.</li>
+</ul>
+<h3 id="what-makes-it-better-than-the-field">What makes it better than the field</h3>
+<ol>
+<li><strong>Conversation-aware.</strong> A session keeps its model unless a new prompt is clearly harder (a step up
+is allowed, a step down waits for a new task). Short follow-ups inherit the session's level. Tool
+results and tool-call turns are never routed.</li>
+<li><strong>Cache-aware switching.</strong> Before a switch in a long conversation it compares what the cache saves
+with what the cheaper model saves. Moving the whole context to a new model costs about 1.25 times
+its input price once (a cache write), against a tenth of the old model's price (a cache read). A
+step down mid-conversation pays only when the cheaper model's input price is under about 8% of the
+current one's (1.25 x p_small &lt; 0.1 x p_big). The router does the arithmetic with the real token
+count and says when it holds back.</li>
+<li><strong>Shadow mode first.</strong> <code>imr shadow</code> routes your real traffic for a week without changing anything
+and then reports: the share each model would have got, the money it would have saved, and the
+prompts it would have sent down, to read. You switch it on only after reading that.</li>
+<li><strong>Your own evaluation in one command.</strong> <code>imr test my-prompts.jsonl</code> shows the spread, the share per
+model and the cheapest-routed examples. With outcomes attached (pass or fail, thumbs), it draws the
+same cost-against-quality curve as our model report, on your data.</li>
+<li><strong>Escalation on failure.</strong> Optional signals push the next turn one tier up: a failing test run in
+an agent loop, the user saying it is wrong, a refusal. Never down.</li>
+<li><strong>Thinking-aware.</strong> A turn that needs extended thinking stays on a model that supports it; thinking
+blocks are never sent to a model that cannot take them.</li>
+<li><strong>Per-type settings are opt-in.</strong> Simple mode is complexity lines only. Types add &quot;security always
+goes to the best model&quot; without touching the rest.</li>
+<li><strong>Budgets.</strong> A daily or monthly spend line after which the router moves its lines down, with a
+report of what that changed.</li>
+<li><strong>Honest uncertainty.</strong> Where the type confidence is low, the configured <code>unsure</code> action applies.
+The model gives a calibrated type confidence; a complexity confidence would need a second output
+or an ensemble, and is listed as open below.</li>
+<li><strong>Long prompts said plainly.</strong> When a prompt is longer than the model reads, the answer says <code>cut</code>,
+and a config line can send cut prompts one tier up.</li>
+<li><strong>Explain any decision afterwards.</strong> Every decision is logged locally (score, model, reason, no
+prompt text unless asked), so <code>imr why &lt;id&gt;</code> answers &quot;why did this go to Haiku?&quot;.</li>
+<li><strong>Stable contract for other programs.</strong> <code>route --json</code> from stdin, a local HTTP server, an MCP
+server; the same answers from Python and npm, proven by shared test vectors.</li>
+<li><strong>Adapters where people already are.</strong> An OpenAI-compatible and Anthropic-compatible local proxy
+(point <code>ANTHROPIC_BASE_URL</code> or <code>OPENAI_BASE_URL</code> at it), a LiteLLM router plug-in, middleware for
+the Vercel AI SDK, and a LangChain runnable.</li>
+<li><strong>Savings report.</strong> A weekly summary from the local log: prompts per model, estimated spend
+against &quot;everything on the best model&quot;, and the ten most expensive decisions to check.</li>
+<li><strong>Model-agnostic.</strong> The model knows nothing about providers. Model names, prices and context
+sizes live in config, with presets that are easy to update when new models ship.</li>
+</ol>
+<h2 id="claude-code-what-is-possible-and-what-is-not">Claude Code: what is possible and what is not</h2>
+<p>Checked against the Claude Code documentation in December 2026.</p>
+<ul>
+<li><strong>No hook can change the model of the current turn.</strong> A <code>UserPromptSubmit</code> hook can read the
+prompt and add context, so it can <em>suggest</em> (<code>this looks expert-level: /model opus</code>) but not switch.</li>
+<li><strong>A launcher can.</strong> <code>imr run &quot;&lt;prompt&gt;&quot;</code> scores the first prompt and starts <code>claude --model ...</code>.
+One model per session keeps the cache, at the cost of judging the session by its first prompt.</li>
+<li><strong>Subagents can.</strong> A subagent's model is set in its definition, so per-tier subagents let the main
+session hand a self-contained task to the right tier. A skill tells Claude when to do that.</li>
+<li><strong>The Agent SDK can.</strong> A program built on the SDK can change the model between turns; the router
+plugs in there with cache-aware switching.</li>
+<li><strong>A gateway can.</strong> The local proxy above, set as Claude Code's base URL, chooses per request. It must
+respect the cache arithmetic and never split one turn's tool calls across models.</li>
+</ul>
+<h2 id="risks-and-how-each-is-handled">Risks and how each is handled</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Risk</th>
+<th>Handling</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Losing the prompt cache costs more than routing saves</td>
+<td>Cache-aware switching; sessions are sticky by default</td>
+</tr>
+<tr>
+<td>Follow-ups (&quot;continue&quot;, &quot;fix it&quot;) scored as trivial</td>
+<td>Inherit the session's level unless clearly harder</td>
+</tr>
+<tr>
+<td>Tool turns and thinking blocks routed wrongly</td>
+<td>Never routed; thinking stays on a thinking model</td>
+</tr>
+<tr>
+<td>Privacy</td>
+<td>Local by default; the log keeps scores, not text, unless asked</td>
+</tr>
+<tr>
+<td>The score is wrong on someone's traffic</td>
+<td>Shadow mode, <code>imr test</code>, escalation on failure</td>
+</tr>
+<tr>
+<td>Model names and prices go stale</td>
+<td>Config and presets, never in the model</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="open-questions-for-later">Open questions for later</h2>
+<ul>
+<li>A complexity confidence (an ensemble of the last layers, or a second head).</li>
+<li>Learning from a user's outcomes without sending them anywhere: a small local adjustment on top of
+the flat score.</li>
+<li>Whether quantisation keeps the order: the parity tests compare the quantised and full models'
+ranks, not only their answers.</li>
+</ul>
+</article>
+<nav class="pager" aria-label="Previous and next"><a class="prev" href="EXPERIMENT-LOG.html" rel="prev"><span>Previous</span>Experiment log</a><span></span></nav>
+<footer class="dfoot">
+  <p><a href="../index.html">Intelligent Model Router (imr)</a>: the right Claude for every prompt.
+  Free and open source under Apache-2.0.</p>
+  <p>Made with ❤️ by <a href="https://github.com/sherwinvishesh">Sherwin Vishesh Jathanna</a>.
+  Copyright © 2026.</p>
+  <p class="links"><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a><a href="https://pypi.org/project/intelligent-model-router/">PyPI</a><a href="https://huggingface.co/sherwinvishesh/intelligent-model-router-engine">The model on Hugging Face</a><a href="https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset">The dataset</a><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CHANGELOG.md">Changelog</a></p>
+</footer>
+</main>
+<aside class="toc"><nav aria-label="On this page"><p class="side-title">On this page</p><ul class="toc-list"><li class="t2"><a href="#the-one-line-pitch">The one-line pitch</a></li><li class="t2"><a href="#what-exists-today">What exists today</a></li><li class="t2"><a href="#six-gaps-none-of-them-closes">Six gaps none of them closes</a></li><li class="t2"><a href="#what-we-build">What we build</a></li><li class="t3"><a href="#the-core-python-first-npm-the-same-by-test-vectors">The core (Python first, npm the same by test vectors)</a></li><li class="t3"><a href="#what-makes-it-better-than-the-field">What makes it better than the field</a></li><li class="t2"><a href="#claude-code-what-is-possible-and-what-is-not">Claude Code: what is possible and what is not</a></li><li class="t2"><a href="#risks-and-how-each-is-handled">Risks and how each is handled</a></li><li class="t2"><a href="#open-questions-for-later">Open questions for later</a></li></ul></nav></aside>
+</div>
+</body>
+</html>

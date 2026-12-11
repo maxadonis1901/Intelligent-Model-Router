@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Prompt types: imr docs</title>
+<meta name="description" content="The 24 kinds of prompt the model tells apart, and how to send one kind to one model.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/work-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body class="docs">
+<a class="skip" href="#doc">Skip to the doc</a>
+<header class="top">
+  <a class="mark" href="../index.html">imr</a>
+  <span class="docs-tag">Docs</span>
+  <nav aria-label="Site">
+    <a href="index.html">Docs</a>
+    <a class="opt" href="../index.html#demo">Demo</a>
+    <a class="opt" href="../index.html#install">Install</a>
+    <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+<aside class="side">
+<nav class="side-nav" aria-label="All docs"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html" aria-current="page">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav>
+</aside>
+<main class="main" id="doc">
+<details class="menu"><summary>All docs</summary><nav class="side-nav" aria-label="All docs, folded"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html" aria-current="page">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav></details>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="index.html">Docs</a></li><li>Reference</li><li aria-current="page">Prompt types</li></ol></nav>
+<article class="doc">
+<h1 id="prompt-types">Prompt types</h1>
+<p class="doc-meta"><span>Reference</span><span>3 min read</span><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/TYPES.md">Edit on GitHub</a></p><details class="toc-inline"><summary>On this page</summary><ul class="toc-list"><li class="t2"><a href="#how-sure-it-is">How sure it is</a></li><li class="t2"><a href="#the-24-types">The 24 types</a></li></ul></details>
+<p>Besides how hard a prompt is, the model says what kind of prompt it is: one of the 24 types below.
+On its own a type changes nothing; prompts follow the tiers whatever their type. A type matters when
+you, or your profile, set something for it:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr types                                     <span class="cm"># each type and what is set for it</span>
+imr types set security --min opus             <span class="cm"># never below Opus</span>
+imr types set conversation haiku              <span class="cm"># always Haiku</span>
+imr types set writing_editing --max sonnet    <span class="cm"># never above Sonnet</span>
+imr tiers set --type debugging &#x27;sonnet 50%, opus 50%&#x27;
+</code></pre></div>
+<p>The profiles set a few: Best quality keeps <code>security</code> and <code>architecture_planning</code> at Opus or above,
+and Balanced keeps <code>security</code> at Sonnet or above. <code>imr types</code> shows what is in use. See
+<a href="CONFIG.html#types">Settings</a> for how a type's setting combines with rules and the tiers.</p>
+<h2 id="how-sure-it-is">How sure it is</h2>
+<p>A type's setting is used only when the model is at least <code>type_min_confidence</code> sure of the type (0.6
+by default). Otherwise the prompt follows the tiers as if no type were set, so a doubtful guess never
+overrides a clear complexity score.</p>
+<p>On 1,378 test prompts it never saw, the model gives the type both labelling judges gave 90.9% of the
+time; at 0.6 or more (94% of prompts) it is right 93.1% of the time. Its mistakes are mostly between
+neighbours, such as <code>debugging</code> read as <code>code_explain_review</code> or <code>backend_logic</code>, which rarely
+changes the model a prompt goes to. The full figures are in the
+<a href="MODEL-REPORT.html#3-type">model report</a>.</p>
+<p><code>imr route &quot;…&quot;</code> and <code>imr why</code> show the type and how sure the model was:</p>
+<div class="code"><pre><code>haiku  (claude-haiku-5-5, effort medium)
+  agent tool use 97% sure · trivial 0.01
+  why agent tool use, 0.01 trivial: up to your 0.20 line, so haiku
+</code></pre></div>
+<h2 id="the-24-types">The 24 types</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Type</th>
+<th>What it covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>frontend_ui</code></td>
+<td>UI components, styling, layout, accessibility, front-end frameworks</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>backend_logic</code></td>
+<td>APIs, services, business logic, algorithms in application code</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>debugging</code></td>
+<td>Finding and fixing a fault: errors, crashes, wrong output, failing tests</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>testing</code></td>
+<td>Writing or designing tests, test strategy, mocking, test tooling</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>devops_shell</code></td>
+<td>Shell, CI, containers, cloud infrastructure, deployment, sysadmin</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>data_sql</code></td>
+<td>SQL, databases, data pipelines, spreadsheets, data wrangling</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>ml_data_science</code></td>
+<td>Machine learning, model training and evaluation, data science, prompting models</td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>security</code></td>
+<td>Vulnerabilities, authentication, cryptography, hardening, threat analysis</td>
+</tr>
+<tr>
+<td>9</td>
+<td><code>architecture_planning</code></td>
+<td>System design, technical plans, trade-offs, refactor strategy</td>
+</tr>
+<tr>
+<td>10</td>
+<td><code>code_explain_review</code></td>
+<td>Explaining, reviewing or documenting existing code</td>
+</tr>
+<tr>
+<td>11</td>
+<td><code>math_quant</code></td>
+<td>Mathematics, statistics, calculations, quantitative problems</td>
+</tr>
+<tr>
+<td>12</td>
+<td><code>reasoning</code></td>
+<td>Logic puzzles and multi-step reasoning outside math</td>
+</tr>
+<tr>
+<td>13</td>
+<td><code>science_engineering</code></td>
+<td>Physics, chemistry, biology, earth science, engineering questions</td>
+</tr>
+<tr>
+<td>14</td>
+<td><code>medical_health</code></td>
+<td>Medicine, health, symptoms, treatments, clinical questions</td>
+</tr>
+<tr>
+<td>15</td>
+<td><code>law_finance</code></td>
+<td>Law, regulation, contracts, personal finance, economics, accounting</td>
+</tr>
+<tr>
+<td>16</td>
+<td><code>general_knowledge</code></td>
+<td>Factual questions on history, geography, culture, everyday topics</td>
+</tr>
+<tr>
+<td>17</td>
+<td><code>writing_editing</code></td>
+<td>Drafting, rewriting, proofreading, emails, essays, documents</td>
+</tr>
+<tr>
+<td>18</td>
+<td><code>summarization</code></td>
+<td>Condensing a given text, meeting or document into a summary</td>
+</tr>
+<tr>
+<td>19</td>
+<td><code>translation</code></td>
+<td>Translating text between languages</td>
+</tr>
+<tr>
+<td>20</td>
+<td><code>extraction_classification</code></td>
+<td>Pulling fields or entities out of text, tagging, classifying, sentiment</td>
+</tr>
+<tr>
+<td>21</td>
+<td><code>creative</code></td>
+<td>Fiction, poetry, worldbuilding, brainstorming ideas</td>
+</tr>
+<tr>
+<td>22</td>
+<td><code>agent_tool_use</code></td>
+<td>Tool or API calls, multi-step agent actions, automation commands</td>
+</tr>
+<tr>
+<td>23</td>
+<td><code>conversation</code></td>
+<td>Chat, advice, small talk, short follow-up messages</td>
+</tr>
+<tr>
+<td>24</td>
+<td><code>other</code></td>
+<td>Only when no type above fits even loosely</td>
+</tr>
+</tbody>
+</table></div>
+<p>The names are fixed: settings files, the log and <code>imr route --json</code> use them as written here.</p>
+</article>
+<nav class="pager" aria-label="Previous and next"><a class="prev" href="CONFIG.html" rel="prev"><span>Previous</span>Settings</a><a class="next" href="MODEL-REPORT.html" rel="next"><span>Next</span>Model report</a></nav>
+<footer class="dfoot">
+  <p><a href="../index.html">Intelligent Model Router (imr)</a>: the right Claude for every prompt.
+  Free and open source under Apache-2.0.</p>
+  <p>Made with ❤️ by <a href="https://github.com/sherwinvishesh">Sherwin Vishesh Jathanna</a>.
+  Copyright © 2026.</p>
+  <p class="links"><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a><a href="https://pypi.org/project/intelligent-model-router/">PyPI</a><a href="https://huggingface.co/sherwinvishesh/intelligent-model-router-engine">The model on Hugging Face</a><a href="https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset">The dataset</a><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CHANGELOG.md">Changelog</a></p>
+</footer>
+</main>
+<aside class="toc"><nav aria-label="On this page"><p class="side-title">On this page</p><ul class="toc-list"><li class="t2"><a href="#how-sure-it-is">How sure it is</a></li><li class="t2"><a href="#the-24-types">The 24 types</a></li></ul></nav></aside>
+</div>
+</body>
+</html>

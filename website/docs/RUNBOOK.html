@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Train it yourself: imr docs</title>
+<meta name="description" content="Label, train and publish the model yourself, step by step.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/work-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body class="docs">
+<a class="skip" href="#doc">Skip to the doc</a>
+<header class="top">
+  <a class="mark" href="../index.html">imr</a>
+  <span class="docs-tag">Docs</span>
+  <nav aria-label="Site">
+    <a href="index.html">Docs</a>
+    <a class="opt" href="../index.html#demo">Demo</a>
+    <a class="opt" href="../index.html#install">Install</a>
+    <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+<aside class="side">
+<nav class="side-nav" aria-label="All docs"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html" aria-current="page">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav>
+</aside>
+<main class="main" id="doc">
+<details class="menu"><summary>All docs</summary><nav class="side-nav" aria-label="All docs, folded"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html" aria-current="page">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav></details>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="index.html">Docs</a></li><li>The model</li><li aria-current="page">Train it yourself</li></ol></nav>
+<article class="doc">
+<h1 id="runbook-label-train-upload-try-the-proxy">Runbook: label, train, upload, try the proxy</h1>
+<p class="doc-meta"><span>The model</span><span>10 min read</span><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/RUNBOOK.md">Edit on GitHub</a></p><details class="toc-inline"><summary>On this page</summary><ul class="toc-list"><li class="t2"><a href="#1-is-everything-ready-this-laptop">1. Is everything ready? (this laptop)</a></li><li class="t2"><a href="#2-choose-the-judge-prompt-start_bakeoffsh-once">2. Choose the judge prompt: <code>./start_bakeoff.sh</code> (once)</a></li><li class="t2"><a href="#3-label-every-question-start_labelingsh">3. Label every question: <code>./start_labeling.sh</code></a></li><li class="t2"><a href="#4-the-final-labels-finalize_labelingsh">4. The final labels: <code>./finalize_labeling.sh</code></a></li><li class="t3"><a href="#money">Money</a></li><li class="t2"><a href="#5-the-check-the-macbook-pro-m4-max">5. The check (the MacBook Pro M4 Max)</a></li><li class="t2"><a href="#6-train-the-m4-max">6. Train (the M4 Max)</a></li><li class="t2"><a href="#7-upload-to-hugging-face-the-m4-max">7. Upload to Hugging Face (the M4 Max)</a></li><li class="t2"><a href="#8-try-the-proxy-with-claude-code-test_proxysh-this-laptop">8. Try the proxy with Claude Code: <code>./test_proxy.sh</code> (this laptop)</a></li><li class="t2"><a href="#9-use-it-every-day-the-imr-command-any-machine">9. Use it every day: the <code>imr</code> command (any machine)</a></li><li class="t2"><a href="#10-release-to-pypi-the-owner-once-per-release">10. Release to PyPI (the owner, once per release)</a></li></ul></details>
+<p>Eight commands, all run by the owner, in this order. Each is safe to stop (Ctrl-C, shutdown, lost
+network) and is continued by running the same command again. Keys live in <code>.env</code> only; never paste
+them anywhere else.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Command</th>
+<th>Where</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>./test_labeling.sh</code></td>
+<td>this laptop</td>
+<td>under a cent</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>./start_bakeoff.sh</code></td>
+<td>this laptop</td>
+<td>paid as used, once, about an hour or two</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>./start_labeling.sh</code></td>
+<td>this laptop</td>
+<td>paid as used (no cap); the time left is printed as it goes</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>./finalize_labeling.sh</code></td>
+<td>this laptop</td>
+<td>free</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>./start_training.sh check</code></td>
+<td>the M4 Max</td>
+<td>free, about 10 minutes</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>./start_training.sh</code></td>
+<td>the M4 Max</td>
+<td>free, hours (the check prints the figure)</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>./publish_model.sh</code></td>
+<td>the M4 Max</td>
+<td>free</td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>./test_proxy.sh</code></td>
+<td>this laptop</td>
+<td>nothing extra on a subscription; a few cents on an API key</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="1-is-everything-ready-this-laptop">1. Is everything ready? (this laptop)</h2>
+<p>Needs <code>ANTHROPIC_API_KEY</code> and <code>OPENAI_API_KEY</code> in <code>.env</code>.</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>./setup.sh --label          <span class="cm"># once, if .venv does not exist yet</span>
+./test_labeling.sh          <span class="cm"># one short question to each judge; under a cent</span>
+</code></pre></div>
+<p>It prints one line per provider: <code>OK</code> with the model and its answer, or <code>FAIL</code> with the reason (a
+wrong key, no access to the model, no credits, no network, a reply it cannot read). Fix any FAIL and
+run it again. Nothing is labelled.</p>
+<h2 id="2-choose-the-judge-prompt-start_bakeoffsh-once">2. Choose the judge prompt: <code>./start_bakeoff.sh</code> (once)</h2>
+<p>Three versions of the judge prompt (v3, v4, v4r) and both judges label the same 600 prompts: 150 of
+ours, 300 exam questions whose real difficulty is known (how many of 112 models got each wrong), 150
+GitHub issues with people's time-to-fix ratings. 100 are asked twice to measure repeatability. A
+rule fixed before the run picks the winner. <code>docs/BAKEOFF-REPORT.md</code> starts with GO or NO-GO.</p>
+<ul>
+<li><strong>GO:</strong> the winner is written into <code>project.json</code>. Next: <code>./start_labeling.sh</code>.</li>
+<li><strong>NO-GO:</strong> it stops (exit 11) and spends nothing more. Bring the report to the agent.</li>
+</ul>
+<p>Run again after a lock, it says so and does nothing. <code>./start_bakeoff.sh status</code> shows where it
+stands, free.</p>
+<h2 id="3-label-every-question-start_labelingsh">3. Label every question: <code>./start_labeling.sh</code></h2>
+<div class="code"><div class="code-head">Shell</div><pre><code>./start_labeling.sh          <span class="cm"># asks nothing; rerun it whenever it stops</span>
+./start_labeling.sh status   <span class="cm"># where it stands and what it has spent, free; any time, another terminal</span>
+</code></pre></div>
+<p>Every question (33,414) goes to both judges at the same time through the normal API, one question
+after another. The answers are saved every 25 questions and again whenever it stops, with a line:
+<code>[14:02:11] 1250 of 33414 questions done, spent $X so far (Claude $A, OpenAI $B), about 9.5 h left</code>.
+An answer that cannot be read is asked once more; a second unreadable one marks that question failed
+for that judge. Keep the laptop on and plugged in; it is kept awake while the script runs.</p>
+<p>If it stops, it says why in a <code>STOPPED:</code> line. Do what it says, then run <code>./start_labeling.sh</code> again:
+it reads what is saved and asks only the questions still open. Ctrl-C and every stop above save
+first, so nothing is paid twice. Only a power cut or a killed process can lose the answers since the
+last save (at most 24 questions), which are then asked again.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Exit</th>
+<th>Why</th>
+<th>Do this</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4</td>
+<td>A provider did not answer for about an hour (tried again every 5 minutes first)</td>
+<td>Check the internet, rerun</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Out of credits at the provider it names</td>
+<td>Top up that account, rerun</td>
+</tr>
+<tr>
+<td>8</td>
+<td>No judge prompt is locked yet</td>
+<td><code>./start_bakeoff.sh</code> first</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Bake-off only: NO-GO, no judge prompt is good enough</td>
+<td>Bring <code>docs/BAKEOFF-REPORT.md</code> to the agent</td>
+</tr>
+<tr>
+<td>12</td>
+<td>The provider refused the key, the account's access or the model</td>
+<td>Fix <code>.env</code> or the account, <code>./test_labeling.sh</code>, rerun</td>
+</tr>
+<tr>
+<td>130</td>
+<td>You pressed Ctrl-C</td>
+<td>Rerun when ready</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Anything else</td>
+<td>Read the message above it; bring it to the agent</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="4-the-final-labels-finalize_labelingsh">4. The final labels: <code>./finalize_labeling.sh</code></h2>
+<p>It refuses until every question has a final answer from both judges. Then it writes
+<code>dataset/labels.jsonl</code> (every question, both judges' raw answers, the final complexity) and
+<code>docs/LABEL-REPORT.md</code>. The report's first line is <strong>Spread: PASS</strong> or <strong>FAIL</strong>: every band must hold
+15% to 25% of the balanced prompts. On PASS it commits the labels, both reports and <code>project.json</code>,
+and pushes. A FAIL stops and is never pushed. Below the first line: each judge's raw scores and the
+final ones as bar charts, judge agreement, and five example prompts per band to read. Rows where the
+judges gave different types teach complexity only.</p>
+<h3 id="money">Money</h3>
+<p>There is no spend cap (owner, 2026-12-05): every question is sent and nothing is estimated first.
+The progress line says what each judge has cost so far, read from the usage the providers report.
+The normal API costs about twice the batch price the earlier design used (owner's choice, 2026-12-05).
+An empty account stops the run cleanly (exit 6): top up and rerun. Old <code>*_BUDGET_USD</code> lines in <code>.env</code>
+are ignored and can be deleted.</p>
+<ul>
+<li>If OpenAI costs more than expected: stop it, put <code>OPENAI_REASONING_EFFORT=minimal</code> in <code>.env</code> and
+rerun. Questions already answered keep their answers.</li>
+</ul>
+<h2 id="5-the-check-the-macbook-pro-m4-max">5. The check (the MacBook Pro M4 Max)</h2>
+<div class="code"><div class="code-head">Shell</div><pre><code>git clone https://github.com/sherwinvishesh/Intelligent-Model-Router.git
+cd Intelligent-Model-Router
+./setup.sh                  <span class="cm"># .venv with the training tools; says whether the Apple GPU is seen</span>
+./start_training.sh check   <span class="cm"># about 10 minutes</span>
+</code></pre></div>
+<p>It trains 200 prompts, stops halfway, resumes in a fresh process, saves the model, loads it the way
+users will, scores 100 test prompts and prints how long the real run will take. The real run refuses
+to start until the check has passed on this machine with the same settings.</p>
+<h2 id="6-train-the-m4-max">6. Train (the M4 Max)</h2>
+<div class="code"><div class="code-head">Shell</div><pre><code>./start_training.sh         <span class="cm"># baselines, training data, fine-tune, test results, model report</span>
+</code></pre></div>
+<ul>
+<li>The first run downloads the pinned base model (about 0.8 GB). Keep the Mac plugged in; it is kept
+awake while training.</li>
+<li>With 48 GB or more memory: 8 prompt-question pairs per step x 8 steps per update, gradient
+checkpointing off; otherwise 4 x 16 with it on. Override with <code>IMR_MICRO_BATCH</code>, <code>IMR_GRAD_ACCUM</code>,
+<code>IMR_CHECKPOINTING=1</code>, <code>IMR_EPOCHS</code> (default 3; <code>IMR_EPOCHS=2</code> is quicker). Changing them needs a
+new <code>IMR_RUN=run-2</code> and its own check.</li>
+<li>The first 5% of updates warm up. After each epoch the validation prompts are scored and the bar
+chart of the model's scores is printed; the best epoch becomes the final model. State is saved
+every 100 updates and at each epoch end; rerun <code>./start_training.sh</code> to continue.</li>
+<li>After the first 20 updates it prints the speed and the expected finish time.</li>
+<li>At the end it fits the output map (the model's scores stretched to an even spread on the
+validation prompts), prints the test split next to the baselines, and writes
+<code>docs/MODEL-REPORT.md</code>. Its first line is <strong>Spread: PASS</strong> or <strong>FAIL</strong> on test prompts the map never
+saw; the second says whether the model orders exam questions by real difficulty better than
+prompt length does. It then offers to commit and push the report.</li>
+<li>Out of memory: <code>IMR_RUN=run-2 IMR_MICRO_BATCH=4 IMR_GRAD_ACCUM=16 IMR_CHECKPOINTING=1</code>, then
+<code>./start_training.sh check</code> and <code>./start_training.sh</code> with the same settings.</li>
+</ul>
+<p>Try it:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>.venv/bin/python -m imr_training.model.predict --model artifacts/model/run-1/final &quot;Fix the race condition in this Go worker pool&quot;
+</code></pre></div>
+<h2 id="7-upload-to-hugging-face-the-m4-max">7. Upload to Hugging Face (the M4 Max)</h2>
+<ol>
+<li>Create a <strong>write</strong> token at https://huggingface.co/settings/tokens.</li>
+<li>Add the line <code>HF_TOKEN=hf_...</code> to <code>.env</code> in the clone (the judge keys are not needed there).</li>
+<li>Check, then upload:</li>
+</ol>
+<div class="code"><div class="code-head">Shell</div><pre><code>./publish_model.sh --dry-run   <span class="cm"># writes the model card, lists the files, uploads nothing</span>
+./publish_model.sh             <span class="cm"># asks private or public, then asks once more, then uploads</span>
+</code></pre></div>
+<p>The model goes to <code>&lt;your HF name&gt;/intelligent-model-router-engine</code> (<code>--repo</code> to change it,
+<code>--run run-2</code> for another run). It refuses a model without its output map. The card is
+<code>artifacts/model/run-1/final/README.md</code>. If the repo already exists its visibility is left as it is;
+change it on the Hub.</p>
+<p>To fix only the card after the model is up (new wording, new figures), <code>git pull</code> on that laptop and run
+<code>./publish_model.sh --card-only</code>: it rebuilds the card and replaces <code>README.md</code> and its banner
+(<code>assets/banner.svg</code>) on the Hub, asks once, and uploads no weights and changes nothing else.
+<code>--card-only --dry-run</code> writes the card to read first.</p>
+<h2 id="8-try-the-proxy-with-claude-code-test_proxysh-this-laptop">8. Try the proxy with Claude Code: <code>./test_proxy.sh</code> (this laptop)</h2>
+<p>Runs Claude Code through the proxy on 3 prompts (easy, medium, hard) and shows where each went and why.</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>.venv/bin/python -m pip install -e python   <span class="cm"># once, if the library is not installed yet</span>
+./test_proxy.sh                             <span class="cm"># --port 4800 if 4799 is taken</span>
+</code></pre></div>
+<ul>
+<li>It uses your normal Claude Code sign-in. On a subscription this costs nothing extra; on an API key,
+a few cents. Only <code>HF_TOKEN</code> is read from <code>.env</code> (the model is private for now); no other key is
+passed on.</li>
+<li>The proxy gets its own empty state folder and is stopped at the end; your routing settings are used.</li>
+<li>PASS means Claude Code answered all 3 and each prompt was routed. With the balanced profile expect
+easy to haiku, medium to sonnet, hard to fable (opus if fable is not on your plan; the script says
+when it fell back).</li>
+</ul>
+<h2 id="9-use-it-every-day-the-imr-command-any-machine">9. Use it every day: the <code>imr</code> command (any machine)</h2>
+<div class="code"><div class="code-head">Shell</div><pre><code>.venv/bin/python -m pip install -e python   <span class="cm"># once; puts `imr` in .venv/bin</span>
+imr setup                                   <span class="cm"># about a minute: profile, mode, model, status line, alias</span>
+imr claude                                  <span class="cm"># Claude Code with every typed prompt routed</span>
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>When</th>
+<th>Command</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Change settings and see what each change does</td>
+<td><code>imr settings</code> (a page in your browser; <code>--project</code> for this project's)</td>
+</tr>
+<tr>
+<td>Is everything right?</td>
+<td><code>imr doctor</code> (<code>--load</code> also times the model)</td>
+</tr>
+<tr>
+<td>Where did the last prompts go?</td>
+<td><code>imr status</code>; in Claude Code, the status line</td>
+</tr>
+<tr>
+<td>One model for a while</td>
+<td><code>imr pin opus</code>, then <code>imr unpin</code></td>
+</tr>
+<tr>
+<td>Routing off, then on</td>
+<td><code>imr off</code>, <code>imr on</code> (from the next prompt, no restart)</td>
+</tr>
+<tr>
+<td>Where would this prompt go, and why?</td>
+<td><code>imr route &quot;…&quot;</code> (<code>--json</code>, <code>-v</code>)</td>
+</tr>
+<tr>
+<td>Why did that prompt go there?</td>
+<td><code>imr why</code> (needs the log: <code>imr config set log.enabled true</code>)</td>
+</tr>
+<tr>
+<td>What did routing save?</td>
+<td><code>imr report</code> (<code>--days 30</code>)</td>
+</tr>
+<tr>
+<td>Try it without letting it decide</td>
+<td><code>imr config set mode shadow</code>, then <code>imr report</code> after a few sessions</td>
+</tr>
+<tr>
+<td>Change how much goes where</td>
+<td><code>imr profile use save-money</code>, <code>imr tiers set 'haiku 30%, sonnet 50%, opus 20%'</code></td>
+</tr>
+<tr>
+<td>Never below Opus for security</td>
+<td><code>imr types set security --min opus</code></td>
+</tr>
+<tr>
+<td>Terraform always on Opus</td>
+<td><code>imr rules add 'terraform' --min opus</code></td>
+</tr>
+<tr>
+<td>A tool that speaks the OpenAI API (aider, the OpenAI SDKs, …)</td>
+<td><code>imr openai models haiku=gpt-5-mini sonnet=gpt-5 opus=gpt-5-pro</code> once, then <code>imr openai run &lt;tool&gt;</code> with the model <code>imr</code>; see <code>docs/OTHER-TOOLS.md</code></td>
+</tr>
+<tr>
+<td>Another tool than Claude Code</td>
+<td><code>imr config set command 'aider --model {model} --message {prompt}'</code>, <code>imr config set target command</code>, then <code>imr run &quot;…&quot;</code></td>
+</tr>
+<tr>
+<td>From another language</td>
+<td><code>imr serve</code>, then <code>POST http://127.0.0.1:4748/route {&quot;prompt&quot;: &quot;…&quot;}</code></td>
+</tr>
+<tr>
+<td>Ask Claude Code itself (&quot;spend less&quot;, &quot;where would this go?&quot;)</td>
+<td><code>imr plugin install</code> in the project (<code>--user</code> for every project), then restart Claude Code; see <code>integrations/claude-code/README.md</code></td>
+</tr>
+<tr>
+<td>Take out the status line and alias</td>
+<td><code>imr uninstall-hooks</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Exit codes: 0 fine, 1 failed, 2 wrong usage, 3 settings have problems, 4 the model, 5 the proxy.</p>
+<p>To run the proxy by hand instead:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr proxy run                                             <span class="cm"># Ctrl-C stops it</span>
+ANTHROPIC_BASE_URL=http://127.0.0.1:4747 claude           <span class="cm"># in another terminal</span>
+</code></pre></div>
+<p><code>-v</code> prints one line per routed prompt (the model and why, never the prompt).</p>
+<h2 id="10-release-to-pypi-the-owner-once-per-release">10. Release to PyPI (the owner, once per release)</h2>
+<p>CI (<code>.github/workflows/ci.yml</code>) runs on every push to <code>main</code> that touches the library: lint, the tests
+on Linux, macOS and Windows with Python 3.11 to 3.13, and a clean install of the built wheel. None of
+it downloads the model or calls a paid API. To check the real model too, open <strong>Actions &gt; CI &gt; Run
+workflow</strong> and tick &quot;Also check the real model&quot;; it needs the secret <code>HF_TOKEN</code> while the model is
+private.</p>
+<p>The first release:</p>
+<ol>
+<li>Make the model public on Hugging Face (<code>sherwinvishesh/intelligent-model-router-engine</code>).</li>
+<li>On pypi.org, under <strong>Your projects &gt; Publishing</strong>, add a pending trusted publisher: project
+<code>intelligent-model-router</code>, owner <code>sherwinvishesh</code>, repository <code>Intelligent-Model-Router</code>,
+workflow <code>release.yml</code>, environment <code>pypi</code>.</li>
+<li>On GitHub, <strong>Settings &gt; Environments</strong>: create <code>pypi</code> (add yourself as a required reviewer if you
+want to approve each upload). <strong>Settings &gt; Secrets and variables &gt; Actions &gt; Variables</strong>: add
+<code>PYPI_PUBLISH</code> = <code>true</code>.</li>
+<li><strong>Settings &gt; Code security</strong>: turn on private vulnerability reporting (<code>SECURITY.md</code> points there).</li>
+<li>Create a release with the tag <code>v</code> + the version in <code>python/src/intelligent_model_router/__init__.py</code>
+(<code>v0.1.0</code>). The release workflow checks the tag matches, builds, and uploads.</li>
+</ol>
+<p>Every later release: raise <code>__version__</code> and the plugin's version in
+<code>integrations/claude-code/.claude-plugin/plugin.json</code> (a test keeps them equal), push, then step 5.</p>
+</article>
+<nav class="pager" aria-label="Previous and next"><a class="prev" href="LABELLING.html" rel="prev"><span>Previous</span>How it was labelled</a><a class="next" href="ROADMAP.html" rel="next"><span>Next</span>Roadmap</a></nav>
+<footer class="dfoot">
+  <p><a href="../index.html">Intelligent Model Router (imr)</a>: the right Claude for every prompt.
+  Free and open source under Apache-2.0.</p>
+  <p>Made with ❤️ by <a href="https://github.com/sherwinvishesh">Sherwin Vishesh Jathanna</a>.
+  Copyright © 2026.</p>
+  <p class="links"><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a><a href="https://pypi.org/project/intelligent-model-router/">PyPI</a><a href="https://huggingface.co/sherwinvishesh/intelligent-model-router-engine">The model on Hugging Face</a><a href="https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset">The dataset</a><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CHANGELOG.md">Changelog</a></p>
+</footer>
+</main>
+<aside class="toc"><nav aria-label="On this page"><p class="side-title">On this page</p><ul class="toc-list"><li class="t2"><a href="#1-is-everything-ready-this-laptop">1. Is everything ready? (this laptop)</a></li><li class="t2"><a href="#2-choose-the-judge-prompt-start_bakeoffsh-once">2. Choose the judge prompt: <code>./start_bakeoff.sh</code> (once)</a></li><li class="t2"><a href="#3-label-every-question-start_labelingsh">3. Label every question: <code>./start_labeling.sh</code></a></li><li class="t2"><a href="#4-the-final-labels-finalize_labelingsh">4. The final labels: <code>./finalize_labeling.sh</code></a></li><li class="t3"><a href="#money">Money</a></li><li class="t2"><a href="#5-the-check-the-macbook-pro-m4-max">5. The check (the MacBook Pro M4 Max)</a></li><li class="t2"><a href="#6-train-the-m4-max">6. Train (the M4 Max)</a></li><li class="t2"><a href="#7-upload-to-hugging-face-the-m4-max">7. Upload to Hugging Face (the M4 Max)</a></li><li class="t2"><a href="#8-try-the-proxy-with-claude-code-test_proxysh-this-laptop">8. Try the proxy with Claude Code: <code>./test_proxy.sh</code> (this laptop)</a></li><li class="t2"><a href="#9-use-it-every-day-the-imr-command-any-machine">9. Use it every day: the <code>imr</code> command (any machine)</a></li><li class="t2"><a href="#10-release-to-pypi-the-owner-once-per-release">10. Release to PyPI (the owner, once per release)</a></li></ul></nav></aside>
+</div>
+</body>
+</html>

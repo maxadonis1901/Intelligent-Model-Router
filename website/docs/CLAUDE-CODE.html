@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Claude Code: imr docs</title>
+<meta name="description" content="Start Claude Code with every prompt routed, read the status line, and undo it all.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/work-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body class="docs">
+<a class="skip" href="#doc">Skip to the doc</a>
+<header class="top">
+  <a class="mark" href="../index.html">imr</a>
+  <span class="docs-tag">Docs</span>
+  <nav aria-label="Site">
+    <a href="index.html">Docs</a>
+    <a class="opt" href="../index.html#demo">Demo</a>
+    <a class="opt" href="../index.html#install">Install</a>
+    <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+<aside class="side">
+<nav class="side-nav" aria-label="All docs"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html" aria-current="page">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav>
+</aside>
+<main class="main" id="doc">
+<details class="menu"><summary>All docs</summary><nav class="side-nav" aria-label="All docs, folded"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html" aria-current="page">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav></details>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="index.html">Docs</a></li><li>Get started</li><li aria-current="page">Claude Code</li></ol></nav>
+<article class="doc">
+<h1 id="using-imr-with-claude-code">Using imr with Claude Code</h1>
+<p class="doc-meta"><span>Get started</span><span>5 min read</span><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CLAUDE-CODE.md">Edit on GitHub</a></p><details class="toc-inline"><summary>On this page</summary><ul class="toc-list"><li class="t2"><a href="#start">Start</a></li><li class="t2"><a href="#what-you-see">What you see</a></li><li class="t2"><a href="#while-you-work">While you work</a></li><li class="t2"><a href="#what-is-routed-and-what-is-not">What is routed and what is not</a></li><li class="t2"><a href="#modes">Modes</a></li><li class="t2"><a href="#the-proxy">The proxy</a></li><li class="t2"><a href="#when-something-is-wrong">When something is wrong</a></li><li class="t2"><a href="#undo">Undo</a></li></ul></details>
+<p>imr sends each prompt you type in Claude Code to the model it needs: &quot;rename this variable&quot; to Haiku,
+&quot;why does this test fail only on CI&quot; to Sonnet or Opus, &quot;design the sharding for this service&quot; to
+Fable. You keep working as before; the status bar shows where each prompt went.</p>
+<h2 id="start">Start</h2>
+<div class="code"><div class="code-head">Shell</div><pre><code>pip install intelligent-model-router      <span class="cm"># or: uv tool install intelligent-model-router</span>
+imr setup                                 <span class="cm"># about a minute</span>
+imr claude                                <span class="cm"># Claude Code, routed</span>
+</code></pre></div>
+<p><code>imr setup</code> asks a few things (a profile, or one of your own made with <strong>Custom…</strong>, how to route, whether to show the routed model in Claude
+Code's status bar, and whether <code>claude</code> should mean <code>imr claude</code> in your shell), downloads the model
+(about 840 MB, once) and shows where five sample prompts would go with your new settings. It changes
+nothing outside imr's own files without asking. <code>imr setup --yes</code> takes the defaults without asking and
+leaves a status line of your own as it is.</p>
+<p><code>imr claude</code> takes every option Claude Code does (<code>imr claude --resume</code>, <code>imr claude -p &quot;fix it&quot;</code>).
+Claude Code's own subcommands (<code>imr claude mcp list</code>, <code>imr claude update</code>) go straight through.</p>
+<p>Your sign-in does not change: a Claude subscription or an API key both work, and imr never stores
+either. If your plan does not include a model (Fable, say), its prompts go to the next one (Opus) and
+imr stops trying it for an hour.</p>
+<h2 id="what-you-see">What you see</h2>
+<p>With the status line on, Claude Code's status bar reads:</p>
+<div class="code"><pre><code>imr · opus · hard 0.71 · debugging
+</code></pre></div>
+<p>the model this prompt went to, how hard it scored (0 to 1) and its type. After a fallback the model
+reads <code>opus (fable busy)</code> or <code>opus (fable unavailable)</code>; when pinned, <code>opus (pinned)</code>.</p>
+<p>Claude Code's own model name (in its header, and in a status line of your own) is the model it asked
+for, not the one that answered: a prompt routed to Haiku still shows Opus there. If you have your own
+status line, <code>imr setup</code> offers to wrap it (<code>imr setup --statusline</code> does it without asking): your
+script runs as before, given the model that answered, and imr's line is added under it. Your script is
+not changed, and <code>imr uninstall-hooks</code> puts the setting back as it was.</p>
+<h2 id="while-you-work">While you work</h2>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr why            <span class="cm"># the last prompt: model, score, type and the reason in one line</span>
+imr pin opus       <span class="cm"># every prompt to Opus for now, from the next prompt; no restart</span>
+imr unpin          <span class="cm"># route again</span>
+imr off            <span class="cm"># every request goes on exactly as Claude Code sent it</span>
+imr on
+imr status         <span class="cm"># is the proxy running, and the last few decisions</span>
+imr report         <span class="cm"># where your prompts went this week, and what that saved</span>
+</code></pre></div>
+<p><code>imr why</code> and <code>imr report</code> need the decision log: <code>imr config set log.enabled true</code>. The log keeps the
+scores and the reason, not your prompts.</p>
+<p>From inside Claude Code you can ask instead: &quot;where would 'add a retry to the uploader' go?&quot;, &quot;spend
+less on easy prompts&quot;, &quot;always use Opus for security work here&quot;. That needs the plugin; see
+<a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/integrations/claude-code/README.md">the plugin's page</a> and <code>imr plugin install</code>.</p>
+<h2 id="what-is-routed-and-what-is-not">What is routed and what is not</h2>
+<ul>
+<li><strong>Each prompt you type in the main conversation is routed.</strong> The rest of that task (tool calls,
+their results, a compaction, Claude Code retrying) stays on the same model, so a task never changes
+model halfway and its prompt cache stays warm.</li>
+<li><strong>Short follow-ups keep the task's level.</strong> &quot;continue&quot; or &quot;now add tests&quot; are not scored as trivial
+on their own.</li>
+<li><strong>A conversation moves to a cheaper model only when that pays.</strong> It is cached for the model it is
+on; a weaker model would read it all again at full price. Moving up is immediate.</li>
+<li><strong>These go on unchanged:</strong> subagents (Claude Code or the agent's own file picks their model),
+Claude Code's background calls (titles and the like), token counting, and every request while
+routing is off.</li>
+<li><strong>Only the model changes</strong>, and the effort Claude Code would send to that model. Your messages, the
+system prompt and the tools are never touched.</li>
+<li>Claude Code's own model choice (<code>/model</code>, <code>--model</code>) is replaced for typed prompts while routing is
+on. To choose yourself, <code>imr pin</code> a model or <code>imr off</code>.</li>
+</ul>
+<h2 id="modes">Modes</h2>
+<p><code>imr config set mode …</code> (or <code>imr setup --mode …</code>):</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>proxy</code> (default)</td>
+<td>Claude Code talks to a small proxy on your machine, which routes every prompt you type.</td>
+</tr>
+<tr>
+<td><code>shadow</code></td>
+<td>The proxy changes nothing. It logs what it would have done; <code>imr report</code> shows what that would have saved. A way to see it before trusting it.</td>
+</tr>
+<tr>
+<td><code>launcher</code></td>
+<td>No proxy: imr routes the first prompt (<code>imr claude &quot;…&quot;</code>, or it asks for one) and starts Claude Code with <code>--model</code> for the whole session.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="the-proxy">The proxy</h2>
+<p><code>imr claude</code> starts the proxy when it is not running and points this Claude Code at it with
+<code>ANTHROPIC_BASE_URL</code>. Only that Claude Code uses it; a <code>claude</code> started some other way does not.</p>
+<ul>
+<li>It listens on <code>127.0.0.1:4747</code> only (<code>proxy.port</code>). Web pages cannot use it: any request from a
+browser is refused.</li>
+<li>It loads the model on the first prompt (a few seconds), then scores a prompt in well under a tenth
+of a second on a recent Mac GPU, and lets the model go after 15 quiet minutes (<code>proxy.idle_minutes</code>).</li>
+<li>If routing fails for any reason, the request goes on unchanged, so Claude Code keeps working. If the
+API cannot be reached, Claude Code shows its usual error and retries.</li>
+<li>Settings files are read again within two seconds of a change; no restart.</li>
+<li><code>imr proxy status</code>, <code>imr proxy stop</code>, <code>imr proxy restart</code>. Its log is in the file
+<code>imr config path</code> shows.</li>
+</ul>
+<h2 id="when-something-is-wrong">When something is wrong</h2>
+<p><code>imr doctor</code> checks everything (imr, the model, Claude Code, the proxy, your settings, the status
+line) and says what to do about each problem. <code>imr doctor --load</code> also loads the model and times one
+prompt.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>You see</th>
+<th>Do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The status bar says <code>imr · proxy not running</code></td>
+<td>Start Claude Code with <code>imr claude</code>, or run <code>imr proxy start</code>.</td>
+</tr>
+<tr>
+<td><code>ANTHROPIC_BASE_URL is set to …</code></td>
+<td>You already send Claude Code somewhere else. <code>imr config set proxy.upstream &lt;that address&gt;</code> makes the proxy send there.</td>
+</tr>
+<tr>
+<td><code>CLAUDE_CODE_USE_BEDROCK is set</code> (or Vertex)</td>
+<td>The proxy routes the Anthropic API only. <code>imr route &quot;…&quot;</code> still tells you which model a prompt needs.</td>
+</tr>
+<tr>
+<td><code>The routing model is not on this machine yet</code></td>
+<td><code>imr download</code>.</td>
+</tr>
+<tr>
+<td>A prompt went somewhere surprising</td>
+<td><code>imr why</code> says why. <code>imr route -v &quot;…&quot;</code> shows every step.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="undo">Undo</h2>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr uninstall-hooks        <span class="cm"># takes out the status line and the alias setup added; nothing else</span>
+pip uninstall intelligent-model-router
+</code></pre></div>
+<p>Your settings, the log and the downloaded model stay until you delete them; <code>imr config path</code> says
+where they are.</p>
+</article>
+<nav class="pager" aria-label="Previous and next"><a class="prev" href="index.html" rel="prev"><span>Previous</span>Overview</a><a class="next" href="OTHER-TOOLS.html" rel="next"><span>Next</span>Other tools</a></nav>
+<footer class="dfoot">
+  <p><a href="../index.html">Intelligent Model Router (imr)</a>: the right Claude for every prompt.
+  Free and open source under Apache-2.0.</p>
+  <p>Made with ❤️ by <a href="https://github.com/sherwinvishesh">Sherwin Vishesh Jathanna</a>.
+  Copyright © 2026.</p>
+  <p class="links"><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a><a href="https://pypi.org/project/intelligent-model-router/">PyPI</a><a href="https://huggingface.co/sherwinvishesh/intelligent-model-router-engine">The model on Hugging Face</a><a href="https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset">The dataset</a><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CHANGELOG.md">Changelog</a></p>
+</footer>
+</main>
+<aside class="toc"><nav aria-label="On this page"><p class="side-title">On this page</p><ul class="toc-list"><li class="t2"><a href="#start">Start</a></li><li class="t2"><a href="#what-you-see">What you see</a></li><li class="t2"><a href="#while-you-work">While you work</a></li><li class="t2"><a href="#what-is-routed-and-what-is-not">What is routed and what is not</a></li><li class="t2"><a href="#modes">Modes</a></li><li class="t2"><a href="#the-proxy">The proxy</a></li><li class="t2"><a href="#when-something-is-wrong">When something is wrong</a></li><li class="t2"><a href="#undo">Undo</a></li></ul></nav></aside>
+</div>
+</body>
+</html>

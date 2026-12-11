@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Overview: imr docs</title>
+<meta name="description" content="How to set up imr, tune it, and how its model was made.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/work-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body class="docs">
+<a class="skip" href="#doc">Skip to the doc</a>
+<header class="top">
+  <a class="mark" href="../index.html">imr</a>
+  <span class="docs-tag">Docs</span>
+  <nav aria-label="Site">
+    <a href="index.html" aria-current="page">Docs</a>
+    <a class="opt" href="../index.html#demo">Demo</a>
+    <a class="opt" href="../index.html#install">Install</a>
+    <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+<aside class="side">
+<nav class="side-nav" aria-label="All docs"><p class="side-title">Get started</p><ul><li><a href="index.html" aria-current="page">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav>
+</aside>
+<main class="main" id="doc">
+<details class="menu"><summary>All docs</summary><nav class="side-nav" aria-label="All docs, folded"><p class="side-title">Get started</p><ul><li><a href="index.html" aria-current="page">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav></details>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li aria-current="page">Docs</li></ol></nav>
+<article class="doc home">
+<h1>imr docs</h1>
+<p class="doc-meta"><span>Get started</span></p><details class="toc-inline"><summary>On this page</summary><ul class="toc-list"><li class="t2"><a href="#start-here">Start here</a></li><li class="t2"><a href="#what-imr-does">What imr does</a></li><li class="t2"><a href="#common-tasks">Common tasks</a></li><li class="t2"><a href="#all-docs">All docs</a></li></ul></details>
+<p class="lead">Intelligent Model Router (imr) sends each prompt to the Claude model it needs: Haiku for the easy ones, Sonnet for everyday work, Opus for hard work and Fable for the hardest. A small model scores every prompt on your machine, in under a tenth of a second. These pages show how to set it up, how to tune it, and how the model was made.</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>pip install intelligent-model-router
+imr setup
+imr claude</code></pre></div>
+<h2 id="start-here">Start here</h2>
+<ol class="start"><li><a href="CLAUDE-CODE.html#start"><b>Install it</b><span>pip install intelligent-model-router, then imr setup.</span></a></li><li><a href="CLAUDE-CODE.html#what-you-see"><b>Route Claude Code</b><span>imr claude starts Claude Code with every prompt routed.</span></a></li><li><a href="CONFIG.html#profiles"><b>Pick your profile</b><span>Four built in, from best quality to max savings, or your own.</span></a></li><li><a href="CLI.html#imr-why"><b>See why</b><span>imr why shows where the last prompt went, and the reason.</span></a></li></ol>
+<h2 id="what-imr-does">What imr does</h2>
+<ul class="features"><li><h3><a href="MODEL-REPORT.html">Scored on your machine</a></h3><p>A small model reads each prompt and gives its type (24 of them) and how hard it is, from 0 to 1. Prompts are never sent anywhere to be scored.</p></li><li><h3><a href="CONFIG.html#tiers">Four Claude models, one ladder</a></h3><p>Easy prompts go to Haiku, everyday work to Sonnet, hard work to Opus and the hardest to Fable. You choose where the lines go.</p></li><li><h3><a href="CLAUDE-CODE.html#while-you-work">Made for long sessions</a></h3><p>A follow-up keeps its task&#x27;s model, and stepping down waits until it pays, so the prompt cache is not thrown away.</p></li><li><h3><a href="CONFIG.html#rules">Your rules win</a></h3><p>Pin a model, add a rule for a type or a word, set fallbacks, or share a profile with your team.</p></li><li><h3><a href="GUIDE.html">More than Claude Code</a></h3><p>Codex, aider, OpenCode and anything that speaks the OpenAI API, local models, a Python library and a local HTTP server.</p></li><li><h3><a href="LABEL-REPORT.html">Open about how it was made</a></h3><p>33,000 prompts, two judges, a bake-off and every result, published with the code.</p></li></ul>
+<h2 id="common-tasks">Common tasks</h2>
+<div class="table"><table><thead><tr><th>To do this</th><th>Run</th><th>Guide</th></tr></thead><tbody><tr><td>Set up once</td><td><code>imr setup</code></td><td><a href="CLI.html#imr-setup">Read more</a></td></tr><tr><td>Start Claude Code, routed</td><td><code>imr claude</code></td><td><a href="CLI.html#imr-claude">Read more</a></td></tr><tr><td>Check that everything works</td><td><code>imr doctor</code></td><td><a href="CLI.html#imr-doctor">Read more</a></td></tr><tr><td>See where the last prompt went</td><td><code>imr why</code></td><td><a href="CLI.html#imr-why">Read more</a></td></tr><tr><td>Try a prompt without sending it</td><td><code>imr route &quot;add a retry to the uploader&quot;</code></td><td><a href="CLI.html#imr-route">Read more</a></td></tr><tr><td>Spend less</td><td><code>imr profile use save-money</code></td><td><a href="CLI.html#imr-profile-use">Read more</a></td></tr><tr><td>Send everything to one model</td><td><code>imr pin opus</code></td><td><a href="CLI.html#imr-pin">Read more</a></td></tr><tr><td>Stop routing for a while</td><td><code>imr off</code></td><td><a href="CLI.html#imr-off">Read more</a></td></tr><tr><td>See what you saved</td><td><code>imr report</code></td><td><a href="CLI.html#imr-report">Read more</a></td></tr></tbody></table></div>
+<p>Every command and option is in <a href="CLI.html">the imr command</a> reference.</p>
+<h2 id="all-docs">All docs</h2>
+<h3 id="get-started">Get started</h3><ul class="catalog"><li><a href="CLAUDE-CODE.html">Claude Code</a><p>Start Claude Code with every prompt routed, read the status line, and undo it all.</p></li><li><a href="OTHER-TOOLS.html">Other tools</a><p>Codex, aider, OpenCode and anything that speaks the OpenAI API, through the local proxy.</p></li><li><a href="GUIDE.html">The full guide</a><p>Everything in one place: every agent, local models, the Python library, the model on its own.</p></li></ul>
+<h3 id="reference">Reference</h3><ul class="catalog"><li><a href="CLI.html">The imr command</a><p>Every imr command and option, with its exit codes.</p></li><li><a href="CONFIG.html">Settings</a><p>Profiles, tiers, types, rules, fallbacks and every setting, and where each one is read from.</p></li><li><a href="TYPES.html">Prompt types</a><p>The 24 kinds of prompt the model tells apart, and how to send one kind to one model.</p></li></ul>
+<h3 id="the-model">The model</h3><ul class="catalog"><li><a href="MODEL-REPORT.html">Model report</a><p>How the model scores on 1,647 prompts it never saw, the misses included.</p></li><li><a href="LABEL-REPORT.html">Label report</a><p>How two judges labelled 33,414 prompts, and how far they agree.</p></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a><p>Three judge prompts tried on 600 prompts with known difficulty, and the one chosen.</p></li><li><a href="DATASET-REPORT.html">Dataset report</a><p>Where the 33,000 prompts come from, their licences, and how they were split.</p></li><li><a href="LABELLING.html">How it was labelled</a><p>How the labels were made: the two judges, the prompt they were given, and how to run it.</p></li><li><a href="RUNBOOK.html">Train it yourself</a><p>Label, train and publish the model yourself, step by step.</p></li></ul>
+<h3 id="the-project">The project</h3><ul class="catalog"><li><a href="ROADMAP.html">Roadmap</a><p>What version 0.1 does, what it does not, and what may come next.</p></li><li><a href="DECISIONS.html">Decisions</a><p>Every design decision, dated, with the reason behind it.</p></li><li><a href="VERIFIED.html">Verified facts</a><p>Each outside fact imr relies on, checked against its source, with the date.</p></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a><p>Every data, labelling and training run: command, seed, cost and result.</p></li><li><a href="LIBRARY-IDEA.html">The library idea</a><p>The idea behind the library, written before it was built, and how it compares.</p></li></ul>
+</article>
+<nav class="pager" aria-label="Previous and next"><span></span><a class="next" href="CLAUDE-CODE.html" rel="next"><span>Next</span>Claude Code</a></nav>
+<footer class="dfoot">
+  <p><a href="../index.html">Intelligent Model Router (imr)</a>: the right Claude for every prompt.
+  Free and open source under Apache-2.0.</p>
+  <p>Made with ❤️ by <a href="https://github.com/sherwinvishesh">Sherwin Vishesh Jathanna</a>.
+  Copyright © 2026.</p>
+  <p class="links"><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a><a href="https://pypi.org/project/intelligent-model-router/">PyPI</a><a href="https://huggingface.co/sherwinvishesh/intelligent-model-router-engine">The model on Hugging Face</a><a href="https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset">The dataset</a><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CHANGELOG.md">Changelog</a></p>
+</footer>
+</main>
+<aside class="toc"><nav aria-label="On this page"><p class="side-title">On this page</p><ul class="toc-list"><li class="t2"><a href="#start-here">Start here</a></li><li class="t2"><a href="#what-imr-does">What imr does</a></li><li class="t2"><a href="#common-tasks">Common tasks</a></li><li class="t2"><a href="#all-docs">All docs</a></li></ul></nav></aside>
+</div>
+</body>
+</html>

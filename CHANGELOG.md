@@ -22,10 +22,17 @@ All notable changes to Intelligent Model Router. The format follows
 - A demo of one Claude Code conversation being routed, on the website and in the README: easy asks on
   Haiku, a refactor up to Opus, a failing test down to Sonnet, a data race up to Fable and a quick
   question back to Haiku, all from imr's real output. `scripts/gen_demo_svg.py` draws the README's.
+- Docs on the website: every guide and report from `docs/` as its own page, with a sidebar, a list of
+  sections and previous and next links. `scripts/gen_site_docs.py` builds them, and `scripts/check.sh`
+  and CI fail when they no longer match `docs/`.
+- The model card shows what each profile saves against all-Opus (checked against the library by a
+  test), the files in the repository, links to the docs and a citation.
+- The README, the website and the PyPI page link the docs, the model and the dataset on Hugging Face.
 
 ### Changed
 
 - The settings files' `$schema` link now points at the schema file itself, so editors can fetch it.
+- The banner drops its "the model is laya" caption.
 
 - The code is Apache-2.0, like the model.
 - Install steps use `pip install intelligent-model-router`.

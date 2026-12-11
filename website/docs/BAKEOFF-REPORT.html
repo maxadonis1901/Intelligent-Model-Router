@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Bake-off report: imr docs</title>
+<meta name="description" content="Three judge prompts tried on 600 prompts with known difficulty, and the one chosen.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/work-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body class="docs">
+<a class="skip" href="#doc">Skip to the doc</a>
+<header class="top">
+  <a class="mark" href="../index.html">imr</a>
+  <span class="docs-tag">Docs</span>
+  <nav aria-label="Site">
+    <a href="index.html">Docs</a>
+    <a class="opt" href="../index.html#demo">Demo</a>
+    <a class="opt" href="../index.html#install">Install</a>
+    <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+<aside class="side">
+<nav class="side-nav" aria-label="All docs"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html" aria-current="page">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav>
+</aside>
+<main class="main" id="doc">
+<details class="menu"><summary>All docs</summary><nav class="side-nav" aria-label="All docs, folded"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html" aria-current="page">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav></details>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="index.html">Docs</a></li><li>The model</li><li aria-current="page">Bake-off report</li></ol></nav>
+<article class="doc">
+<h1 id="bake-off-report">Bake-off report</h1>
+<p class="doc-meta"><span>The model</span><span>5 min read</span><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/BAKEOFF-REPORT.md">Edit on GitHub</a></p><details class="toc-inline"><summary>On this page</summary><ul class="toc-list"><li class="t2"><a href="#the-versions-side-by-side">The versions side by side</a></li><li class="t2"><a href="#does-the-order-match-real-difficulty">Does the order match real difficulty?</a></li><li class="t2"><a href="#how-the-scores-spread">How the scores spread</a></li><li class="t3"><a href="#v3">v3</a></li><li class="t3"><a href="#v4">v4</a></li><li class="t3"><a href="#v4r">v4r</a></li><li class="t2"><a href="#what-the-winner-calls-easy-and-hard">What the winner calls easy and hard</a></li></ul></details>
+<p><strong>GO: label the dataset with judge prompt v4.</strong></p>
+<p>v4 is the only version left. v4 matches real difficulty clearly better than prompt length alone.</p>
+<p>Tried on 600 prompts: 150 of our own, 300 exam questions and 150 GitHub issues, with 100 of them asked twice. Judge A is Claude, judge B is OpenAI. The runs cost $5.00.</p>
+<h2 id="the-versions-side-by-side">The versions side by side</h2>
+<p>The first four rows are read on our own prompts, and a version that breaks a limit is dropped. Order is compared by rank correlation: 1 is the same order, 0 is no relation.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>v3</th>
+<th>v4</th>
+<th>v4r</th>
+<th>Limit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>First replies that could not be read</td>
+<td>0.0%</td>
+<td>0.3%</td>
+<td>2.3%</td>
+<td>at most 1%</td>
+</tr>
+<tr>
+<td>A judge's raw scores in its fullest band</td>
+<td>45%</td>
+<td>43%</td>
+<td>48%</td>
+<td>at most 45%</td>
+</tr>
+<tr>
+<td>Prompts on one exact final score</td>
+<td>2.7%</td>
+<td>2.7%</td>
+<td>2.0%</td>
+<td>at most 5%</td>
+</tr>
+<tr>
+<td>How alike the two judges order the prompts</td>
+<td>0.91</td>
+<td>0.89</td>
+<td>0.90</td>
+<td>at least 0.60</td>
+</tr>
+<tr>
+<td>The same, over the whole sample</td>
+<td>0.91</td>
+<td>0.90</td>
+<td>0.90</td>
+<td></td>
+</tr>
+<tr>
+<td>Claude against itself, asked twice</td>
+<td>0.98</td>
+<td>0.97</td>
+<td>0.96</td>
+<td></td>
+</tr>
+<tr>
+<td>OpenAI against itself, asked twice</td>
+<td>0.98</td>
+<td>0.98</td>
+<td>0.98</td>
+<td></td>
+</tr>
+<tr>
+<td>Prompts left without two usable labels</td>
+<td>0</td>
+<td>0</td>
+<td>5</td>
+<td></td>
+</tr>
+<tr>
+<td>Cost</td>
+<td>$1.31</td>
+<td>$1.57</td>
+<td>$2.12</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p>Dropped:</p>
+<ul>
+<li>v3: a judge put 45% of its raw scores in one band (limit 45%)</li>
+<li>v4r: 2.3% of first replies could not be read (limit 1%); a judge put 48% of its raw scores in one band (limit 45%)</li>
+</ul>
+<h2 id="does-the-order-match-real-difficulty">Does the order match real difficulty?</h2>
+<p>Rank correlation between each scorer's order and the real one. Exam questions are ordered by how many of 112 open models got them wrong, inside each benchmark, and the figure is the middle one of the benchmarks. GitHub issues are ordered by people's rating of the time a fix takes. A version has to beat prompt length alone, which costs nothing to compute.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>v4</th>
+<th>prompt length alone</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Exam questions (300)</td>
+<td>0.31</td>
+<td>-0.06</td>
+</tr>
+<tr>
+<td>GitHub issues (150)</td>
+<td>0.59</td>
+<td>0.20</td>
+</tr>
+</tbody>
+</table></div>
+<p>Exam questions, group by group:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>v4</th>
+<th>prompt length alone</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>gpqa (60)</td>
+<td>0.11</td>
+<td>0.37</td>
+</tr>
+<tr>
+<td>gsm8k (60)</td>
+<td>0.53</td>
+<td>0.22</td>
+</tr>
+<tr>
+<td>logiqa (60)</td>
+<td>0.31</td>
+<td>-0.08</td>
+</tr>
+<tr>
+<td>medmcqa (60)</td>
+<td>0.35</td>
+<td>-0.10</td>
+</tr>
+<tr>
+<td>mmlu (60)</td>
+<td>0.19</td>
+<td>-0.06</td>
+</tr>
+</tbody>
+</table></div>
+<p>Is a gap real? The prompts were resampled 2,000 times. A gap is clear when the middle 95% of the resampled differences stay above zero and the gap is at least 0.03.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Better</th>
+<th>Than</th>
+<th>Gap</th>
+<th>Interval</th>
+<th>Clear</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Exam questions</td>
+<td>v4</td>
+<td>prompt length alone</td>
+<td>+0.37</td>
+<td>+0.03 to +0.48</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>GitHub issues</td>
+<td>v4</td>
+<td>prompt length alone</td>
+<td>+0.39</td>
+<td>+0.22 to +0.55</td>
+<td>yes</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="how-the-scores-spread">How the scores spread</h2>
+<p>On our own prompts. A judge's raw scores may bunch up. The final score is a prompt's place in the order, so after flattening every band holds a fifth unless prompts tie.</p>
+<h3 id="v3">v3</h3>
+<p>Claude, raw scores:</p>
+<div class="code"><pre><code>trivial   0.0-0.2   24.7%  ██████████
+simple    0.2-0.4   45.3%  ██████████████████
+moderate  0.4-0.6   24.0%  ██████████
+hard      0.6-0.8    6.0%  ██
+expert    0.8-1.0    0.0%
+</code></pre></div>
+<p>OpenAI, raw scores:</p>
+<div class="code"><pre><code>trivial   0.0-0.2   14.7%  ██████
+simple    0.2-0.4   38.7%  ███████████████
+moderate  0.4-0.6   33.3%  █████████████
+hard      0.6-0.8   12.7%  █████
+expert    0.8-1.0    0.7%
+</code></pre></div>
+<p>Final score, after flattening:</p>
+<div class="code"><pre><code>trivial   0.0-0.2   19.3%  ████████
+simple    0.2-0.4   20.7%  ████████
+moderate  0.4-0.6   20.0%  ████████
+hard      0.6-0.8   20.0%  ████████
+expert    0.8-1.0   20.0%  ████████
+</code></pre></div>
+<h3 id="v4">v4</h3>
+<p>Claude, raw scores:</p>
+<div class="code"><pre><code>trivial   0.0-0.2   29.3%  ████████████
+simple    0.2-0.4   43.3%  █████████████████
+moderate  0.4-0.6   24.0%  ██████████
+hard      0.6-0.8    2.7%  █
+expert    0.8-1.0    0.7%
+</code></pre></div>
+<p>OpenAI, raw scores:</p>
+<div class="code"><pre><code>trivial   0.0-0.2   15.3%  ██████
+simple    0.2-0.4   32.7%  █████████████
+moderate  0.4-0.6   38.0%  ███████████████
+hard      0.6-0.8   14.0%  ██████
+expert    0.8-1.0    0.0%
+</code></pre></div>
+<p>Final score, after flattening:</p>
+<div class="code"><pre><code>trivial   0.0-0.2   20.0%  ████████
+simple    0.2-0.4   20.0%  ████████
+moderate  0.4-0.6   20.0%  ████████
+hard      0.6-0.8   20.0%  ████████
+expert    0.8-1.0   20.0%  ████████
+</code></pre></div>
+<h3 id="v4r">v4r</h3>
+<p>Claude, raw scores:</p>
+<div class="code"><pre><code>trivial   0.0-0.2   30.4%  ████████████
+simple    0.2-0.4   48.0%  ███████████████████
+moderate  0.4-0.6   18.9%  ████████
+hard      0.6-0.8    2.7%  █
+expert    0.8-1.0    0.0%
+</code></pre></div>
+<p>OpenAI, raw scores:</p>
+<div class="code"><pre><code>trivial   0.0-0.2   18.0%  ███████
+simple    0.2-0.4   26.7%  ███████████
+moderate  0.4-0.6   42.7%  █████████████████
+hard      0.6-0.8   12.7%  █████
+expert    0.8-1.0    0.0%
+</code></pre></div>
+<p>Final score, after flattening:</p>
+<div class="code"><pre><code>trivial   0.0-0.2   20.3%  ████████
+simple    0.2-0.4   19.6%  ████████
+moderate  0.4-0.6   20.3%  ████████
+hard      0.6-0.8   19.6%  ████████
+expert    0.8-1.0   20.3%  ████████
+</code></pre></div>
+<h2 id="what-the-winner-calls-easy-and-hard">What the winner calls easy and hard</h2>
+<p>Our own prompts with the score v4 gives them, up to 3 from each band. Worth reading: does the order look right to you?</p>
+<div class="code"><pre><code>trivial
+  0.00  can you play your guitar right now
+  0.10  based on the debug utilites
+  0.20  paraphrase this: A direct current (DC) generator works on the principle that a voltage is induced in a conduc…
+simple
+  0.20  when can i change my credit limit
+  0.30  I am sure we had data from the Olympia swimmimg pool before Jan 19. Pls check the data again
+  0.39  Read `git diff` again. Minimize the diff. Mimic the previously existing linebreaks and indentations whenever …
+moderate
+  0.40  add implied value to meet results
+  0.49  which vae module should i use?
+  0.60  You&#x27;re almost certainly hitting the classic &quot;SSE blocks the single-threaded server&quot; problem — your Python ser…
+hard
+  0.61  20. Define the following operation for real numbers: $a \star b=a b+a+b$. If $x \star y=11$, $y \star z=-4$, …
+  0.69  What is non-Euclidean data? What is non-Euclidean data? Here are some sub-questions - Where does this type of…
+  0.80  When is it appropriate to add the HTML5 &quot;autofocus&quot; attribute to a page? For usability it can be useful to au…
+expert
+  0.80  Unable to mount location, Can&#x27;t mount file I&#x27;m a new user to Ubuntu and I have a problem: I had Windows XP in…
+  0.90  3R2 as DJ Mashiro - Happiness Breeze Ice - DJ Mashiro is dead or alive NEKO#ΦωΦ has just got a new maze game …
+  1.00  How does Kant assert existence of the noumena, if indeed he does? According to Kant the thing-in-itself or no…
+</code></pre></div>
+</article>
+<nav class="pager" aria-label="Previous and next"><a class="prev" href="LABEL-REPORT.html" rel="prev"><span>Previous</span>Label report</a><a class="next" href="DATASET-REPORT.html" rel="next"><span>Next</span>Dataset report</a></nav>
+<footer class="dfoot">
+  <p><a href="../index.html">Intelligent Model Router (imr)</a>: the right Claude for every prompt.
+  Free and open source under Apache-2.0.</p>
+  <p>Made with ❤️ by <a href="https://github.com/sherwinvishesh">Sherwin Vishesh Jathanna</a>.
+  Copyright © 2026.</p>
+  <p class="links"><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a><a href="https://pypi.org/project/intelligent-model-router/">PyPI</a><a href="https://huggingface.co/sherwinvishesh/intelligent-model-router-engine">The model on Hugging Face</a><a href="https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset">The dataset</a><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CHANGELOG.md">Changelog</a></p>
+</footer>
+</main>
+<aside class="toc"><nav aria-label="On this page"><p class="side-title">On this page</p><ul class="toc-list"><li class="t2"><a href="#the-versions-side-by-side">The versions side by side</a></li><li class="t2"><a href="#does-the-order-match-real-difficulty">Does the order match real difficulty?</a></li><li class="t2"><a href="#how-the-scores-spread">How the scores spread</a></li><li class="t3"><a href="#v3">v3</a></li><li class="t3"><a href="#v4">v4</a></li><li class="t3"><a href="#v4r">v4r</a></li><li class="t2"><a href="#what-the-winner-calls-easy-and-hard">What the winner calls easy and hard</a></li></ul></nav></aside>
+</div>
+</body>
+</html>

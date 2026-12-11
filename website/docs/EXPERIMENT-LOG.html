@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Experiment log: imr docs</title>
+<meta name="description" content="Every data, labelling and training run: command, seed, cost and result.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/work-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body class="docs">
+<a class="skip" href="#doc">Skip to the doc</a>
+<header class="top">
+  <a class="mark" href="../index.html">imr</a>
+  <span class="docs-tag">Docs</span>
+  <nav aria-label="Site">
+    <a href="index.html">Docs</a>
+    <a class="opt" href="../index.html#demo">Demo</a>
+    <a class="opt" href="../index.html#install">Install</a>
+    <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+<aside class="side">
+<nav class="side-nav" aria-label="All docs"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html" aria-current="page">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav>
+</aside>
+<main class="main" id="doc">
+<details class="menu"><summary>All docs</summary><nav class="side-nav" aria-label="All docs, folded"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html" aria-current="page">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav></details>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="index.html">Docs</a></li><li>The project</li><li aria-current="page">Experiment log</li></ol></nav>
+<article class="doc">
+<h1 id="experiment-log">Experiment log</h1>
+<p class="doc-meta"><span>The project</span><span>3 min read</span><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/EXPERIMENT-LOG.md">Edit on GitHub</a></p><details class="toc-inline"><summary>On this page</summary><ul class="toc-list"><li class="t2"><a href="#2026-11-25-environment-recorded-no-run-yet">2026-11-25. Environment recorded (no run yet)</a></li><li class="t2"><a href="#2026-11-25-dataset-build-imr-27">2026-11-25. Dataset build (IMR-27)</a></li><li class="t2"><a href="#2026-11-28-dataset-v2-build">2026-11-28. Dataset v2 build</a></li><li class="t2"><a href="#2026-11-28-dataset-v21-build-after-a-quality-audit">2026-11-28. Dataset v2.1 build (after a quality audit)</a></li><li class="t2"><a href="#2026-12-05-dataset-v3-build-commit-4bb05c6">2026-12-05. Dataset v3 build (commit 4bb05c6)</a></li><li class="t2"><a href="#2026-12-05-the-short-training-check-on-the-m2-pro-fake-labels">2026-12-05. The short training check on the M2 Pro (fake labels)</a></li></ul></details>
+<p>Dated entries for every data, labelling and training run: command, seed, git commit, inputs,
+outputs, cost, and software versions. Newest last.</p>
+<h2 id="2026-11-25-environment-recorded-no-run-yet">2026-11-25. Environment recorded (no run yet)</h2>
+<ul>
+<li>Machine: Apple M2 Pro (10 CPU cores, 16 GPU cores, Metal 4), 16 GB RAM, macOS 26.3 (25D125), arm64.</li>
+<li>Python 3.13.2 (also 3.12.9, 3.11.14 present), Node v22.17.1, npm 11.5.2, git 2.50.1.</li>
+<li>Claude Code 2.1.332, gh 2.96.0, uv not installed.</li>
+</ul>
+<h2 id="2026-11-25-dataset-build-imr-27">2026-11-25. Dataset build (IMR-27)</h2>
+<ul>
+<li>Command: <code>cd training &amp;&amp; ../.venv/bin/python -m imr_training.dataset.build --offline</code>, run twice.</li>
+<li>Inputs: data/raw from the fetch of all 80 registered sources (log: data/raw/fetch.log), seed 20261125.</li>
+<li>Code: git 4d90824 (plus the short-agent dedupe fix, 04552ed).</li>
+<li>Output: 30,000 prompts (train 27,000, validation 1,500, test 1,500) and 420 gold, in data/build/.
+Duplicates removed: 3,495 exact and 6,741 near. Report: docs/DATASET-REPORT.md; ids of the gold
+set: gold/gold-ids.csv; sources: data/SOURCES.md.</li>
+<li>Repeatability: both runs gave identical sha256 for all five files
+(dataset.jsonl <code>338f7fbc21bed19e8b68f30743c4f3408cdf0808f84d7e43e0b2bf81197e0ddb</code>).</li>
+<li>Cost: none (no model calls). Versions: Python 3.12.9, numpy 2.5.5, pyarrow 26.0.1, huggingface_hub 2.4.0.</li>
+</ul>
+<h2 id="2026-11-28-dataset-v2-build">2026-11-28. Dataset v2 build</h2>
+<ul>
+<li>Command: <code>cd training &amp;&amp; ../.venv/bin/python -m imr_training.dataset.build --offline</code>, run twice.</li>
+<li>Inputs: data/raw from the fetch of every registered source (log: data/raw/fetch.log, no failures),
+seed 20261125. Code: git c4ec201.</li>
+<li>Output: <code>dataset/questions.jsonl</code> (30,000: train 27,000, validation 1,500, test 1,500; 23 types x
+1,280 plus 560 short follow-ups; 47.5 MB) and <code>dataset/gold.jsonl</code> (414). Duplicates removed: 4,623
+exact, 5,703 near. Report: docs/DATASET-REPORT.md; sources and rows used: data/SOURCES.md.</li>
+<li>Machine-written rows used: 0. Those sources only cover L1 to L4, where real prompts already fill
+the grid; short levels were filled from neighbouring levels with real prompts (listed in the report).</li>
+<li>Repeatability: identical sha256 on both runs (questions.jsonl
+<code>b6b98fdc21d1b02905e9248b14ad56ac0eecbdf8c15792588b31552fc286aef2</code>).</li>
+<li>Cost: none (no model calls).</li>
+</ul>
+<h2 id="2026-11-28-dataset-v21-build-after-a-quality-audit">2026-11-28. Dataset v2.1 build (after a quality audit)</h2>
+<ul>
+<li>Why: a read of 3 random rows per source before labelling. Found: <code>agent_tool_use</code> had no prompt
+with tool definitions (all Mind2Web plus SNIPS and MASSIVE voice commands, some not requests at
+all); template poem requests; GovReport pieces cut mid-sentence; HumanEvalFix rows asking to pass
+&quot;None&quot; tests; HumanEval rows with two instruction lines; APPS rows needing a picture or carrying
+Codewars navigation text; NuminaMath rows starting &quot;Example 6.&quot;.</li>
+<li>Changes: SNIPS, MASSIVE and instruction-poems moved to the excluded list; Mind2Web at most 256 per
+level; GovReport cut on paragraph (or sentence) edges; the other rows cleaned or dropped. Refetched
+apps, humaneval, humanevalpack, gov-report, numinamath, mind2web (version bumps).</li>
+<li>Output: 30,000 rows and 414 gold, as before. <code>agent_tool_use</code> is now Mind2Web 764 and tool-calling
+prompts 516 (xLAM, Glaive, When2Call at L1; Hermes and ToolBench at L4), all marked <code>synthetic</code>; the
+build lifted the 30% cap for that type, as its rules allow, and the report says so.</li>
+<li>Repeatability: identical sha256 on both runs (questions.jsonl
+<code>1949e87a41f4db6d68c669c4547849e685c937a249fb84532bb03ffc881fe926</code>, gold.jsonl
+<code>9e5d14d556f273e682e546579ad6e93b54f00ef445c8f2a5519d1435d4b16ece</code>).</li>
+<li>Cost: none (no model calls).</li>
+</ul>
+<h2 id="2026-12-05-dataset-v3-build-commit-4bb05c6">2026-12-05. Dataset v3 build (commit 4bb05c6)</h2>
+<ul>
+<li>Why: the full review found no real prompts typed to a coding agent and few short asks like &quot;what
+are my upcoming tasks&quot;. Both pools were added beside the grid; the 30,000 rows of v2.1 are unchanged.</li>
+<li>Added: 2,000 coding-agent prompts (SWE-chat, ODC-BY; only text a person typed, at most 3 per
+session, a whole session in one split, &quot;implement the following plan&quot; hand-offs capped) and 1,000
+short asks (CLINC150 raw utterances, CC-BY-3.0, spread over its 150 intents). The secrets filter
+(API keys, tokens, private keys, passwords in URLs, home paths with a user name) runs before any
+of these rows is kept; a matching row is dropped.</li>
+<li>Output: 33,000 prompts (train 29,700, validation 1,650, test 1,650) and 414 gold. Duplicates removed:
+4,623 exact, 5,699 near. The grid's 26,499 training rows fill 104 of the 115 type-by-level cells.</li>
+<li>Hashes: questions.jsonl <code>c31fd33fabce799578beed3b4817790eacc7022ffb855591159595421ac3b363</code>, gold.jsonl
+<code>6f5867cfe46b435386ad2c97112c383cc3e363537653a6b874ce5efd448422e7</code>.</li>
+<li>Cost: none (no model calls).</li>
+<li>Repeatability: two offline builds on 2026-12-05 gave the same two hashes, equal to the committed files.</li>
+</ul>
+<h2 id="2026-12-05-the-short-training-check-on-the-m2-pro-fake-labels">2026-12-05. The short training check on the M2 Pro (fake labels)</h2>
+<ul>
+<li>Why: prove the training path before the owner's real run; this laptop never trains for real.</li>
+<li>Run: <code>imr_training.model.check</code> with micro-batch 4 x accumulation 16, gradient checkpointing on,
+4 epochs over 200 prompts of a fake label set (2,000 rows), on the Apple GPU.</li>
+<li>Result: CHECK PASSED. It stopped after 14 updates, resumed mid-epoch in a fresh process, finished,
+kept epoch 1 as the best (the scores are meaningless on fake labels), fitted the output map on 65
+validation grid prompts, loaded the saved model the way users will, answered three prompts and
+scored 100 test prompts. 30.9 s per update on this laptop.</li>
+<li>Its files (<code>artifacts/model/check</code>, the pass stamp, <code>build/laya</code>) were deleted afterwards: the stamp
+belongs to this machine and the training data came from fake labels.</li>
+<li>Cost: none.</li>
+</ul>
+</article>
+<nav class="pager" aria-label="Previous and next"><a class="prev" href="VERIFIED.html" rel="prev"><span>Previous</span>Verified facts</a><a class="next" href="LIBRARY-IDEA.html" rel="next"><span>Next</span>The library idea</a></nav>
+<footer class="dfoot">
+  <p><a href="../index.html">Intelligent Model Router (imr)</a>: the right Claude for every prompt.
+  Free and open source under Apache-2.0.</p>
+  <p>Made with ❤️ by <a href="https://github.com/sherwinvishesh">Sherwin Vishesh Jathanna</a>.
+  Copyright © 2026.</p>
+  <p class="links"><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a><a href="https://pypi.org/project/intelligent-model-router/">PyPI</a><a href="https://huggingface.co/sherwinvishesh/intelligent-model-router-engine">The model on Hugging Face</a><a href="https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset">The dataset</a><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CHANGELOG.md">Changelog</a></p>
+</footer>
+</main>
+<aside class="toc"><nav aria-label="On this page"><p class="side-title">On this page</p><ul class="toc-list"><li class="t2"><a href="#2026-11-25-environment-recorded-no-run-yet">2026-11-25. Environment recorded (no run yet)</a></li><li class="t2"><a href="#2026-11-25-dataset-build-imr-27">2026-11-25. Dataset build (IMR-27)</a></li><li class="t2"><a href="#2026-11-28-dataset-v2-build">2026-11-28. Dataset v2 build</a></li><li class="t2"><a href="#2026-11-28-dataset-v21-build-after-a-quality-audit">2026-11-28. Dataset v2.1 build (after a quality audit)</a></li><li class="t2"><a href="#2026-12-05-dataset-v3-build-commit-4bb05c6">2026-12-05. Dataset v3 build (commit 4bb05c6)</a></li><li class="t2"><a href="#2026-12-05-the-short-training-check-on-the-m2-pro-fake-labels">2026-12-05. The short training check on the M2 Pro (fake labels)</a></li></ul></nav></aside>
+</div>
+</body>
+</html>

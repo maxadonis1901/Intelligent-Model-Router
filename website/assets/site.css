@@ -481,7 +481,7 @@ details p { margin-top: 14px; max-width: 62ch; }
 .cmdline { text-transform: none; letter-spacing: 0; font-size: var(--head); line-height: 0.95; overflow-wrap: anywhere; }
 .foot .btn { margin-top: 36px; }
 .meta { display: flex; justify-content: space-between; gap: 16px 32px; flex-wrap: wrap; margin-top: clamp(80px, 10vw, 160px); font-size: var(--small); }
-.links { display: flex; gap: 24px; }
+.links { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .foot a:hover { text-decoration-color: #000; }
 .foot :focus-visible { outline-color: #000; }
 

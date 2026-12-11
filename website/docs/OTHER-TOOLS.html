@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Other tools: imr docs</title>
+<meta name="description" content="Codex, aider, OpenCode and anything that speaks the OpenAI API, through the local proxy.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/work-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body class="docs">
+<a class="skip" href="#doc">Skip to the doc</a>
+<header class="top">
+  <a class="mark" href="../index.html">imr</a>
+  <span class="docs-tag">Docs</span>
+  <nav aria-label="Site">
+    <a href="index.html">Docs</a>
+    <a class="opt" href="../index.html#demo">Demo</a>
+    <a class="opt" href="../index.html#install">Install</a>
+    <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+<aside class="side">
+<nav class="side-nav" aria-label="All docs"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html" aria-current="page">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav>
+</aside>
+<main class="main" id="doc">
+<details class="menu"><summary>All docs</summary><nav class="side-nav" aria-label="All docs, folded"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html" aria-current="page">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav></details>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="index.html">Docs</a></li><li>Get started</li><li aria-current="page">Other tools</li></ol></nav>
+<article class="doc">
+<h1 id="using-imr-with-other-tools">Using imr with other tools</h1>
+<p class="doc-meta"><span>Get started</span><span>6 min read</span><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/OTHER-TOOLS.md">Edit on GitHub</a></p><details class="toc-inline"><summary>On this page</summary><ul class="toc-list"><li class="t2"><a href="#tools-that-speak-the-openai-api">Tools that speak the OpenAI API</a></li><li class="t3"><a href="#1-say-what-each-level-means-at-your-api-once">1. Say what each level means at your API (once)</a></li><li class="t3"><a href="#2-point-the-tool-at-the-proxy">2. Point the tool at the proxy</a></li><li class="t3"><a href="#your-key">Your key</a></li><li class="t3"><a href="#another-api-than-openais">Another API than OpenAI's</a></li><li class="t3"><a href="#what-is-routed-and-what-is-not">What is routed and what is not</a></li><li class="t3"><a href="#when-a-model-fails">When a model fails</a></li><li class="t3"><a href="#pausing-pinning-shadow-mode">Pausing, pinning, shadow mode</a></li><li class="t3"><a href="#what-the-report-can-and-cannot-say">What the report can and cannot say</a></li><li class="t2"><a href="#tools-that-take-a-model-on-the-command-line">Tools that take a model on the command line</a></li><li class="t2"><a href="#any-language-imr-serve">Any language: <code>imr serve</code></a></li><li class="t2"><a href="#python">Python</a></li></ul></details>
+<p>imr was built for Claude Code, but the router is not tied to it. There are four ways in, from least to
+most work:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Your tool</th>
+<th>Use</th>
+<th>It routes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Talks to the OpenAI API (the OpenAI SDKs, aider, most agent frameworks, local-model front ends)</td>
+<td>the OpenAI-style proxy, below</td>
+<td>every prompt, the whole conversation</td>
+</tr>
+<tr>
+<td>Takes a model on its command line</td>
+<td><code>imr run</code> with a command template</td>
+<td>one prompt per run</td>
+</tr>
+<tr>
+<td>Written in another language, and you want the decision only</td>
+<td><code>imr serve</code></td>
+<td>nothing is sent; you get the model and why</td>
+</tr>
+<tr>
+<td>Python</td>
+<td><code>from intelligent_model_router import Router</code></td>
+<td>nothing is sent; you get the model and why</td>
+</tr>
+</tbody>
+</table></div>
+<p>Setups for named agents (Codex, Hermes, Pi, aider, OpenCode) and for local models are in
+<a href="GUIDE.html">the guide</a>.</p>
+<h2 id="tools-that-speak-the-openai-api">Tools that speak the OpenAI API</h2>
+<p>The proxy that routes Claude Code also answers the OpenAI API at <code>http://127.0.0.1:4747/openai/v1</code>. A
+tool asks for the model <strong><code>imr</code></strong>, and the proxy picks a model for each prompt the same way it does for
+Claude Code: your profile, tiers, types, rules and fallbacks, the same status line, log and report.</p>
+<h3 id="1-say-what-each-level-means-at-your-api-once">1. Say what each level means at your API (once)</h3>
+<p>imr thinks in levels (haiku, sonnet, opus, fable, weakest to strongest). Name the model id each one
+means at the API you use:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr openai models haiku=gpt-5-mini sonnet=gpt-5 opus=gpt-5-pro
+imr openai models --effort opus=high     <span class="cm"># also send this reasoning effort with opus&#x27;s model</span>
+imr openai                               <span class="cm"># check: the address, each level, who answers the rest</span>
+</code></pre></div>
+<ul>
+<li>A level with no id is never chosen; the nearest one that has an id answers, a stronger one first.
+Above, <code>fable</code> has none, so the prompts that need it go to <code>gpt-5-pro</code>.</li>
+<li><code>--effort NAME=none</code> removes the tool's own reasoning effort for that level; <code>NAME=keep</code> (the
+default) sends what the tool sent. A new id for a level keeps its effort setting.</li>
+<li><code>imr openai models opus=</code> removes opus's id.</li>
+<li>A running proxy uses the new ids from the next request; no restart.</li>
+</ul>
+<p>These are your own settings (<code>proxy.openai.models</code> in the file <code>imr config path</code> shows). A project's
+settings file may not set them: a cloned repository cannot choose where your requests go.</p>
+<h3 id="2-point-the-tool-at-the-proxy">2. Point the tool at the proxy</h3>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr openai run aider --model openai/imr     <span class="cm"># starts the proxy, runs the tool with the address set</span>
+eval &quot;$(imr openai env)&quot;                    <span class="cm"># or set it in this shell, for any tool you start from it</span>
+</code></pre></div>
+<p>Both start the proxy if it is not running and set <code>OPENAI_BASE_URL</code> (read by the OpenAI SDKs) and
+<code>OPENAI_API_BASE</code> (read by older tools such as aider and LangChain). In fish: <code>imr openai env | source</code>;
+in PowerShell: <code>imr openai env | Invoke-Expression</code>. A tool with its own setting for the address takes
+the one <code>imr openai</code> shows.</p>
+<p>Then tell the tool to use the model <code>imr</code>. For your own code:</p>
+<div class="code"><div class="code-head">Python</div><pre><code>from openai import OpenAI
+
+client = OpenAI()  # reads OPENAI_BASE_URL and OPENAI_API_KEY
+reply = client.chat.completions.create(model=&quot;imr&quot;, messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;…&quot;}])
+print(reply.model)  # the model that answered
+</code></pre></div>
+<p>When imr chose the model, the reply's <code>x-imr-model</code> header names the level that answered.</p>
+<h3 id="your-key">Your key</h3>
+<p>The tool's own key goes through to the API on each request. imr never stores it, never writes it to a
+log, and never sends it anywhere else. If <code>OPENAI_API_KEY</code> is not set when you run <code>imr openai run</code> or
+<code>imr openai env</code> with the default address, imr says so, since the tool will need it.</p>
+<h3 id="another-api-than-openais">Another API than OpenAI's</h3>
+<p>Any API that speaks OpenAI's Chat Completions or Responses works: a gateway, Azure OpenAI's v1
+endpoint, a local server.</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr openai upstream http://localhost:11434/v1   <span class="cm"># with the version path</span>
+imr proxy restart                               <span class="cm"># the address is read when the proxy starts</span>
+imr openai upstream --reset                     <span class="cm"># back to https://api.openai.com/v1</span>
+</code></pre></div>
+<p>If a tool already has <code>OPENAI_BASE_URL</code> pointing somewhere else, <code>imr openai run</code> stops and tells you
+to make that the upstream, rather than quietly sending your requests to OpenAI instead.</p>
+<h3 id="what-is-routed-and-what-is-not">What is routed and what is not</h3>
+<ul>
+<li><strong>Only the model <code>imr</code> is routed.</strong> A request for a real model id goes on exactly as it came, so the
+cheap calls a tool makes by itself (titles, commit messages, a &quot;weak model&quot;) stay where the tool
+sends them. The level names (<code>haiku</code>, <code>sonnet</code>, …) also work as plain names for their ids.</li>
+<li><strong>Chat Completions and Responses</strong> (<code>POST /chat/completions</code>, <code>POST /responses</code>) are routed. Every
+other path (embeddings, files, audio, …) passes on unchanged.</li>
+<li><strong>A typed prompt is routed; the rest of its task keeps the model.</strong> A request whose last message is
+a tool result is the same task going on, so it stays on the model its prompt was given. A Responses
+request that continues an earlier reply (<code>previous_response_id</code>) stays in that conversation.</li>
+<li><strong>Only the model changes</strong>, and the reasoning effort when you set one. Messages, tools and every
+other field go as the tool sent them.</li>
+<li><code>GET /models</code> lists the API's models plus <code>imr</code> and each level name, so a tool that checks the
+model exists accepts <code>imr</code>.</li>
+</ul>
+<h3 id="when-a-model-fails">When a model fails</h3>
+<ul>
+<li><strong>Your key may not use a model</strong> (not found, no access): the request is sent again, before anything
+reaches the tool, to the level's fallback (<code>imr fallback set</code>), or else to the nearest level that has
+an id. That model is skipped for a while (<code>proxy.remember_minutes</code>), and <code>imr openai</code> says so.</li>
+<li><strong>Busy or rate-limited</strong> (429, 503, overloaded): only a fallback you set is tried. Otherwise the
+error goes back to the tool, which usually waits and tries again.</li>
+<li><strong>Out of credit</strong> (<code>insufficient_quota</code>): passed back as it is. Another model would fail the same way.</li>
+<li><strong>Routing itself fails</strong> (the model file is missing, say): the request goes to your default model,
+so the tool keeps working.</li>
+</ul>
+<h3 id="pausing-pinning-shadow-mode">Pausing, pinning, shadow mode</h3>
+<p><code>imr off</code>, <code>imr on</code>, <code>imr pin opus</code> and <code>imr unpin</code> apply to these tools as they do to Claude Code. With
+routing off, <code>imr</code> means your default model. In shadow mode (<code>imr config set mode shadow</code>) every request
+goes to the default model and the log records what routing would have done.</p>
+<h3 id="what-the-report-can-and-cannot-say">What the report can and cannot say</h3>
+<p><code>imr status</code>, <code>imr why</code> and the log show these prompts like Claude Code's. <code>imr report</code> counts them but
+leaves them out of the saving estimate: imr knows Claude's prices only. Token counts for a streamed
+reply are logged only when the tool asked for them (<code>stream_options.include_usage</code>); the proxy does not
+add that to the request.</p>
+<h2 id="tools-that-take-a-model-on-the-command-line">Tools that take a model on the command line</h2>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr config set command &#x27;aider --model {model} --message {prompt}&#x27;
+imr config set target command
+imr run &quot;add a test for the parser&quot;      <span class="cm"># routes the prompt, then runs the command with that model</span>
+imr run --dry-run &quot;…&quot;                    <span class="cm"># print the command instead</span>
+</code></pre></div>
+<p>The prompt is always one argument, never read by a shell. Without <code>{prompt}</code> it goes to the tool's
+standard input. <code>{model}</code> gets the model id from the model list (<code>imr models</code>); this sends one prompt
+per run and does not follow a conversation.</p>
+<h2 id="any-language-imr-serve">Any language: <code>imr serve</code></h2>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr serve        <span class="cm"># http://127.0.0.1:4748</span>
+curl -s http://127.0.0.1:4748/route -d &#x27;{&quot;prompt&quot;: &quot;rename this variable&quot;}&#x27;
+</code></pre></div>
+<p>It answers with the model, the level, the type and the reason, and sends nothing anywhere. It listens on
+127.0.0.1 only.</p>
+<h2 id="python">Python</h2>
+<div class="code"><div class="code-head">Python</div><pre><code>from intelligent_model_router import Router
+
+router = Router()
+route = router.route(&quot;rename this variable&quot;)
+print(route.model, route.reason)
+</code></pre></div>
+<p><code>router.session()</code> keeps a conversation's level across follow-ups, as the proxy does.</p>
+</article>
+<nav class="pager" aria-label="Previous and next"><a class="prev" href="CLAUDE-CODE.html" rel="prev"><span>Previous</span>Claude Code</a><a class="next" href="GUIDE.html" rel="next"><span>Next</span>The full guide</a></nav>
+<footer class="dfoot">
+  <p><a href="../index.html">Intelligent Model Router (imr)</a>: the right Claude for every prompt.
+  Free and open source under Apache-2.0.</p>
+  <p>Made with ❤️ by <a href="https://github.com/sherwinvishesh">Sherwin Vishesh Jathanna</a>.
+  Copyright © 2026.</p>
+  <p class="links"><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a><a href="https://pypi.org/project/intelligent-model-router/">PyPI</a><a href="https://huggingface.co/sherwinvishesh/intelligent-model-router-engine">The model on Hugging Face</a><a href="https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset">The dataset</a><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CHANGELOG.md">Changelog</a></p>
+</footer>
+</main>
+<aside class="toc"><nav aria-label="On this page"><p class="side-title">On this page</p><ul class="toc-list"><li class="t2"><a href="#tools-that-speak-the-openai-api">Tools that speak the OpenAI API</a></li><li class="t3"><a href="#1-say-what-each-level-means-at-your-api-once">1. Say what each level means at your API (once)</a></li><li class="t3"><a href="#2-point-the-tool-at-the-proxy">2. Point the tool at the proxy</a></li><li class="t3"><a href="#your-key">Your key</a></li><li class="t3"><a href="#another-api-than-openais">Another API than OpenAI's</a></li><li class="t3"><a href="#what-is-routed-and-what-is-not">What is routed and what is not</a></li><li class="t3"><a href="#when-a-model-fails">When a model fails</a></li><li class="t3"><a href="#pausing-pinning-shadow-mode">Pausing, pinning, shadow mode</a></li><li class="t3"><a href="#what-the-report-can-and-cannot-say">What the report can and cannot say</a></li><li class="t2"><a href="#tools-that-take-a-model-on-the-command-line">Tools that take a model on the command line</a></li><li class="t2"><a href="#any-language-imr-serve">Any language: <code>imr serve</code></a></li><li class="t2"><a href="#python">Python</a></li></ul></nav></aside>
+</div>
+</body>
+</html>

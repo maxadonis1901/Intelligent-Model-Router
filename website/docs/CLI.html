@@ -1,0 +1,1291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The imr command: imr docs</title>
+<meta name="description" content="Every imr command and option, with its exit codes.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/work-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body class="docs">
+<a class="skip" href="#doc">Skip to the doc</a>
+<header class="top">
+  <a class="mark" href="../index.html">imr</a>
+  <span class="docs-tag">Docs</span>
+  <nav aria-label="Site">
+    <a href="index.html">Docs</a>
+    <a class="opt" href="../index.html#demo">Demo</a>
+    <a class="opt" href="../index.html#install">Install</a>
+    <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+<aside class="side">
+<nav class="side-nav" aria-label="All docs"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html" aria-current="page">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav>
+</aside>
+<main class="main" id="doc">
+<details class="menu"><summary>All docs</summary><nav class="side-nav" aria-label="All docs, folded"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html" aria-current="page">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav></details>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="index.html">Docs</a></li><li>Reference</li><li aria-current="page">The imr command</li></ol></nav>
+<article class="doc">
+<h1 id="the-imr-command">The <code>imr</code> command</h1>
+<p class="doc-meta"><span>Reference</span><span>14 min read</span><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CLI.md">Edit on GitHub</a></p><details class="toc-inline"><summary>On this page</summary><ul class="toc-list"><li class="t2"><a href="#start">Start</a></li><li class="t2"><a href="#while-you-work">While you work</a></li><li class="t2"><a href="#prompts">Prompts</a></li><li class="t2"><a href="#settings">Settings</a></li><li class="t2"><a href="#running-parts">Running parts</a></li></ul></details>
+<p>Everything here is also in <code>imr --help</code> and <code>imr COMMAND --help</code>. Three commands cover most days:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr setup       <span class="cm"># once: a profile, the model download, the status line</span>
+imr claude      <span class="cm"># Claude Code, routed</span>
+imr why         <span class="cm"># where the last prompt went, and why</span>
+</code></pre></div>
+<p>Every command that changes a setting writes your own settings file, unless it takes <code>--project</code> and
+you give it: then it writes this repository's <code>.intelligent-model-router.json</code>, shared with everyone
+who works in it. <a href="CONFIG.html">Settings</a> explains the layers.</p>
+<p>Errors are one line saying what went wrong and an arrow saying what to do next. Commands with
+<code>--json</code> print a stable format for scripts; colour is left out when the output is not a terminal or
+<code>NO_COLOR</code> is set.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Commands</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Start</td>
+<td><a href="#imr-setup"><code>setup</code></a>, <a href="#imr-claude"><code>claude</code></a>, <a href="#imr-doctor"><code>doctor</code></a></td>
+</tr>
+<tr>
+<td>While you work</td>
+<td><a href="#imr-status"><code>status</code></a>, <a href="#imr-on"><code>on</code></a>, <a href="#imr-off"><code>off</code></a>, <a href="#imr-pin"><code>pin</code></a>, <a href="#imr-unpin"><code>unpin</code></a>, <a href="#imr-run"><code>run</code></a></td>
+</tr>
+<tr>
+<td>Prompts</td>
+<td><a href="#imr-route"><code>route</code></a>, <a href="#imr-score"><code>score</code></a>, <a href="#imr-test"><code>test</code></a>, <a href="#imr-why"><code>why</code></a>, <a href="#imr-report"><code>report</code></a></td>
+</tr>
+<tr>
+<td>Settings</td>
+<td><a href="#imr-settings"><code>settings</code></a>, <a href="#imr-config"><code>config</code></a>, <a href="#imr-profile"><code>profile</code></a>, <a href="#imr-tiers"><code>tiers</code></a>, <a href="#imr-types"><code>types</code></a>, <a href="#imr-rules"><code>rules</code></a>, <a href="#imr-fallback"><code>fallback</code></a>, <a href="#imr-models"><code>models</code></a></td>
+</tr>
+<tr>
+<td>Running parts</td>
+<td><a href="#imr-proxy"><code>proxy</code></a>, <a href="#imr-openai"><code>openai</code></a>, <a href="#imr-serve"><code>serve</code></a>, <a href="#imr-mcp"><code>mcp</code></a>, <a href="#imr-plugin"><code>plugin</code></a>, <a href="#imr-download"><code>download</code></a>, <a href="#imr-statusline"><code>statusline</code></a>, <a href="#imr-uninstall-hooks"><code>uninstall-hooks</code></a></td>
+</tr>
+</tbody>
+</table></div>
+<p>Exit codes:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>done</td>
+</tr>
+<tr>
+<td>1</td>
+<td>a check failed, or the command could not finish</td>
+</tr>
+<tr>
+<td>2</td>
+<td>the command line is wrong</td>
+</tr>
+<tr>
+<td>3</td>
+<td>your settings have a problem (each one is listed)</td>
+</tr>
+<tr>
+<td>4</td>
+<td>the model cannot be loaded or downloaded</td>
+</tr>
+<tr>
+<td>5</td>
+<td>the proxy is not running or cannot start</td>
+</tr>
+<tr>
+<td>130</td>
+<td>stopped with Ctrl+C</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="start">Start</h2>
+<h3 id="imr-setup"><code>imr setup</code></h3>
+<p>Set up routing for Claude Code in a minute.</p>
+<p>Also: <code>imr init</code>.</p>
+<div class="code"><pre><code>imr setup [--scorer {local,jev,decisions}] [--profile PROFILE] [--mode {proxy,shadow,launcher}] [--custom] [--statusline | --no-statusline] [--alias | --no-alias] [--no-download] [--project] [--yes]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--scorer {local,jev,decisions}</code></td>
+<td>local (default: IMR-MODEL on this machine), jev or decisions</td>
+</tr>
+<tr>
+<td><code>--profile PROFILE</code></td>
+<td>best-quality, balanced, save-money, max-savings, or one of yours</td>
+</tr>
+<tr>
+<td><code>--mode {proxy,shadow,launcher}</code></td>
+<td>proxy (default), shadow or launcher</td>
+</tr>
+<tr>
+<td><code>--custom</code></td>
+<td>also set your own tiers, limits and log</td>
+</tr>
+<tr>
+<td><code>--statusline, --no-statusline</code></td>
+<td>show the routed model in Claude Code's status bar (asked if not given)</td>
+</tr>
+<tr>
+<td><code>--alias, --no-alias</code></td>
+<td>route every Claude Code session in this terminal (<code>claude</code> runs <code>imr claude</code>); else asked</td>
+</tr>
+<tr>
+<td><code>--no-download</code></td>
+<td>do not download the model now (local scorer)</td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td>save the profile and mode for this folder, not just for you</td>
+</tr>
+<tr>
+<td><code>-y, --yes</code></td>
+<td>do not ask; use the defaults and the flags</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="imr-claude"><code>imr claude</code></h3>
+<p>Start Claude Code with routing (any Claude Code options can follow).</p>
+<div class="code"><pre><code>imr claude [claude_args ...]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>claude_args</code></td>
+<td>passed to Claude Code as they are</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="imr-doctor"><code>imr doctor</code></h3>
+<p>Check the setup and say how to fix each problem.</p>
+<div class="code"><pre><code>imr doctor [--load] [--json]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--load</code></td>
+<td>also load the model and time one prompt</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>the checks as JSON</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="while-you-work">While you work</h2>
+<h3 id="imr-status"><code>imr status</code></h3>
+<p>Is the proxy running, and where did the last prompts go.</p>
+<div class="code"><pre><code>imr status [--json]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>as JSON, for scripts</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="imr-on"><code>imr on</code></h3>
+<p>Route prompts (the default).</p>
+<div class="code"><pre><code>imr on
+</code></pre></div>
+<h3 id="imr-off"><code>imr off</code></h3>
+<p>Pass every request on unchanged, as if the proxy were not there.</p>
+<div class="code"><pre><code>imr off
+</code></pre></div>
+<h3 id="imr-pin"><code>imr pin</code></h3>
+<p>Send every prompt to one model until <code>imr unpin</code>.</p>
+<div class="code"><pre><code>imr pin model
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>model</code></td>
+<td>haiku, sonnet, opus, fable, or any model id</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="imr-unpin"><code>imr unpin</code></h3>
+<p>Route prompts again after <code>imr pin</code>.</p>
+<div class="code"><pre><code>imr unpin
+</code></pre></div>
+<h3 id="imr-run"><code>imr run</code></h3>
+<p>Route one prompt, then launch the tool with that model.</p>
+<div class="code"><pre><code>imr run [prompt ...] [--file FILE] [--dry-run]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>prompt</code></td>
+<td>the prompt; or -f FILE, or pipe it in</td>
+</tr>
+<tr>
+<td><code>-f, --file FILE</code></td>
+<td>read the prompt from a file</td>
+</tr>
+<tr>
+<td><code>--dry-run</code></td>
+<td>print the command instead of running it</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="prompts">Prompts</h2>
+<h3 id="imr-route"><code>imr route</code></h3>
+<p>Where a prompt would go, and why.</p>
+<div class="code"><pre><code>imr route [prompt ...] [--file FILE] [--json] [--verbose] [--pin MODEL] [--context-tokens N] [--fail-open]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>prompt</code></td>
+<td>the prompt (or give -f FILE, or pipe it in)</td>
+</tr>
+<tr>
+<td><code>-f, --file FILE</code></td>
+<td>read the prompt from a file</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>print the decision as JSON (a stable format)</td>
+</tr>
+<tr>
+<td><code>-v, --verbose</code></td>
+<td>show every step of the decision</td>
+</tr>
+<tr>
+<td><code>--pin MODEL</code></td>
+<td>send it to this model whatever it scores</td>
+</tr>
+<tr>
+<td><code>--context-tokens N</code></td>
+<td>the conversation's size so far, in tokens</td>
+</tr>
+<tr>
+<td><code>--fail-open</code></td>
+<td>if the model cannot run, use your default model</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="imr-score"><code>imr score</code></h3>
+<p>The type and complexity of a prompt.</p>
+<div class="code"><pre><code>imr score [prompt ...] [--file FILE] [--json]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>prompt</code></td>
+<td>the prompt (or give -f FILE, or pipe it in)</td>
+</tr>
+<tr>
+<td><code>-f, --file FILE</code></td>
+<td>read the prompt from a file</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>print the score as JSON</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="imr-test"><code>imr test</code></h3>
+<p>Route every prompt in a file (one per line).</p>
+<div class="code"><pre><code>imr test file [--json]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>file</code></td>
+<td>a text file with one prompt per line, or - for stdin</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>one JSON decision per line</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="imr-why"><code>imr why</code></h3>
+<p>Explain a logged decision.</p>
+<div class="code"><pre><code>imr why [id] [--json]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>the decision's id, or its first characters (default: the last one)</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>print the record as JSON</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="imr-report"><code>imr report</code></h3>
+<p>What routing did and saved.</p>
+<div class="code"><pre><code>imr report [--days DAYS] [--json]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--days DAYS</code></td>
+<td>how far back to look (default: 7)</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>print the figures as JSON</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="settings">Settings</h2>
+<h3 id="imr-settings"><code>imr settings</code></h3>
+<p>Change your settings on a page in the browser, seeing what each change does.</p>
+<div class="code"><pre><code>imr settings [--project] [--port PORT] [--no-open]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--project</code></td>
+<td>start on this project's settings, not yours</td>
+</tr>
+<tr>
+<td><code>--port PORT</code></td>
+<td>the port on 127.0.0.1 (default: any free port)</td>
+</tr>
+<tr>
+<td><code>--no-open</code></td>
+<td>print the address; don't open a browser</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="imr-config"><code>imr config</code></h3>
+<p>Show or change any setting.</p>
+<div class="code"><pre><code>imr config [ACTION]
+</code></pre></div>
+<h4 id="imr-config-show"><code>imr config show</code></h4>
+<p>The settings in effect here.</p>
+<div class="code"><pre><code>imr config show [--json] [--origin]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>every setting, as JSON</td>
+</tr>
+<tr>
+<td><code>--origin</code></td>
+<td>which file or layer set each one</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-config-set"><code>imr config set</code></h4>
+<p>Set one setting.</p>
+<div class="code"><pre><code>imr config set key value [--project]
+</code></pre></div>
+<p>For example:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr config set log.enabled true
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>key</code></td>
+<td>a setting, with dots for nested ones (proxy.port)</td>
+</tr>
+<tr>
+<td><code>value</code></td>
+<td>read as JSON when it is (true, 3, [&quot;opus&quot;]); otherwise as text</td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td>change this folder's shared settings, not your own</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-config-unset"><code>imr config unset</code></h4>
+<p>Remove a setting from a file, so the layer below decides it.</p>
+<div class="code"><pre><code>imr config unset key [--project]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>key</code></td>
+<td>the setting, e.g. log.enabled or unsure.action</td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td>change this folder's shared settings, not your own</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-config-path"><code>imr config path</code></h4>
+<p>Where the settings, the log and the proxy's files are.</p>
+<div class="code"><pre><code>imr config path
+</code></pre></div>
+<h3 id="imr-profile"><code>imr profile</code></h3>
+<p>Pick a profile, make your own, share it.</p>
+<div class="code"><pre><code>imr profile [ACTION]
+</code></pre></div>
+<h4 id="imr-profile-list"><code>imr profile list</code></h4>
+<p>The profiles, yours too, and the one in use.</p>
+<div class="code"><pre><code>imr profile list
+</code></pre></div>
+<h4 id="imr-profile-use"><code>imr profile use</code></h4>
+<p>Switch profile (your own tiers and type settings are cleared).</p>
+<div class="code"><pre><code>imr profile use name [--project]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td>best-quality, balanced, save-money, max-savings, or one of yours</td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td>change this folder's shared settings, not your own</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-profile-new"><code>imr profile new</code></h4>
+<p>Make your own profile in the editor.</p>
+<div class="code"><pre><code>imr profile new [--from NAME] [--use] [--project]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--from NAME</code></td>
+<td>start from this profile (default: the one in use)</td>
+</tr>
+<tr>
+<td><code>--use</code></td>
+<td>switch to it once it is saved</td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td>change this folder's shared settings, not your own</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-profile-edit"><code>imr profile edit</code></h4>
+<p>Change one of your profiles (a built-in one is copied first).</p>
+<div class="code"><pre><code>imr profile edit name
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-profile-share"><code>imr profile share</code></h4>
+<p>A profile's file and share code, to use it on another computer.</p>
+<div class="code"><pre><code>imr profile share [name] [--code] [--copy]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td>default: the one in use</td>
+</tr>
+<tr>
+<td><code>--code</code></td>
+<td>print only the share code</td>
+</tr>
+<tr>
+<td><code>--copy</code></td>
+<td>also put the share code on the clipboard</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-profile-import"><code>imr profile import</code></h4>
+<p>Add a profile from a file or a share code.</p>
+<div class="code"><pre><code>imr profile import source [--name NAME] [--use] [--force] [--project]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>source</code></td>
+<td>a profile file, a share code (imr1....), or - to read it from stdin</td>
+</tr>
+<tr>
+<td><code>--name NAME</code></td>
+<td>save it under this name instead</td>
+</tr>
+<tr>
+<td><code>--use</code></td>
+<td>switch to it too</td>
+</tr>
+<tr>
+<td><code>--force</code></td>
+<td>replace one of yours with the same name</td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td>change this folder's shared settings, not your own</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-profile-remove"><code>imr profile remove</code></h4>
+<p>Delete one of your profiles.</p>
+<div class="code"><pre><code>imr profile remove name [--yes]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>--yes</code></td>
+<td>do not ask first</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="imr-tiers"><code>imr tiers</code></h3>
+<p>The share of prompts each model gets.</p>
+<div class="code"><pre><code>imr tiers [ACTION]
+</code></pre></div>
+<h4 id="imr-tiers-show"><code>imr tiers show</code></h4>
+<p>The tiers in use.</p>
+<div class="code"><pre><code>imr tiers show
+</code></pre></div>
+<h4 id="imr-tiers-set"><code>imr tiers set</code></h4>
+<p>Set them.</p>
+<div class="code"><pre><code>imr tiers set tiers [tiers ...] [--type TYPE] [--project]
+</code></pre></div>
+<p>For example:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr tiers set &#x27;haiku 30%, sonnet 50%, opus 20%&#x27;
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tiers</code></td>
+<td>models and shares, easiest first, adding up to 100%</td>
+</tr>
+<tr>
+<td><code>--type TYPE</code></td>
+<td>tiers for one type of prompt only</td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td>change this folder's shared settings, not your own</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="imr-types"><code>imr types</code></h3>
+<p>Per-type settings: security never below opus.</p>
+<div class="code"><pre><code>imr types [ACTION]
+</code></pre></div>
+<h4 id="imr-types-list"><code>imr types list</code></h4>
+<p>The 24 types and any setting for each.</p>
+<div class="code"><pre><code>imr types list
+</code></pre></div>
+<h4 id="imr-types-set"><code>imr types set</code></h4>
+<div class="code"><pre><code>imr types set type [model] [--min MODEL] [--max MODEL] [--project]
+</code></pre></div>
+<p>For example:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr types set security --min opus
+imr types set conversation haiku
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>type</code></td>
+<td>one of the 24 types (imr types list)</td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td>always this model</td>
+</tr>
+<tr>
+<td><code>--min MODEL</code></td>
+<td>never below this model</td>
+</tr>
+<tr>
+<td><code>--max MODEL</code></td>
+<td>never above this model</td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td>change this folder's shared settings, not your own</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-types-reset"><code>imr types reset</code></h4>
+<p>Remove your setting for a type; the profile's applies again.</p>
+<p>Also: <code>imr types clear</code>.</p>
+<div class="code"><pre><code>imr types reset type [--project]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>type</code></td>
+<td>one of the 24 types (imr types list)</td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td>change this folder's shared settings, not your own</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-types-off"><code>imr types off</code></h4>
+<p>No setting for this type at all, not even the profile's.</p>
+<div class="code"><pre><code>imr types off type [--project]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>type</code></td>
+<td>one of the 24 types (imr types list)</td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td>change this folder's shared settings, not your own</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="imr-rules"><code>imr rules</code></h3>
+<p>Send prompts that match a pattern to a model.</p>
+<div class="code"><pre><code>imr rules [ACTION]
+</code></pre></div>
+<h4 id="imr-rules-list"><code>imr rules list</code></h4>
+<p>The rules, checked in order.</p>
+<div class="code"><pre><code>imr rules list
+</code></pre></div>
+<h4 id="imr-rules-add"><code>imr rules add</code></h4>
+<div class="code"><pre><code>imr rules add pattern [--model MODEL] [--min MODEL] [--max MODEL] [--project]
+</code></pre></div>
+<p>For example:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr rules add &#x27;terraform|kubernetes&#x27; --min opus
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pattern</code></td>
+<td>a regular expression, matched anywhere in the prompt, any case</td>
+</tr>
+<tr>
+<td><code>--model MODEL</code></td>
+<td>always this model</td>
+</tr>
+<tr>
+<td><code>--min MODEL</code></td>
+<td>never below this model</td>
+</tr>
+<tr>
+<td><code>--max MODEL</code></td>
+<td>never above this model</td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td>change this folder's shared settings, not your own</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-rules-remove"><code>imr rules remove</code></h4>
+<p>Remove a rule by its number in imr rules list.</p>
+<div class="code"><pre><code>imr rules remove number [--project]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>number</code></td>
+<td>the rule's number in imr rules list</td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td>change this folder's shared settings, not your own</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="imr-fallback"><code>imr fallback</code></h3>
+<p>Which model to use when one is busy or not on your plan.</p>
+<div class="code"><pre><code>imr fallback [ACTION]
+</code></pre></div>
+<h4 id="imr-fallback-list"><code>imr fallback list</code></h4>
+<p>The fallbacks in use.</p>
+<div class="code"><pre><code>imr fallback list
+</code></pre></div>
+<h4 id="imr-fallback-set"><code>imr fallback set</code></h4>
+<div class="code"><pre><code>imr fallback set model chain [chain ...] [--project]
+</code></pre></div>
+<p>For example:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr fallback set fable opus sonnet
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>model</code></td>
+<td>the model that may not be available</td>
+</tr>
+<tr>
+<td><code>chain</code></td>
+<td>the models to try instead, in order</td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td>change this folder's shared settings, not your own</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-fallback-off"><code>imr fallback off</code></h4>
+<p>Never fall back from this model; pass its errors on.</p>
+<div class="code"><pre><code>imr fallback off model [--project]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>model</code></td>
+<td>the model whose errors are passed on</td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td>change this folder's shared settings, not your own</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-fallback-reset"><code>imr fallback reset</code></h4>
+<p>Remove your fallback for this model; the default applies.</p>
+<div class="code"><pre><code>imr fallback reset model [--project]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>model</code></td>
+<td>the model whose fallback is removed</td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td>change this folder's shared settings, not your own</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="imr-models"><code>imr models</code></h3>
+<p>The models imr knows: ids, prices, context sizes.</p>
+<div class="code"><pre><code>imr models [ACTION]
+</code></pre></div>
+<h4 id="imr-models-list"><code>imr models list</code></h4>
+<p>The model list in use.</p>
+<div class="code"><pre><code>imr models list [--json]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>as JSON, for scripts</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-models-update"><code>imr models update</code></h4>
+<p>Fetch the newest model list (ids and prices).</p>
+<div class="code"><pre><code>imr models update
+</code></pre></div>
+<h2 id="running-parts">Running parts</h2>
+<h3 id="imr-proxy"><code>imr proxy</code></h3>
+<p>Start, stop or run the local proxy Claude Code talks to.</p>
+<div class="code"><pre><code>imr proxy [ACTION]
+</code></pre></div>
+<h4 id="imr-proxy-start"><code>imr proxy start</code></h4>
+<p>Start it in the background (does nothing if it is running).</p>
+<div class="code"><pre><code>imr proxy start [--port PORT] [--upstream UPSTREAM]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--port PORT</code></td>
+<td>the port on 127.0.0.1 (default: proxy.port, 4747)</td>
+</tr>
+<tr>
+<td><code>--upstream UPSTREAM</code></td>
+<td>where requests go on to (default: proxy.upstream)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-proxy-restart"><code>imr proxy restart</code></h4>
+<p>Stop it and start it again, say after changing proxy settings.</p>
+<div class="code"><pre><code>imr proxy restart [--port PORT] [--upstream UPSTREAM]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--port PORT</code></td>
+<td>the port on 127.0.0.1 (default: proxy.port, 4747)</td>
+</tr>
+<tr>
+<td><code>--upstream UPSTREAM</code></td>
+<td>where requests go on to (default: proxy.upstream)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-proxy-run"><code>imr proxy run</code></h4>
+<p>Run it in this terminal until Ctrl+C, saying where each prompt goes.</p>
+<div class="code"><pre><code>imr proxy run [--port PORT] [--upstream UPSTREAM]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--port PORT</code></td>
+<td>the port on 127.0.0.1 (default: proxy.port, 4747)</td>
+</tr>
+<tr>
+<td><code>--upstream UPSTREAM</code></td>
+<td>where requests go on to (default: proxy.upstream)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-proxy-stop"><code>imr proxy stop</code></h4>
+<p>Stop it.</p>
+<div class="code"><pre><code>imr proxy stop
+</code></pre></div>
+<h4 id="imr-proxy-status"><code>imr proxy status</code></h4>
+<p>The same as imr status.</p>
+<div class="code"><pre><code>imr proxy status [--json]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>as JSON, for scripts</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="imr-openai"><code>imr openai</code></h3>
+<p>Route tools that speak the OpenAI API (the model imr).</p>
+<div class="code"><pre><code>imr openai [ACTION]
+</code></pre></div>
+<h4 id="imr-openai-show"><code>imr openai show</code></h4>
+<p>The address, the model ids, and whether the proxy runs.</p>
+<div class="code"><pre><code>imr openai show [--json]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>as JSON, for scripts</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-openai-models"><code>imr openai models</code></h4>
+<p>What each level means at the API.</p>
+<div class="code"><pre><code>imr openai models [NAME=ID ...] [--effort NAME=LEVEL]
+</code></pre></div>
+<p>For example:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr openai models sonnet=gpt-5
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NAME=ID</code></td>
+<td>e.g. haiku=gpt-5-mini opus=gpt-5-pro</td>
+</tr>
+<tr>
+<td><code>--effort NAME=LEVEL</code></td>
+<td>the reasoning effort to send with that level, e.g. opus=high; 'none' sends none, 'keep' keeps the tool's own (the default)</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-openai-upstream"><code>imr openai upstream</code></h4>
+<p>Where requests go on to (default https://api.openai.com/v1).</p>
+<div class="code"><pre><code>imr openai upstream [url] [--reset]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>url</code></td>
+<td>e.g. https://api.openai.com/v1 or http://localhost:11434/v1</td>
+</tr>
+<tr>
+<td><code>--reset</code></td>
+<td>back to the default</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-openai-run"><code>imr openai run</code></h4>
+<p>Run a tool with OPENAI_BASE_URL set to the proxy (it starts the proxy).</p>
+<div class="code"><pre><code>imr openai run [COMMAND ...]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>COMMAND ...</code></td>
+<td>the tool and its own arguments</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-openai-env"><code>imr openai env</code></h4>
+<p>Print the lines that point this shell's tools at the proxy (it starts the proxy).</p>
+<div class="code"><pre><code>imr openai env
+</code></pre></div>
+<h3 id="imr-serve"><code>imr serve</code></h3>
+<p>The router over HTTP on 127.0.0.1, for other programs.</p>
+<div class="code"><pre><code>imr serve [--port PORT] [--no-warm-up]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--port PORT</code></td>
+<td>the port on 127.0.0.1 (default 4748)</td>
+</tr>
+<tr>
+<td><code>--no-warm-up</code></td>
+<td>load the model at the first request</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="imr-mcp"><code>imr mcp</code></h3>
+<p>Run the MCP server on stdin and stdout (Claude Code's plugin starts it).</p>
+<div class="code"><pre><code>imr mcp
+</code></pre></div>
+<h3 id="imr-plugin"><code>imr plugin</code></h3>
+<p>Add the Claude Code plugin, or remove it.</p>
+<div class="code"><pre><code>imr plugin ACTION
+</code></pre></div>
+<h4 id="imr-plugin-install"><code>imr plugin install</code></h4>
+<p>Add the plugin to Claude Code.</p>
+<div class="code"><pre><code>imr plugin install [--local] [--user] [--from SOURCE] [--print]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--local</code></td>
+<td>for this project, on this machine only (.claude/settings.local.json, not shared)</td>
+</tr>
+<tr>
+<td><code>--user</code></td>
+<td>for every project you open (your own Claude Code settings)</td>
+</tr>
+<tr>
+<td><code>--from SOURCE</code></td>
+<td>owner/repo, a git URL or a folder holding the plugin (default: sherwinvishesh/Intelligent-Model-Router)</td>
+</tr>
+<tr>
+<td><code>--print</code></td>
+<td>print the Claude Code command; don't run it</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="imr-plugin-remove"><code>imr plugin remove</code></h4>
+<p>Remove the plugin.</p>
+<div class="code"><pre><code>imr plugin remove [--local] [--user] [--print]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--local</code></td>
+<td>for this project, on this machine only (.claude/settings.local.json, not shared)</td>
+</tr>
+<tr>
+<td><code>--user</code></td>
+<td>for every project you open (your own Claude Code settings)</td>
+</tr>
+<tr>
+<td><code>--print</code></td>
+<td>print the Claude Code command; don't run it</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="imr-download"><code>imr download</code></h3>
+<p>Download the model now, so the first prompt does not wait.</p>
+<div class="code"><pre><code>imr download
+</code></pre></div>
+<h3 id="imr-statusline"><code>imr statusline</code></h3>
+<p>The line for Claude Code's status bar (reads its JSON on stdin).</p>
+<div class="code"><pre><code>imr statusline [--wrap COMMAND]
+</code></pre></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--wrap COMMAND</code></td>
+<td>your own status line command: it is run with the model that answered, and imr's line is added under its output (imr setup --statusline sets this up)</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="imr-uninstall-hooks"><code>imr uninstall-hooks</code></h3>
+<p>Remove the status line and alias that setup added.</p>
+<div class="code"><pre><code>imr uninstall-hooks
+</code></pre></div>
+</article>
+<nav class="pager" aria-label="Previous and next"><a class="prev" href="GUIDE.html" rel="prev"><span>Previous</span>The full guide</a><a class="next" href="CONFIG.html" rel="next"><span>Next</span>Settings</a></nav>
+<footer class="dfoot">
+  <p><a href="../index.html">Intelligent Model Router (imr)</a>: the right Claude for every prompt.
+  Free and open source under Apache-2.0.</p>
+  <p>Made with ❤️ by <a href="https://github.com/sherwinvishesh">Sherwin Vishesh Jathanna</a>.
+  Copyright © 2026.</p>
+  <p class="links"><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a><a href="https://pypi.org/project/intelligent-model-router/">PyPI</a><a href="https://huggingface.co/sherwinvishesh/intelligent-model-router-engine">The model on Hugging Face</a><a href="https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset">The dataset</a><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CHANGELOG.md">Changelog</a></p>
+</footer>
+</main>
+<aside class="toc"><nav aria-label="On this page"><p class="side-title">On this page</p><ul class="toc-list"><li class="t2"><a href="#start">Start</a></li><li class="t2"><a href="#while-you-work">While you work</a></li><li class="t2"><a href="#prompts">Prompts</a></li><li class="t2"><a href="#settings">Settings</a></li><li class="t2"><a href="#running-parts">Running parts</a></li></ul></nav></aside>
+</div>
+</body>
+</html>
