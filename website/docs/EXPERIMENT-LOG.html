@@ -33,7 +33,7 @@
 <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="index.html">Docs</a></li><li>The project</li><li aria-current="page">Experiment log</li></ol></nav>
 <article class="doc">
 <h1 id="experiment-log">Experiment log</h1>
-<p class="doc-meta"><span>The project</span><span>3 min read</span><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/EXPERIMENT-LOG.md">Edit on GitHub</a></p><details class="toc-inline"><summary>On this page</summary><ul class="toc-list"><li class="t2"><a href="#2026-11-25-environment-recorded-no-run-yet">2026-11-25. Environment recorded (no run yet)</a></li><li class="t2"><a href="#2026-11-25-dataset-build-imr-27">2026-11-25. Dataset build (IMR-27)</a></li><li class="t2"><a href="#2026-11-28-dataset-v2-build">2026-11-28. Dataset v2 build</a></li><li class="t2"><a href="#2026-11-28-dataset-v21-build-after-a-quality-audit">2026-11-28. Dataset v2.1 build (after a quality audit)</a></li><li class="t2"><a href="#2026-12-05-dataset-v3-build-commit-4bb05c6">2026-12-05. Dataset v3 build (commit 4bb05c6)</a></li><li class="t2"><a href="#2026-12-05-the-short-training-check-on-the-m2-pro-fake-labels">2026-12-05. The short training check on the M2 Pro (fake labels)</a></li></ul></details>
+<p class="doc-meta"><span>The project</span><span>3 min read</span><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/EXPERIMENT-LOG.md">Edit on GitHub</a></p><details class="toc-inline"><summary>On this page</summary><ul class="toc-list"><li class="t2"><a href="#2026-11-25-environment-recorded-no-run-yet">2026-11-25. Environment recorded (no run yet)</a></li><li class="t2"><a href="#2026-11-25-dataset-build-imr-27">2026-11-25. Dataset build (IMR-27)</a></li><li class="t2"><a href="#2026-11-28-dataset-v2-build">2026-11-28. Dataset v2 build</a></li><li class="t2"><a href="#2026-11-28-dataset-v21-build-after-a-quality-audit">2026-11-28. Dataset v2.1 build (after a quality audit)</a></li><li class="t2"><a href="#2026-12-05-dataset-v3-build-commit-41136f0">2026-12-05. Dataset v3 build (commit 41136f0)</a></li><li class="t2"><a href="#2026-12-05-the-short-training-check-on-the-m2-pro-fake-labels">2026-12-05. The short training check on the M2 Pro (fake labels)</a></li></ul></details>
 <p>Dated entries for every data, labelling and training run: command, seed, git commit, inputs,
 outputs, cost, and software versions. Newest last.</p>
 <h2 id="2026-11-25-environment-recorded-no-run-yet">2026-11-25. Environment recorded (no run yet)</h2>
@@ -46,7 +46,7 @@ outputs, cost, and software versions. Newest last.</p>
 <ul>
 <li>Command: <code>cd training &amp;&amp; ../.venv/bin/python -m imr_training.dataset.build --offline</code>, run twice.</li>
 <li>Inputs: data/raw from the fetch of all 80 registered sources (log: data/raw/fetch.log), seed 20261125.</li>
-<li>Code: git 4d90824 (plus the short-agent dedupe fix, 04552ed).</li>
+<li>Code: git e4487f7 (plus the short-agent dedupe fix, 57f8f35).</li>
 <li>Output: 30,000 prompts (train 27,000, validation 1,500, test 1,500) and 420 gold, in data/build/.
 Duplicates removed: 3,495 exact and 6,741 near. Report: docs/DATASET-REPORT.md; ids of the gold
 set: gold/gold-ids.csv; sources: data/SOURCES.md.</li>
@@ -58,7 +58,7 @@ set: gold/gold-ids.csv; sources: data/SOURCES.md.</li>
 <ul>
 <li>Command: <code>cd training &amp;&amp; ../.venv/bin/python -m imr_training.dataset.build --offline</code>, run twice.</li>
 <li>Inputs: data/raw from the fetch of every registered source (log: data/raw/fetch.log, no failures),
-seed 20261125. Code: git c4ec201.</li>
+seed 20261125. Code: git 181736e.</li>
 <li>Output: <code>dataset/questions.jsonl</code> (30,000: train 27,000, validation 1,500, test 1,500; 23 types x
 1,280 plus 560 short follow-ups; 47.5 MB) and <code>dataset/gold.jsonl</code> (414). Duplicates removed: 4,623
 exact, 5,703 near. Report: docs/DATASET-REPORT.md; sources and rows used: data/SOURCES.md.</li>
@@ -86,7 +86,7 @@ build lifted the 30% cap for that type, as its rules allow, and the report says 
 <code>9e5d14d556f273e682e546579ad6e93b54f00ef445c8f2a5519d1435d4b16ece</code>).</li>
 <li>Cost: none (no model calls).</li>
 </ul>
-<h2 id="2026-12-05-dataset-v3-build-commit-4bb05c6">2026-12-05. Dataset v3 build (commit 4bb05c6)</h2>
+<h2 id="2026-12-05-dataset-v3-build-commit-41136f0">2026-12-05. Dataset v3 build (commit 41136f0)</h2>
 <ul>
 <li>Why: the full review found no real prompts typed to a coding agent and few short asks like &quot;what
 are my upcoming tasks&quot;. Both pools were added beside the grid; the 30,000 rows of v2.1 are unchanged.</li>
@@ -125,7 +125,7 @@ belongs to this machine and the training data came from fake labels.</li>
   <p class="links"><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a><a href="https://pypi.org/project/intelligent-model-router/">PyPI</a><a href="https://huggingface.co/sherwinvishesh/intelligent-model-router-engine">The model on Hugging Face</a><a href="https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset">The dataset</a><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CHANGELOG.md">Changelog</a></p>
 </footer>
 </main>
-<aside class="toc"><nav aria-label="On this page"><p class="side-title">On this page</p><ul class="toc-list"><li class="t2"><a href="#2026-11-25-environment-recorded-no-run-yet">2026-11-25. Environment recorded (no run yet)</a></li><li class="t2"><a href="#2026-11-25-dataset-build-imr-27">2026-11-25. Dataset build (IMR-27)</a></li><li class="t2"><a href="#2026-11-28-dataset-v2-build">2026-11-28. Dataset v2 build</a></li><li class="t2"><a href="#2026-11-28-dataset-v21-build-after-a-quality-audit">2026-11-28. Dataset v2.1 build (after a quality audit)</a></li><li class="t2"><a href="#2026-12-05-dataset-v3-build-commit-4bb05c6">2026-12-05. Dataset v3 build (commit 4bb05c6)</a></li><li class="t2"><a href="#2026-12-05-the-short-training-check-on-the-m2-pro-fake-labels">2026-12-05. The short training check on the M2 Pro (fake labels)</a></li></ul></nav></aside>
+<aside class="toc"><nav aria-label="On this page"><p class="side-title">On this page</p><ul class="toc-list"><li class="t2"><a href="#2026-11-25-environment-recorded-no-run-yet">2026-11-25. Environment recorded (no run yet)</a></li><li class="t2"><a href="#2026-11-25-dataset-build-imr-27">2026-11-25. Dataset build (IMR-27)</a></li><li class="t2"><a href="#2026-11-28-dataset-v2-build">2026-11-28. Dataset v2 build</a></li><li class="t2"><a href="#2026-11-28-dataset-v21-build-after-a-quality-audit">2026-11-28. Dataset v2.1 build (after a quality audit)</a></li><li class="t2"><a href="#2026-12-05-dataset-v3-build-commit-41136f0">2026-12-05. Dataset v3 build (commit 41136f0)</a></li><li class="t2"><a href="#2026-12-05-the-short-training-check-on-the-m2-pro-fake-labels">2026-12-05. The short training check on the M2 Pro (fake labels)</a></li></ul></nav></aside>
 </div>
 </body>
 </html>

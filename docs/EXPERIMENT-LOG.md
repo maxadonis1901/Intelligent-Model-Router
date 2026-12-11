@@ -11,7 +11,7 @@ outputs, cost, and software versions. Newest last.
 ## 2026-11-25. Dataset build (IMR-27)
 - Command: `cd training && ../.venv/bin/python -m imr_training.dataset.build --offline`, run twice.
 - Inputs: data/raw from the fetch of all 80 registered sources (log: data/raw/fetch.log), seed 20261125.
-- Code: git 4d90824 (plus the short-agent dedupe fix, 04552ed).
+- Code: git e4487f7 (plus the short-agent dedupe fix, 57f8f35).
 - Output: 30,000 prompts (train 27,000, validation 1,500, test 1,500) and 420 gold, in data/build/.
   Duplicates removed: 3,495 exact and 6,741 near. Report: docs/DATASET-REPORT.md; ids of the gold
   set: gold/gold-ids.csv; sources: data/SOURCES.md.
@@ -22,7 +22,7 @@ outputs, cost, and software versions. Newest last.
 ## 2026-11-28. Dataset v2 build
 - Command: `cd training && ../.venv/bin/python -m imr_training.dataset.build --offline`, run twice.
 - Inputs: data/raw from the fetch of every registered source (log: data/raw/fetch.log, no failures),
-  seed 20261125. Code: git c4ec201.
+  seed 20261125. Code: git 181736e.
 - Output: `dataset/questions.jsonl` (30,000: train 27,000, validation 1,500, test 1,500; 23 types x
   1,280 plus 560 short follow-ups; 47.5 MB) and `dataset/gold.jsonl` (414). Duplicates removed: 4,623
   exact, 5,703 near. Report: docs/DATASET-REPORT.md; sources and rows used: data/SOURCES.md.
@@ -49,7 +49,7 @@ outputs, cost, and software versions. Newest last.
   `9e5d14d556f273e682e546579ad6e93b54f00ef445c8f2a5519d1435d4b16ece`).
 - Cost: none (no model calls).
 
-## 2026-12-05. Dataset v3 build (commit 4bb05c6)
+## 2026-12-05. Dataset v3 build (commit 41136f0)
 - Why: the full review found no real prompts typed to a coding agent and few short asks like "what
   are my upcoming tasks". Both pools were added beside the grid; the 30,000 rows of v2.1 are unchanged.
 - Added: 2,000 coding-agent prompts (SWE-chat, ODC-BY; only text a person typed, at most 3 per
