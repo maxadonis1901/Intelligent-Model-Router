@@ -1198,6 +1198,40 @@ def test_report_prices_claude_replies_and_leaves_openai_ones_out(env):
     assert "through the openai proxy, not priced" in imr(env, "why", "e5f6a7b8").out
 
 
+def test_doctor_says_how_to_download_the_public_model(env, monkeypatch):
+    import intelligent_model_router.engine as engine
+
+    monkeypatch.delenv("IMR_ENGINE")
+    monkeypatch.setattr(engine, "is_cached", lambda source: None)
+    out = imr(env, "doctor").out
+    model = out[out.index("model  ") : out.index("claude code")]
+    assert "not downloaded yet" in model and "imr download" in model
+    assert "private" not in model and "HF_TOKEN" not in model
+
+
+def test_report_lists_each_level_once(env):
+    state = Path(env["IMR_STATE_HOME"])
+    state.mkdir(parents=True, exist_ok=True)
+    now = "2099-01-01T00:00:00+00:00"
+    records = [
+        {
+            "v": 1,
+            "kind": "decision",
+            "id": f"d{i}",
+            "time": now,
+            "model": model,
+            "level": level,
+            "type": "debugging",
+        }
+        for i, (model, level) in enumerate([("haiku", "trivial"), ("opus", "expert"), ("opus", "expert")])
+    ]
+    (state / "decisions.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
+    r = imr(env, "report")
+    assert r.code == 0
+    rows = [line.split()[0] for line in r.out.splitlines() if line.split()[:1] in (["trivial"], ["expert"])]
+    assert rows == ["trivial", "expert"], r.out
+
+
 def test_doctor_reports_broken_settings(env):
     config = Path(env["IMR_CONFIG_HOME"]) / "config.json"
     config.parent.mkdir(parents=True)

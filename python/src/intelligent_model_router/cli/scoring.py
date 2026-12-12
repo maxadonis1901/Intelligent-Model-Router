@@ -229,7 +229,7 @@ def test(ctx: Ctx, args: argparse.Namespace) -> int:
 
 
 def _shares(ctx: Ctx, counts: Counter, total: int, order: list[str]) -> None:
-    names = [m for m in order if m in counts] + sorted(m for m in counts if m not in order)
+    names = [m for m in dict.fromkeys(order) if m in counts] + sorted(m for m in counts if m not in order)
     rows = [
         [m, f"{counts[m]}", percent(counts[m] / total), ctx.style.accent(bar(counts[m] / total))]
         for m in names

@@ -4,6 +4,20 @@ All notable changes to Intelligent Model Router. The format follows
 [Keep a Changelog](https://keepachangelog.com), and versions follow
 [Semantic Versioning](https://semver.org).
 
+## 1.0.0 (2026-12-11)
+
+### Changed
+
+- The PyPI page shows the animated banner and the routed Claude Code conversation, as the GitHub
+  README does.
+
+### Fixed
+
+- `imr report` listed a level twice (for example "expert" on two rows) when the log held it more than
+  once. Each level now has one row.
+- `imr doctor` no longer says the model is private or asks for a Hugging Face sign-in when it is not
+  downloaded yet; it says `imr download` (about 800 MB, once).
+
 ## 0.1.0 (2026-12-11)
 
 The first release. The code and the model are Apache-2.0; install it with

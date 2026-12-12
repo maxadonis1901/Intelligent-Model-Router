@@ -164,8 +164,8 @@ Runs Claude Code through the proxy on 3 prompts (easy, medium, hard) and shows w
 ```
 
 - It uses your normal Claude Code sign-in. On a subscription this costs nothing extra; on an API key,
-  a few cents. Only `HF_TOKEN` is read from `.env` (the model is private for now); no other key is
-  passed on.
+  a few cents. Only `HF_TOKEN` is read from `.env`, and only if it is there (the model is public, so
+  it is not needed); no other key is passed on.
 - The proxy gets its own empty state folder and is stopped at the end; your routing settings are used.
 - PASS means Claude Code answered all 3 and each prompt was routed. With the balanced profile expect
   easy to haiku, medium to sonnet, hard to fable (opus if fable is not on your plan; the script says

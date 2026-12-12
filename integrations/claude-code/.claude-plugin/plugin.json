@@ -1,6 +1,6 @@
 {
   "name": "intelligent-model-router",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "See where a prompt would be routed and change your routing settings by asking; run a task on Haiku, Sonnet or Opus through a subagent. Needs the imr command (pip install intelligent-model-router).",
   "author": { "name": "Sherwin Vishesh Jathanna" },
   "homepage": "https://github.com/sherwinvishesh/Intelligent-Model-Router",

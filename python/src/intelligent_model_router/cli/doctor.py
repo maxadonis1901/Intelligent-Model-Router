@@ -147,9 +147,7 @@ def _model(ctx: Ctx) -> list[Check]:
     source = ModelSource.from_config(config["model_source"]) if config is not None else ModelSource()
     folder = is_cached(source)
     if folder is None:
-        fix = "download it now: imr download" + (
-            "" if source.path else " (it is private for now: `hf auth login` or HF_TOKEN first)"
-        )
+        fix = "download it now: imr download" + ("" if source.path else " (about 800 MB, once)")
         return [Check("model", WARN, f"not downloaded yet ({source.label})", fix)]
     return [Check("model", OK, f"{source.label} in {folder}")]
 
