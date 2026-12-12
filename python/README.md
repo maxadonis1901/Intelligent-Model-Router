@@ -1,4 +1,8 @@
 <!-- Written by scripts/gen_docs.py from the repository's README.md; edit that one. -->
+<p align="center">
+  <img src="https://raw.githubusercontent.com/sherwinvishesh/Intelligent-Model-Router/main/docs/assets/banner.svg" width="100%" alt="Prompts pour through IMR-MODEL, a small model on your machine, and out to Haiku, Sonnet, Opus or Fable">
+</p>
+
 <div align="center">
 
 # Intelligent Model Router
@@ -59,6 +63,14 @@ One Claude Code conversation, started with `imr claude` and never cleared. Two e
 Haiku. A refactor jumps to Opus and its "continue" stays there. The next bug drops to Sonnet because
 stepping down pays, a data race climbs to Fable, and a quick question falls straight back to Haiku.
 Nobody picked a model.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/sherwinvishesh/Intelligent-Model-Router/main/docs/assets/demo.svg" width="100%" alt="One Claude Code conversation routed by imr: hi and a rename on Haiku, a refactor on Opus with its follow-up, a failing test on Sonnet, a data race on Fable with its follow-up, and a question about tasks back on Haiku">
+</p>
+
+Every model, score and reason above is imr's real output on the default profile, with a short
+conversation in the cache; the two step-downs are the ones its cache maths allowed. The animation is
+drawn by `scripts/gen_demo_svg.py`.
 
 ## Cheaper, and still right
 

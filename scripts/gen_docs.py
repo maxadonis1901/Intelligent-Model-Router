@@ -370,8 +370,10 @@ def render(text: str, name: str, body: str) -> str:
 
 
 GITHUB = "https://github.com/sherwinvishesh/Intelligent-Model-Router"
+# The files themselves, served as images (an SVG comes back as image/svg+xml, so it animates on PyPI).
+RAW = "https://raw.githubusercontent.com/sherwinvishesh/Intelligent-Model-Router/main"
 _RELATIVE_LINK = re.compile(r"(\]\()(?![a-z]+:)([^)\s]+)(\))")
-_RELATIVE_ATTR = re.compile(r'(\b(?:href|src)=")(?![a-z]+:)([^"\s]+)(")')
+_RELATIVE_ATTR = re.compile(r'(\b(href|src)=")(?![a-z]+:)([^"\s]+)(")')
 _PYPI_SKIP = re.compile(r"<!-- pypi: skip -->\n.*?<!-- pypi: end skip -->\n*", re.DOTALL)
 
 
@@ -384,13 +386,16 @@ def pypi_readme(repo: Path = REPO) -> str:
     """The README for PyPI: the repository's, with each relative link made absolute.
 
     PyPI shows the page on its own, where `docs/CONFIG.md` would lead nowhere; a link to a heading
-    (`#faq`) goes to that heading of the README on GitHub. HTML links are made absolute too, and a
-    part between `<!-- pypi: skip -->` and `<!-- pypi: end skip -->` (the banner and the diagram,
-    which PyPI cannot show) is left out.
+    (`#faq`) goes to that heading of the README on GitHub. HTML links are made absolute too, and an
+    image (`src=`) points at the file itself, so the banner and the demo animate there as on GitHub.
+    A part between `<!-- pypi: skip -->` and `<!-- pypi: end skip -->` (the mermaid diagram, which
+    PyPI cannot draw) is left out.
     """
     text = _PYPI_SKIP.sub("", (repo / "README.md").read_text(encoding="utf-8"))
     text = _RELATIVE_LINK.sub(lambda m: f"{m[1]}{_absolute(m[2])}{m[3]}", text)
-    text = _RELATIVE_ATTR.sub(lambda m: f"{m[1]}{_absolute(m[2])}{m[3]}", text)
+    text = _RELATIVE_ATTR.sub(
+        lambda m: f"{m[1]}{f'{RAW}/{m[3]}' if m[2] == 'src' else _absolute(m[3])}{m[4]}", text
+    )
     note = "<!-- Written by scripts/gen_docs.py from the repository's README.md; edit that one. -->\n"
     return note + text
 

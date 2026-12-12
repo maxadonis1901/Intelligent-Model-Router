@@ -1,8 +1,6 @@
-<!-- pypi: skip -->
 <p align="center">
   <img src="docs/assets/banner.svg" width="100%" alt="Prompts pour through IMR-MODEL, a small model on your machine, and out to Haiku, Sonnet, Opus or Fable">
 </p>
-<!-- pypi: end skip -->
 
 <div align="center">
 
@@ -65,7 +63,6 @@ Haiku. A refactor jumps to Opus and its "continue" stays there. The next bug dro
 stepping down pays, a data race climbs to Fable, and a quick question falls straight back to Haiku.
 Nobody picked a model.
 
-<!-- pypi: skip -->
 <p align="center">
   <img src="docs/assets/demo.svg" width="100%" alt="One Claude Code conversation routed by imr: hi and a rename on Haiku, a refactor on Opus with its follow-up, a failing test on Sonnet, a data race on Fable with its follow-up, and a question about tasks back on Haiku">
 </p>
@@ -73,7 +70,6 @@ Nobody picked a model.
 Every model, score and reason above is imr's real output on the default profile, with a short
 conversation in the cache; the two step-downs are the ones its cache maths allowed. The animation is
 drawn by `scripts/gen_demo_svg.py`.
-<!-- pypi: end skip -->
 
 ## Cheaper, and still right
 

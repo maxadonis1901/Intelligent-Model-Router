@@ -114,11 +114,15 @@ def test_the_pypi_readme_links_only_to_absolute_addresses():
     assert any(t.startswith(GITHUB) for t in _links(readme))
 
 
-def test_the_pypi_readme_leaves_out_the_banner():
-    """The banner is a file in this repository; PyPI shows the text without it."""
-    assert "docs/assets/banner.svg" in (REPO / "README.md").read_text(encoding="utf-8")
+def test_the_pypi_readme_shows_the_banner_and_the_demo():
+    """PyPI loads each picture from the file itself; the mermaid diagram, which it cannot draw, is out."""
+    raw = "https://raw.githubusercontent.com/sherwinvishesh/Intelligent-Model-Router/main/docs/assets/"
     pypi = (REPO / "python" / "README.md").read_text(encoding="utf-8")
-    assert "banner.svg" not in pypi and "pypi: skip" not in pypi
+    for name in ("banner.svg", "demo.svg"):
+        assert (REPO / "docs" / "assets" / name).exists()
+        assert f'src="{raw}{name}"' in pypi, name
+    assert "```mermaid" in (REPO / "README.md").read_text(encoding="utf-8")
+    assert "```mermaid" not in pypi and "pypi: skip" not in pypi
     assert "install intelligent-model-router" in pypi
 
 
