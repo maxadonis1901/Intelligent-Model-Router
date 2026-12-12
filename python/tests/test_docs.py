@@ -28,6 +28,7 @@ USER_DOCS = [
     "integrations/claude-code/README.md",
 ]
 GITHUB = "https://github.com/sherwinvishesh/Intelligent-Model-Router"
+SITE = "https://sherwinvishesh.github.io/Intelligent-Model-Router"
 
 _FENCE = re.compile(r"^```.*?^```", re.M | re.S)
 _LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)\)")
@@ -127,6 +128,16 @@ def test_the_package_metadata_points_at_the_docs():
     assert meta["license"] == "Apache-2.0"
     assert (REPO / "python" / "LICENSE").read_text() == (REPO / "LICENSE").read_text()
     for url in meta["urls"].values():
-        assert url.startswith(GITHUB) or url.startswith("https://huggingface.co/")
+        assert url.startswith(
+            (
+                GITHUB,
+                SITE,
+                "https://huggingface.co/sherwinvishesh/",
+                "https://huggingface.co/datasets/sherwinvishesh/",
+            )
+        ), url
+    assert meta["urls"]["Homepage"] == SITE + "/"
+    assert meta["urls"]["Documentation"] == SITE + "/docs/"
+    assert meta["urls"]["Source"] == GITHUB
     for readme in ("README.md", "python/README.md"):
         assert f"install {meta['name']}" in (REPO / readme).read_text(encoding="utf-8"), readme

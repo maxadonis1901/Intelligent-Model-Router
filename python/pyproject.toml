@@ -34,11 +34,13 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/sherwinvishesh/Intelligent-Model-Router"
-Documentation = "https://github.com/sherwinvishesh/Intelligent-Model-Router#docs"
+Homepage = "https://sherwinvishesh.github.io/Intelligent-Model-Router/"
+Documentation = "https://sherwinvishesh.github.io/Intelligent-Model-Router/docs/"
+Source = "https://github.com/sherwinvishesh/Intelligent-Model-Router"
 Issues = "https://github.com/sherwinvishesh/Intelligent-Model-Router/issues"
-Changelog = "https://github.com/sherwinvishesh/Intelligent-Model-Router/releases"
+Changelog = "https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CHANGELOG.md"
 Model = "https://huggingface.co/sherwinvishesh/intelligent-model-router-engine"
+Dataset = "https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset"
 
 [project.scripts]
 imr = "intelligent_model_router.cli:console"
