@@ -57,6 +57,12 @@ if [ -d python ]; then
     run "scripts: ruff format" "$PY" -m ruff format --check --config python/pyproject.toml scripts
     # The website's docs pages are built from docs/*.md: python scripts/gen_site_docs.py
     run "website: docs pages match docs/" "$PY" scripts/gen_site_docs.py --check
+    # space/ is the Hugging Face demo; its logic is tested with the stand-in model (no Gradio needed).
+    if [ -d space ]; then
+      run "space: ruff check" "$PY" -m ruff check --config python/pyproject.toml space
+      run "space: ruff format" "$PY" -m ruff format --check --config python/pyproject.toml space
+      run "space: pytest" "$PY" -m pytest -q space/tests
+    fi
   fi
 fi
 
