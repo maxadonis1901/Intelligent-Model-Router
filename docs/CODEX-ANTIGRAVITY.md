@@ -16,6 +16,14 @@ from GitHub:
 pip install "intelligent-model-router @ git+https://github.com/sherwinvishesh/Intelligent-Model-Router#subdirectory=python"
 ```
 
+If you already have 1.0.0, use this instead. The code on GitHub still carries that number, so without
+`--force-reinstall` pip changes nothing:
+
+```sh
+pip install --force-reinstall --no-deps "intelligent-model-router @ git+https://github.com/sherwinvishesh/Intelligent-Model-Router#subdirectory=python"
+imr proxy restart
+```
+
 **What has been tested.** Both sides of the proxy, and both commands, are covered by imr's own tests
 against stand-ins for the tools and the APIs. **Neither has been run with the real Codex or the real
 Antigravity yet.** The setups follow those tools' own docs and Codex's source, read on 2026-12-22.

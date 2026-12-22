@@ -44,6 +44,11 @@ imr antigravity      <span class="cm"># Antigravity&#x27;s command line (agy), r
 from GitHub:</p>
 <div class="code"><div class="code-head">Shell</div><pre><code>pip install &quot;intelligent-model-router @ git+https://github.com/sherwinvishesh/Intelligent-Model-Router#subdirectory=python&quot;
 </code></pre></div>
+<p>If you already have 1.0.0, use this instead. The code on GitHub still carries that number, so without
+<code>--force-reinstall</code> pip changes nothing:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>pip install --force-reinstall --no-deps &quot;intelligent-model-router @ git+https://github.com/sherwinvishesh/Intelligent-Model-Router#subdirectory=python&quot;
+imr proxy restart
+</code></pre></div>
 <p><strong>What has been tested.</strong> Both sides of the proxy, and both commands, are covered by imr's own tests
 against stand-ins for the tools and the APIs. <strong>Neither has been run with the real Codex or the real
 Antigravity yet.</strong> The setups follow those tools' own docs and Codex's source, read on 2026-12-22.
