@@ -50,6 +50,7 @@ SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
         [
             ("index", "Overview"),
             ("CLAUDE-CODE", "Claude Code"),
+            ("CODEX-ANTIGRAVITY", "Codex and Antigravity"),
             ("OTHER-TOOLS", "Other tools"),
             ("GUIDE", "The full guide"),
         ],
@@ -91,7 +92,8 @@ SKIP = {"SPEC", "PROGRESS", "LIBRARY-PLAN", "IDEA"}
 # One line per doc for the front page's catalog and the page's description.
 ABOUT = {
     "CLAUDE-CODE": "Start Claude Code with every prompt routed, read the status line, and undo it all.",
-    "OTHER-TOOLS": "Codex, aider, OpenCode and anything that speaks the OpenAI API, through the local proxy.",
+    "CODEX-ANTIGRAVITY": "OpenAI Codex across the GPT models, Google Antigravity across the Gemini models.",
+    "OTHER-TOOLS": "aider, OpenCode and anything that speaks the OpenAI API, through the local proxy.",
     "GUIDE": "Everything in one place: every agent, local models, the Python library, the model on its own.",
     "CLI": "Every imr command and option, with its exit codes.",
     "CONFIG": "Profiles, tiers, types, rules, fallbacks and every setting, and where each one is read from.",

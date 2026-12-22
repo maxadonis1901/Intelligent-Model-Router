@@ -415,10 +415,11 @@
 
 <section class="tools" id="tools" aria-labelledby="tools-title">
   <h2 id="tools-title" class="rise">Works where you already work</h2>
-  <p class="run-on rise">Use it in <span class="nm" data-k="cc">Claude Code</span>, <span class="nm" data-k="oa">Codex</span>, <span class="nm" data-k="oa">aider</span>, <span class="nm" data-k="oa">OpenCode</span>, <span class="nm" data-k="oa">Hermes</span> or <span class="nm" data-k="oa">Pi</span>, or from your own code with <span class="nm" data-k="run">imr run</span>, <span class="nm" data-k="serve">imr serve</span> and <span class="nm" data-k="py">Python</span>.</p>
+  <p class="run-on rise">Use it in <span class="nm" data-k="cc">Claude Code</span>, <span class="nm" data-k="oa">Codex</span>, <span class="nm" data-k="ag">Antigravity</span>, <span class="nm" data-k="oa">aider</span>, <span class="nm" data-k="oa">OpenCode</span>, <span class="nm" data-k="oa">Hermes</span> or <span class="nm" data-k="oa">Pi</span>, or from your own code with <span class="nm" data-k="run">imr run</span>, <span class="nm" data-k="serve">imr serve</span> and <span class="nm" data-k="py">Python</span>.</p>
   <dl class="uses">
     <div class="rise" data-k="cc"><dt>Claude Code</dt><dd><code>imr claude</code> starts it with routing. Your subscription or API key works as it is, and the status line shows where each prompt went.</dd></div>
-    <div class="rise" data-k="oa"><dt>OpenAI-style tools</dt><dd>Codex, aider, OpenCode, Hermes and Pi: point them at <code>imr openai</code> and ask for the model <code>imr</code>.</dd></div>
+    <div class="rise" data-k="oa"><dt>Codex and OpenAI-style tools</dt><dd><code>imr codex</code> routes Codex across the GPT models (new, <a href="docs/CODEX-ANTIGRAVITY.html">not in the pip release yet</a>). Point aider, OpenCode, Hermes and Pi at <code>imr openai</code> and ask for the model <code>imr</code>.</dd></div>
+    <div class="rise" data-k="ag"><dt>Antigravity</dt><dd><code>imr antigravity</code> routes it across the Gemini models, with your own Gemini API key (new, <a href="docs/CODEX-ANTIGRAVITY.html">not in the pip release yet</a>).</dd></div>
     <div class="rise" data-k="run"><dt>Any command</dt><dd><code>imr run "…"</code> picks the model, then starts your tool with it.</dd></div>
     <div class="rise" data-k="serve"><dt>Any language</dt><dd><code>imr serve</code> answers <code>POST /route</code> on 127.0.0.1 with the model and the reason.</dd></div>
     <div class="rise" data-k="py"><dt>Python</dt><dd><code>from intelligent_model_router import Router</code>, then route in one line.</dd></div>

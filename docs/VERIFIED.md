@@ -64,3 +64,17 @@ base checkpoint's config on the Hub. Line numbers refer to the 0.5.4 wheel.
   cut never fires. The same function runs at inference in both libraries.
 - Resume and ONNX export are ours to write: a training driver that saves optimizer state, and an exporter
   matching the input names above.
+
+## Codex and Antigravity (2026-12-22)
+
+Read in the makers' docs and in Codex's source. Nothing here was run with the real tools.
+
+| Fact | Found | How |
+|---|---|---|
+| Codex: own provider | `[model_providers.<id>]` with `base_url`, `env_key` or `requires_openai_auth`; `wire_api` is `responses` only; requests go to `{base_url}/responses` | Codex config reference; `codex-rs/model-provider` |
+| Codex: ChatGPT sign-in on an own provider | `requires_openai_auth = true` sends the ChatGPT token and account header to that provider. No check of the host was found; `codex_http_client` and `login/src/auth` were not read | `codex-rs/model-provider/src/provider.rs`, `auth.rs`, `bearer_auth_provider.rs` |
+| Codex: `-c` options | Values are TOML, inline tables included; those before `exec` and `resume` apply | `codex-rs/utils/cli/src/config_override.rs` |
+| GPT prices per 1M tokens (input / cached / output) | Luna 0.10 / 0.01 / 0.50, Terra 1 / 0.05 / 5, Sol 2 / 0.10 / 10, Astra 8 / 0.40 / 40; above 272,000 input tokens the whole request costs 2x input, 1.5x output | OpenAI model and pricing pages |
+| Antigravity: gateway | `gateway` in `~/.antigravity/settings.json`, or `AGY_LLM_GATEWAY_*`; app 2.15.0+, `agy` 1.2.15+; protocol `genai`; cannot be combined with a Google sign-in | Google Cloud, "Connect to an enterprise gateway" |
+| Antigravity: a plain `http://127.0.0.1` gateway | **Not confirmed**: only https examples, no rule either way | as above |
+| Gemini prices per 1M tokens (input / cached / output) | 3.5 Flash-Lite 0.30 / 0.03 / 2.50, Helium 1.50 / 0.075 / 7.50, Neon 3 / 0.15 / 15, Carbon 4 / 0.20 / 20 | Gemini API pricing page |

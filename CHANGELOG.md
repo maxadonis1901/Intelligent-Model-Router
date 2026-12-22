@@ -4,6 +4,27 @@ All notable changes to Intelligent Model Router. The format follows
 [Keep a Changelog](https://keepachangelog.com), and versions follow
 [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Added
+
+- **OpenAI Codex across the GPT models:** `imr codex`, with a ChatGPT plan or an API key. `imr connect codex`
+  sets up the Codex app, the IDE extension and plain `codex`, and `--remove` undoes it.
+- **Google Antigravity across the Gemini models:** `imr antigravity` (or `imr agy`), with a Gemini API key.
+  `imr connect antigravity` sets up the desktop app.
+- Both are tested against stand-ins, not yet with the real tools; see
+  [Codex and Antigravity](docs/CODEX-ANTIGRAVITY.md).
+- A Gemini-style side of the proxy, and `imr gemini` to see and change its models.
+- A GPT and a Gemini model for each level, with their prices, so `imr openai models` is optional at
+  OpenAI's own API. `--reset` goes back to them.
+- `imr doctor` checks Codex, Antigravity and both sides. The plugin's `route_prompt` also names the GPT and
+  Gemini models of the level it picks.
+
+### Fixed
+
+- `imr proxy stop` could leave the proxy running when the signal arrived at an unlucky moment.
+- `imr proxy stop` did not end the proxy while the model was still downloading.
+
 ## 1.0.0 (2026-12-11)
 
 ### Changed

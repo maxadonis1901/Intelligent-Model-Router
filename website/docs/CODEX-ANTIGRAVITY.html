@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Codex and Antigravity: imr docs</title>
+<meta name="description" content="OpenAI Codex across the GPT models, Google Antigravity across the Gemini models.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/work-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body class="docs">
+<a class="skip" href="#doc">Skip to the doc</a>
+<header class="top">
+  <a class="mark" href="../index.html">imr</a>
+  <span class="docs-tag">Docs</span>
+  <nav aria-label="Site">
+    <a href="index.html">Docs</a>
+    <a class="opt" href="../index.html#demo">Demo</a>
+    <a class="opt" href="../index.html#install">Install</a>
+    <a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+<aside class="side">
+<nav class="side-nav" aria-label="All docs"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="CODEX-ANTIGRAVITY.html" aria-current="page">Codex and Antigravity</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav>
+</aside>
+<main class="main" id="doc">
+<details class="menu"><summary>All docs</summary><nav class="side-nav" aria-label="All docs, folded"><p class="side-title">Get started</p><ul><li><a href="index.html">Overview</a></li><li><a href="CLAUDE-CODE.html">Claude Code</a></li><li><a href="CODEX-ANTIGRAVITY.html" aria-current="page">Codex and Antigravity</a></li><li><a href="OTHER-TOOLS.html">Other tools</a></li><li><a href="GUIDE.html">The full guide</a></li></ul><p class="side-title">Reference</p><ul><li><a href="CLI.html">The imr command</a></li><li><a href="CONFIG.html">Settings</a></li><li><a href="TYPES.html">Prompt types</a></li></ul><p class="side-title">The model</p><ul><li><a href="MODEL-REPORT.html">Model report</a></li><li><a href="LABEL-REPORT.html">Label report</a></li><li><a href="BAKEOFF-REPORT.html">Bake-off report</a></li><li><a href="DATASET-REPORT.html">Dataset report</a></li><li><a href="LABELLING.html">How it was labelled</a></li><li><a href="RUNBOOK.html">Train it yourself</a></li></ul><p class="side-title">The project</p><ul><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="DECISIONS.html">Decisions</a></li><li><a href="VERIFIED.html">Verified facts</a></li><li><a href="EXPERIMENT-LOG.html">Experiment log</a></li><li><a href="LIBRARY-IDEA.html">The library idea</a></li></ul></nav></details>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="index.html">Docs</a></li><li>Get started</li><li aria-current="page">Codex and Antigravity</li></ol></nav>
+<article class="doc">
+<h1 id="codex-and-antigravity">Codex and Antigravity</h1>
+<p class="doc-meta"><span>Get started</span><span>7 min read</span><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/docs/CODEX-ANTIGRAVITY.md">Edit on GitHub</a></p><details class="toc-inline"><summary>On this page</summary><ul class="toc-list"><li class="t2"><a href="#which-model-each-level-means">Which model each level means</a></li><li class="t2"><a href="#codex">Codex</a></li><li class="t3"><a href="#the-codex-app-the-ide-extension-and-plain-codex">The Codex app, the IDE extension and plain <code>codex</code></a></li><li class="t2"><a href="#antigravity">Antigravity</a></li><li class="t3"><a href="#the-antigravity-app">The Antigravity app</a></li><li class="t2"><a href="#how-it-works">How it works</a></li><li class="t2"><a href="#what-is-not-proven-yet">What is not proven yet</a></li><li class="t2"><a href="#sources">Sources</a></li></ul></details>
+<p>imr routes OpenAI Codex across the GPT models and Google Antigravity across the Gemini models, the way
+it routes Claude Code across the Claude models. Each prompt is scored on your machine, and the request
+goes to the cheapest model that will do it well.</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr codex            <span class="cm"># Codex, routed. Takes every option codex does</span>
+imr antigravity      <span class="cm"># Antigravity&#x27;s command line (agy), routed. Also: imr agy</span>
+</code></pre></div>
+<p><strong>These commands are newer than version 1.0.0,</strong> the one <code>pip</code> installs today. Until the next release, install
+from GitHub:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>pip install &quot;intelligent-model-router @ git+https://github.com/sherwinvishesh/Intelligent-Model-Router#subdirectory=python&quot;
+</code></pre></div>
+<p><strong>What has been tested.</strong> Both sides of the proxy, and both commands, are covered by imr's own tests
+against stand-ins for the tools and the APIs. <strong>Neither has been run with the real Codex or the real
+Antigravity yet.</strong> The setups follow those tools' own docs and Codex's source, read on 2026-12-22.
+<a href="#what-is-not-proven-yet">What is not proven yet</a> lists what to watch for. If something does not work,
+please open an issue.</p>
+<h2 id="which-model-each-level-means">Which model each level means</h2>
+<p>imr thinks in four levels. These are the models it ships for each one, with the API price per million
+tokens (input / cached input / output):</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Codex (OpenAI)</th>
+<th>Price</th>
+<th>Antigravity (Gemini)</th>
+<th>Price</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>haiku</td>
+<td><code>gpt-6-luna</code></td>
+<td>$0.10 / $0.01 / $0.50</td>
+<td><code>gemini-3.5-flash-lite</code></td>
+<td>$0.30 / $0.03 / $2.50</td>
+</tr>
+<tr>
+<td>sonnet</td>
+<td><code>gpt-6.1-terra</code></td>
+<td>$1 / $0.05 / $5</td>
+<td><code>gemini-helium</code></td>
+<td>$1.50 / $0.075 / $7.50</td>
+</tr>
+<tr>
+<td>opus</td>
+<td><code>gpt-6.2-sol</code></td>
+<td>$2 / $0.10 / $10</td>
+<td><code>gemini-4-neon</code></td>
+<td>$3 / $0.15 / $15</td>
+</tr>
+<tr>
+<td>fable</td>
+<td><code>gpt-6.3-astra</code></td>
+<td>$8 / $0.40 / $40</td>
+<td><code>gemini-4-carbon</code></td>
+<td>$4 / $0.20 / $20</td>
+</tr>
+</tbody>
+</table></div>
+<p>The GPT models cost more for a whole request above 272,000 input tokens: twice the input price and one
+and a half times the output price. imr counts that when it works out whether moving to a cheaper model
+pays.</p>
+<p>The pairing is imr's choice, by price and by what each company says its model is for. Nothing has
+measured yet how well these models do on the prompts each level gets. Change any of them:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr openai                                  <span class="cm"># each level, its model and price, and where requests go</span>
+imr openai models fable=gpt-6.2-sol         <span class="cm"># no Astra on your plan? let Sol take the hardest prompts</span>
+imr openai models --effort opus=high        <span class="cm"># also set the reasoning effort for a level</span>
+imr openai models --reset                   <span class="cm"># back to the models above</span>
+imr gemini models sonnet=gemini-3.8-flash   <span class="cm"># the same for Gemini</span>
+</code></pre></div>
+<p>Your profile, tiers, types, rules, <code>imr pin</code>, <code>imr off</code> and shadow mode apply to these tools as they do to
+Claude Code. With routing off, or when imr cannot decide, the model is the one for your default level
+(sonnet, unless you changed it).</p>
+<h2 id="codex">Codex</h2>
+<p>You need Codex installed and signed in (<code>codex login</code>), with ChatGPT or with an API key.</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr codex                       <span class="cm"># the terminal app</span>
+imr codex &quot;fix the login bug&quot;   <span class="cm"># with a first prompt</span>
+imr codex exec &quot;add tests&quot;      <span class="cm"># one run, no screen</span>
+</code></pre></div>
+<p><code>imr codex</code> checks how you are signed in, starts the proxy if it is not running, and starts Codex with
+the model <code>imr</code>. It passes its settings on the command line, so <strong>your <code>config.toml</code> is not changed</strong> and
+a plain <code>codex</code> works as before.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Your sign-in</th>
+<th>Where requests go</th>
+<th>What pays</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ChatGPT</td>
+<td><code>https://chatgpt.com/backend-api/codex</code>, as Codex does itself</td>
+<td>your ChatGPT plan's Codex limits</td>
+</tr>
+<tr>
+<td>API key (<code>codex login --with-api-key</code>, <code>OPENAI_API_KEY</code>, or <code>CODEX_API_KEY</code> for <code>exec</code>)</td>
+<td><code>https://api.openai.com/v1</code></td>
+<td>your API account, per token</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>imr codex -m gpt-6.2-sol</code> uses that model as it is. Only the model <code>imr</code> is routed.</li>
+<li><code>login</code>, <code>mcp</code>, <code>--version</code> and the like go straight to Codex.</li>
+<li>Sign-ins such as Amazon Bedrock's are not supported, and imr says so instead of guessing.</li>
+</ul>
+<h3 id="the-codex-app-the-ide-extension-and-plain-codex">The Codex app, the IDE extension and plain <code>codex</code></h3>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr connect codex               <span class="cm"># shows the change to ~/.codex/config.toml, then asks</span>
+imr proxy start                 <span class="cm"># the proxy must be running for a connected tool</span>
+imr connect codex --remove      <span class="cm"># puts your own model and provider back</span>
+</code></pre></div>
+<p>This writes the model <code>imr</code> and a provider named <code>imr</code> to Codex's own settings, which its app and
+extension read too. Every other setting stays, and a copy of the file as it was is kept next to it
+(<code>config.toml.before-imr</code>). <code>--print</code> shows the change and writes nothing.</p>
+<p>While Codex is connected and the proxy is not running, Codex cannot reach a model: start the proxy, or
+remove the connection. <code>imr doctor</code> says when that is the case.</p>
+<h2 id="antigravity">Antigravity</h2>
+<p>Antigravity has no setting for another address while you are signed in with a Google account. What it
+does have is a <strong>gateway</strong> setting, and imr uses it. Two things follow:</p>
+<ul>
+<li><strong>You need a Gemini API key</strong> (<a href="https://aistudio.google.com/apikey">Google AI Studio</a>) in
+<code>GEMINI_API_KEY</code>. Google's docs say a gateway and a Google sign-in cannot be used at the same time.</li>
+<li><strong>It is billed per token to that key.</strong> The quota that comes with a Google AI plan is not used. If
+your plan covers all you do, routing will not save you money here.</li>
+</ul>
+<div class="code"><div class="code-head">Shell</div><pre><code>export GEMINI_API_KEY=...       <span class="cm"># your key; imr never stores or logs it here</span>
+imr antigravity                 <span class="cm"># or: imr agy -p &quot;explain this repo&quot;</span>
+</code></pre></div>
+<p>This sets the gateway for that one run, with the model <code>imr</code>. Your Antigravity settings are not changed.
+It needs <code>agy</code> 1.2.15 or newer, on macOS or Linux.</p>
+<h3 id="the-antigravity-app">The Antigravity app</h3>
+<p>The desktop app (2.15.0 or newer) does not read your shell's settings, so it needs its settings file:</p>
+<div class="code"><div class="code-head">Shell</div><pre><code>imr connect antigravity         <span class="cm"># shows the change to ~/.antigravity/settings.json, then asks</span>
+imr proxy start
+imr connect antigravity --remove
+</code></pre></div>
+<p><strong>This writes your Gemini API key into that file,</strong> since that is the only place the app reads it from. The
+file is made readable by you alone, and the key is masked on screen. Restart the app afterwards. Its
+status bar should show &quot;Connected: Enterprise Gateway&quot;. <code>--remove</code> takes the key out again.</p>
+<p>The web version of Antigravity cannot be routed: it does not run on your machine.</p>
+<h2 id="how-it-works">How it works</h2>
+<p>One proxy on 127.0.0.1:4747 serves every tool, each on its own path:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Path</th>
+<th>For</th>
+<th>Sends to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/v1/messages</code></td>
+<td>Claude Code</td>
+<td><code>proxy.upstream</code></td>
+</tr>
+<tr>
+<td><code>/openai/v1</code></td>
+<td>Codex with an API key, and other OpenAI-style tools</td>
+<td><code>proxy.openai.upstream</code></td>
+</tr>
+<tr>
+<td><code>/chatgpt/v1</code></td>
+<td>Codex signed in with ChatGPT</td>
+<td>ChatGPT's Codex address</td>
+</tr>
+<tr>
+<td><code>/v1beta</code>, <code>/v1beta1</code>, <code>/v1alpha</code></td>
+<td>Antigravity, and other Gemini-style tools</td>
+<td><code>proxy.gemini.upstream</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>A prompt you type is routed; the rest of its task keeps the model.</strong> Tool results, retries and
+Codex's summary of a long conversation stay where the prompt went.</li>
+<li><strong>The cache decides when to step down,</strong> with these models' own prices.</li>
+<li><strong>Only the model changes,</strong> and the effort if you set one. Messages, tools and instructions go as the
+tool sent them.</li>
+<li><strong>If your account cannot use a model,</strong> the request goes to the nearest level that works, before
+anything reaches the tool, and imr skips that model for a while.</li>
+<li><strong>Your sign-in passes through.</strong> imr never writes a token or key to a log.</li>
+<li><code>imr status</code>, <code>imr why</code> and the log cover these prompts too. <code>imr report</code> counts them but leaves them
+out of its saving estimate, which is for Claude.</li>
+</ul>
+<p>Any other Gemini-style tool can use the same side: set its base address to <code>http://127.0.0.1:4747</code> and
+its model to <code>imr</code>. <code>imr gemini</code> shows both.</p>
+<h2 id="what-is-not-proven-yet">What is not proven yet</h2>
+<p><strong>Codex</strong></p>
+<ul>
+<li><strong>The model <code>imr</code> in the real Codex.</strong> Codex may say &quot;Unknown model imr is used. This will use fallback
+model metadata&quot;, most likely with an API key. It then assumes a 272,000-token window, so it may
+summarise long conversations earlier than it needs to.</li>
+<li><strong>The name of the model that answered.</strong> Codex compares it with the model it asked for. imr corrects
+the reply's header but not the events inside the stream, so a notice about a different model is
+possible.</li>
+<li><strong>Going back to old conversations.</strong> Codex may list only the ones started with the same provider when
+you resume.</li>
+<li><strong>Models your plan lacks.</strong> imr treats ChatGPT's &quot;model is not supported&quot; answer as &quot;not available&quot; and
+moves on. The exact wording of that answer was not confirmed.</li>
+</ul>
+<p><strong>Antigravity</strong></p>
+<ul>
+<li><strong>A local address.</strong> Google's docs show only https gateways. Nothing says that <code>http://127.0.0.1</code> is
+refused, and nothing says that it is allowed.</li>
+<li><strong>Personal use.</strong> The setting is documented for companies. No page says that a personal user may not
+use it.</li>
+<li><strong>The model name <code>imr</code>.</strong> Other gateways use names of their own, so it should be accepted.</li>
+</ul>
+<h2 id="sources">Sources</h2>
+<p>Read on 2026-12-22.</p>
+<ul>
+<li>Codex: <a href="https://developers.openai.com/codex/models">models</a>,
+<a href="https://developers.openai.com/codex/config-reference">settings</a>,
+<a href="https://developers.openai.com/api/docs/pricing">prices</a> and
+<a href="https://github.com/openai/codex">its source</a>.</li>
+<li>Antigravity:
+<a href="https://docs.cloud.google.com/gemini/enterprise/docs/ai-developer-tools/connect-enterprise-gateway">connecting to a gateway</a>
+and <a href="https://antigravity.google/docs/install">installing <code>agy</code></a>.</li>
+<li>Gemini: <a href="https://ai.google.dev/gemini-api/docs/models">models</a> and
+<a href="https://ai.google.dev/gemini-api/docs/pricing">prices</a>.</li>
+</ul>
+</article>
+<nav class="pager" aria-label="Previous and next"><a class="prev" href="CLAUDE-CODE.html" rel="prev"><span>Previous</span>Claude Code</a><a class="next" href="OTHER-TOOLS.html" rel="next"><span>Next</span>Other tools</a></nav>
+<footer class="dfoot">
+  <p><a href="../index.html">Intelligent Model Router (imr)</a>: the right Claude for every prompt.
+  Free and open source under Apache-2.0.</p>
+  <p>Made with ❤️ by <a href="https://github.com/sherwinvishesh">Sherwin Vishesh Jathanna</a>.
+  Copyright © 2026.</p>
+  <p class="links"><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router">GitHub</a><a href="https://pypi.org/project/intelligent-model-router/">PyPI</a><a href="https://huggingface.co/sherwinvishesh/intelligent-model-router-engine">The model on Hugging Face</a><a href="https://huggingface.co/datasets/sherwinvishesh/intelligent-model-router-dataset">The dataset</a><a href="https://github.com/sherwinvishesh/Intelligent-Model-Router/blob/main/CHANGELOG.md">Changelog</a></p>
+</footer>
+</main>
+<aside class="toc"><nav aria-label="On this page"><p class="side-title">On this page</p><ul class="toc-list"><li class="t2"><a href="#which-model-each-level-means">Which model each level means</a></li><li class="t2"><a href="#codex">Codex</a></li><li class="t3"><a href="#the-codex-app-the-ide-extension-and-plain-codex">The Codex app, the IDE extension and plain <code>codex</code></a></li><li class="t2"><a href="#antigravity">Antigravity</a></li><li class="t3"><a href="#the-antigravity-app">The Antigravity app</a></li><li class="t2"><a href="#how-it-works">How it works</a></li><li class="t2"><a href="#what-is-not-proven-yet">What is not proven yet</a></li><li class="t2"><a href="#sources">Sources</a></li></ul></nav></aside>
+</div>
+</body>
+</html>

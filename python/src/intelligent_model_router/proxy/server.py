@@ -17,7 +17,9 @@ came and is never stored or logged. If anything in the proxy itself goes wrong, 
 unchanged (fail open). If the model answers "not available" or "overloaded" before anything has been
 streamed, the next model in its fallback chain answers instead (Fable to Opus by default).
 
-Tools that speak the OpenAI API use the same proxy under `/openai/v1` (proxy/openai.py).
+Other companies' tools use the same proxy, with the model `imr`: the OpenAI API under `/openai/v1`, and
+under `/chatgpt/v1` for Codex signed in with ChatGPT (proxy/openai.py); the Gemini API on Google's own
+paths, `/v1beta/...` (proxy/gemini.py).
 """
 
 from __future__ import annotations
@@ -42,9 +44,15 @@ from intelligent_model_router import models
 from intelligent_model_router.config import ConfigError, find_project_config, user_config_path
 from intelligent_model_router.localserver import LocalServer
 from intelligent_model_router.models import ModelInfo
-from intelligent_model_router.proxy import anthropic, openai
+from intelligent_model_router.proxy import anthropic, gemini, gemini_routing, openai
 from intelligent_model_router.proxy.fallback import Reason, describe, reason_for
-from intelligent_model_router.proxy.openai_routing import DEFAULT_UPSTREAM, NoModels, OpenAIRouting
+from intelligent_model_router.proxy.gemini_routing import GeminiRouting
+from intelligent_model_router.proxy.openai_routing import (
+    CHATGPT_UPSTREAM,
+    DEFAULT_UPSTREAM,
+    ChatGPTRouting,
+    OpenAIRouting,
+)
 from intelligent_model_router.proxy.plan import (
     Conversation,
     Plan,
@@ -53,6 +61,7 @@ from intelligent_model_router.proxy.plan import (
     bounded_put,
     forget_idle,
 )
+from intelligent_model_router.proxy.routing import NoModels, ProviderRouting
 from intelligent_model_router.proxy.state import Control, ControlWatcher, Status, control_path
 from intelligent_model_router.proxy.stream import EventReader, Usage
 from intelligent_model_router.proxy.upstream import Target, Upstream, forward_headers, reply_headers
@@ -70,6 +79,7 @@ CONVERSATION_IDLE = 24 * 3600.0
 CONFIG_CHECK_SECONDS = 2.0
 MESSAGES_PATH = "/v1/messages"
 OPENAI_PREFIX = "/openai"
+CHATGPT_PREFIX = "/chatgpt"
 SERVICE = "imr-proxy"
 
 _Conversation = Conversation  # the name older code and tests use
@@ -106,6 +116,8 @@ class Proxy:
         clock=time.monotonic,
         ssl_context: ssl.SSLContext | None = None,
         openai_upstream: Target | str = DEFAULT_UPSTREAM,
+        chatgpt_upstream: Target | str = CHATGPT_UPSTREAM,
+        gemini_upstream: Target | str = gemini_routing.DEFAULT_UPSTREAM,
     ):
         self.router = router
         self.target = upstream if isinstance(upstream, Target) else Target.parse(upstream)
@@ -136,6 +148,8 @@ class Proxy:
             try_listed=self.try_listed,
         )
         self.openai = OpenAIRouting(self, openai_upstream, ssl_context=ssl_context)
+        self.chatgpt = ChatGPTRouting(self, chatgpt_upstream, ssl_context=ssl_context)
+        self.gemini = GeminiRouting(self, gemini_upstream, ssl_context=ssl_context)
 
     # ------------------------------------------------------------------------------- planning
 
@@ -393,8 +407,8 @@ class Proxy:
     ) -> None:
         """Tell the conversation what the reply cost, so the cache maths knows what is cached.
 
-        `api` names an API other than Claude's ("openai"): its usage record says so, and `imr report`
-        leaves it out of the cost estimate, which knows Claude's prices only.
+        `api` names an API other than Claude's ("openai", "gemini"): its usage record says so, and
+        `imr report` leaves it out of the cost estimate, which knows Claude's prices only.
         """
         conversation = plan.conversation
         shadow = plan.action == "shadow"
@@ -515,7 +529,8 @@ class Proxy:
 
     def close(self) -> None:
         self.upstream.close()
-        self.openai.close()
+        for side in (self.openai, self.chatgpt, self.gemini):
+            side.close()
 
 
 # ----------------------------------------------------------------------------------- HTTP
@@ -534,6 +549,7 @@ class _ClientGone(Exception):
 
 
 class Handler(BaseHTTPRequestHandler):
+    _api = "anthropic"  # whose API the request speaks: "anthropic", "openai" or "gemini"
     protocol_version = "HTTP/1.1"
     server_version = "imr-proxy"
 
@@ -554,8 +570,9 @@ class Handler(BaseHTTPRequestHandler):
     def _handle(self) -> None:
         proxy = self.proxy
         path = urlsplit(self.path).path
+        prefix = next((p for p in (OPENAI_PREFIX, CHATGPT_PREFIX) if f"{path}/".startswith(f"{p}/")), None)
+        self._api = "openai" if prefix else "gemini" if gemini.owns(path) else "anthropic"
         try:
-            self._openai_style = path == OPENAI_PREFIX or path.startswith(OPENAI_PREFIX + "/")
             body = self._read_body()  # always read whole, so a kept-alive connection stays in step
             if path.startswith("/_imr/"):
                 self._own()
@@ -563,8 +580,10 @@ class Handler(BaseHTTPRequestHandler):
                 # Claude Code never sends one; a web page always does. Pages may not use your sign-in's
                 # proxy, load the model or write to its status.
                 raise _Refused(403, "permission_error", "the imr proxy does not take requests from web pages")
-            elif self._openai_style:
-                self._openai(proxy, body)
+            elif prefix is not None:
+                self._openai(proxy, proxy.openai if prefix == OPENAI_PREFIX else proxy.chatgpt, prefix, body)
+            elif self._api == "gemini":
+                self._gemini(proxy, path, body)
             elif body is not None and self.command == "POST" and path == MESSAGES_PATH:
                 self._messages(proxy, body)
             else:
@@ -637,7 +656,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/_imr/health":
             # `service` and `pid` let `imr` tell its own proxy from another program on the port.
             health = {"ok": True, "service": SERVICE, "pid": os.getpid(), "upstream": str(proxy.target)}
-            health["openai_upstream"] = str(proxy.openai.target)
+            for side in ("openai", "chatgpt", "gemini"):
+                health[f"{side}_upstream"] = str(getattr(proxy, side).target)
             # One proxy serves every session; it reads the project settings of the folder it started in.
             layers = proxy.router.config.layers
             health["project"] = next((x.source for x in layers if x.name == "project config"), None)
@@ -650,6 +670,8 @@ class Handler(BaseHTTPRequestHandler):
                 "pin": control.pin,
                 "unavailable": sorted(proxy.unavailable()),
                 "openai": proxy.openai.describe(),
+                "chatgpt": proxy.chatgpt.describe(),
+                "gemini": proxy.gemini.describe(),
             }
             data |= {"profile": proxy.router.config.profile, "model_loaded": proxy.router.engine_loaded}
             self._json(200, data)
@@ -660,13 +682,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _pass(self, side: Side, path: str, body: bytes | None) -> None:
         """Send the request on and its reply back, both unchanged."""
-        headers = forward_headers(self.headers.items(), side.target, identity=False)
+        headers = self._headers_for(side, identity=False)
         try:
             conn, reply = side.upstream.request(self.command, path, body, headers)
         except (OSError, http.client.HTTPException) as err:
             self._unreachable(side.target, err)
             return
         self._relay(side.upstream, conn, reply, held=b"", reader=None, usage=None)
+
+    def _headers_for(self, side: Side, *, identity: bool) -> list[tuple[str, str]]:
+        return side.headers(forward_headers(self.headers.items(), side.target, identity=identity))
 
     def _messages(self, proxy: Proxy, raw: bytes) -> None:
         side = proxy.side
@@ -732,6 +757,8 @@ class Handler(BaseHTTPRequestHandler):
         answered: Callable[[str, Any, str | None], None],
         succeeded: Callable[[], None] | None = None,
         sent_id: str | None = None,
+        path_for: Callable[[str], str | None] | None = None,
+        reply_headers_for: Callable[[str, list[tuple[str, str]]], list[tuple[str, str]]] | None = None,
     ) -> None:
         """POST `body` for `model`; on "not available" or "overloaded" before anything was passed back, the
         next model in its fallback chain answers instead.
@@ -740,8 +767,10 @@ class Handler(BaseHTTPRequestHandler):
         to the one asked for, before the reply's last event reaches the tool: a tool that sends its next
         request the moment a reply ends finds the conversation already knows what this one cost. It is
         not called if the upstream could not be reached (the tool was told). `succeeded()` is called when
-        `body` itself, as first sent, was answered without an error."""
-        headers = forward_headers(self.headers.items(), side.target, identity=True)
+        `body` itself, as first sent, was answered without an error. `path_for(model)` is the address for
+        another model, where the address names it, and `reply_headers_for(model, headers)` what the tool
+        is to see of the reply's headers."""
+        headers = self._headers_for(side, identity=True)
         tried: list[str] = []
         fallback: str | None = None
         forgot = False
@@ -772,6 +801,7 @@ class Handler(BaseHTTPRequestHandler):
                 fallback = describe(model, reason)
                 logger.info("%s; %s answers instead", fallback, nxt)
                 body, model, sent_id = next_body, nxt, None
+                path = (path_for(nxt) if path_for is not None else None) or path
                 continue
             if reason:
                 side.mark(model, reason, sent_id)
@@ -781,6 +811,9 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:  # noqa: BLE001 - learning a version never stops a reply
                     logger.warning("could not note the model that answered", exc_info=True)
             extra = [("x-imr-model", model)] if show_model else []
+            back = reply.getheaders()
+            if reply_headers_for is not None:
+                back = reply_headers_for(model, back)
             answer = (model, usage, fallback)
             self._relay(
                 side.upstream,
@@ -789,7 +822,7 @@ class Handler(BaseHTTPRequestHandler):
                 held=held,
                 reader=reader,
                 usage=usage,
-                extra=extra,
+                headers=[*back, *extra],
                 finish=lambda answer=answer: answered(*answer),
             )
             return
@@ -829,10 +862,11 @@ class Handler(BaseHTTPRequestHandler):
         held: bytes,
         reader: EventReader | None,
         usage: Any,
-        extra: list[tuple[str, str]] | None = None,
+        headers: list[tuple[str, str]] | None = None,
         finish: Callable[[], None] | None = None,
     ) -> bool:
         """Pass `reply` back, starting with the bytes already `held`. True if it was passed back whole.
+        `headers` take the place of the reply's own.
 
         `finish` runs once, as soon as the reply's usage is known: before a whole reply is written, before
         the chunk that ends a stream, else when the upstream stops sending. Not if the tool went away.
@@ -846,7 +880,7 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:  # what a reply cost is bookkeeping; it never breaks the reply
                     logger.warning("could not record what the reply cost", exc_info=True)
 
-        headers = reply_headers(reply.getheaders()) + (extra or [])
+        headers = reply_headers(reply.getheaders() if headers is None else headers)
         no_body = self.command == "HEAD" or reply.status in (204, 304) or 100 <= reply.status < 200
         length = reply.getheader("Content-Length")
         try:
@@ -896,31 +930,83 @@ class Handler(BaseHTTPRequestHandler):
             done()
             return False
 
-    # ------------------------------------------------------------------------------- OpenAI-style
+    # ------------------------------------------------------------------------------- other companies
 
-    def _openai(self, proxy: Proxy, body: bytes | None) -> None:
-        """`/openai/v1/...`: the OpenAI API, with the model `imr` routed (proxy/openai.py)."""
+    def _openai(self, proxy: Proxy, routing: OpenAIRouting, prefix: str, body: bytes | None) -> None:
+        """`/openai/v1/...` and `/chatgpt/v1/...`: the OpenAI API, with the model `imr` routed."""
         split = urlsplit(self.path)
-        rest = split.path[len(OPENAI_PREFIX) :]
+        rest = split.path[len(prefix) :]
         if rest == "/v1" or rest.startswith("/v1/"):
             rest = rest[len("/v1") :]
         rest = rest or "/"
         path = rest + (f"?{split.query}" if split.query else "")
-        routing = proxy.openai
         api = openai.PATHS.get(rest.rstrip("/"))
         if self.command == "POST" and api is not None and body:
-            self._openai_request(proxy, api, path, body)
+            self._routed(
+                proxy,
+                routing,
+                path,
+                body,
+                read=lambda: openai.parse(body, api, dict(self.headers.items())),
+                reply_headers_for=routing.reply_headers,
+            )
         elif self.command in ("GET", "HEAD") and rest.rstrip("/") == "/models":
-            self._openai_models(routing, path)
+            self._listed(routing, path, lambda data: openai.with_names(data, routing.names(), routing.ids()))
         elif self.command in ("GET", "HEAD") and (name := _model_named(rest)) in routing.names():
             self._json(200, {"id": name, "object": "model", "created": 0, "owned_by": openai.OWNER})
         else:
             self._pass(routing.side, path, body)
 
-    def _openai_request(self, proxy: Proxy, api: openai.API, path: str, raw: bytes) -> None:
-        routing = proxy.openai
+    def _gemini(self, proxy: Proxy, path: str, body: bytes | None) -> None:
+        """`/v1beta/...`: the Gemini API, with the model `imr` routed. The address names the model."""
+        routing = proxy.gemini
+        call = gemini.call(self.path)
+        if self.command == "POST" and gemini.is_metrics(path):
+            self._json(200, {})
+            return
+        if call is None:
+            if self.command in ("GET", "HEAD") and gemini.is_model_list(path):
+                self._listed(routing, self.path, lambda data: gemini.with_alias(data, routing.ids()))
+            else:
+                self._pass(routing.side, self.path, body)
+            return
+        if call.model not in routing.names():
+            self._pass(routing.side, routing.path(call, call.model), body)
+            return
         try:
-            request = openai.parse(raw, api)
+            default = routing.id_for(call.model)
+        except NoModels as err:
+            raise _Refused(400, "invalid_request_error", str(err)) from None
+        if self.command == "POST" and call.method in gemini.GENERATE and body:
+            self._routed(
+                proxy,
+                routing,
+                routing.path(call, default),
+                body,
+                read=lambda: gemini.parse(body, call.model),
+                path_for=lambda level: routing.path_for(call, level),
+            )
+        elif call.method is None and self.command in ("GET", "HEAD"):
+            self._listed(routing, routing.path(call, default), gemini.as_alias)
+        else:  # counting tokens, say: the default model's count stands for all of them
+            sent = gemini.renamed(body, default) if body else body
+            self._pass(routing.side, routing.path(call, default), sent)
+
+    def _routed(
+        self,
+        proxy: Proxy,
+        routing: ProviderRouting,
+        path: str,
+        raw: bytes,
+        *,
+        read: Callable[[], Any],
+        path_for: Callable[[str], str | None] | None = None,
+        reply_headers_for: Callable[..., list[tuple[str, str]]] | None = None,
+    ) -> None:
+        """Route one request on another company's side. `read()` gives the request, or None for one that
+        goes on to `path` unchanged; `path_for(level)` is its address for a level's model."""
+        try:
+            request = read()
         except Exception:
             logger.warning("the request could not be read, so it goes on unchanged", exc_info=True)
             request = None
@@ -939,26 +1025,32 @@ class Handler(BaseHTTPRequestHandler):
             return
         _log_plan(plan)
         try:
-            body = raw if plan.body is None else openai.encode(plan.body)
+            body = raw if plan.body is None else routing.encode(plan.body)
         except (ValueError, UnicodeEncodeError):
             logger.warning("the routed request could not be written, so it goes on unchanged")
             self._pass(routing.side, path, raw)
             return
+        model = plan.model or request.model
         self._send(
             routing.side,
-            path,
+            (path_for(model) if path_for is not None else None) or path,
             body,
-            plan.model or request.model,
+            model,
             fall_back=not (plan.action == "shadow" or proxy.shadow),
             body_for=lambda model: routing.body_for(request, model),
             show_model=plan.changes,
             answered=lambda model, usage, fallback: routing.answered(plan, model, usage, fallback),
+            path_for=path_for,
+            reply_headers_for=None
+            if reply_headers_for is None
+            else lambda model, headers: reply_headers_for(request.model, model, headers),
         )
 
-    def _openai_models(self, routing: OpenAIRouting, path: str) -> None:
-        """The upstream's model list, with `imr` and the short names that have an id added to it."""
+    def _listed(self, routing: ProviderRouting, path: str, change: Callable[[bytes], bytes | None]) -> None:
+        """The upstream's list of models (or one entry of it) with `change` made to it: the names that
+        only this proxy knows are added. A reply `change` cannot read is passed back as it came."""
         side = routing.side
-        headers = forward_headers(self.headers.items(), side.target, identity=True)
+        headers = self._headers_for(side, identity=True)
         try:
             conn, reply = side.upstream.request(self.command, path, None, headers)
         except (OSError, http.client.HTTPException) as err:
@@ -974,7 +1066,7 @@ class Handler(BaseHTTPRequestHandler):
             conn.close()
             self._unreachable(side.target, err)
             return
-        listed = openai.with_names(data, routing.names()) or data
+        listed = change(data) or data
         self._start(200, reply.reason, reply_headers(reply.getheaders()), length=len(listed))
         self._write(listed)
         side.upstream.give_back(conn, reply)
@@ -1018,8 +1110,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _error(self, status: int, kind: str, message: str) -> None:
         """An error from the proxy itself, in the shape of the API the tool speaks."""
-        if getattr(self, "_openai_style", False):
+        if self._api == "openai":
             body = openai.error_body(message, _OPENAI_KINDS.get(kind, kind))
+        elif self._api == "gemini":
+            body = gemini.error_body(status, message)
         else:
             body = anthropic.error_body(kind, message)
         self._start(
@@ -1061,12 +1155,17 @@ def _json(data: bytes) -> Any:
         return None
 
 
+class _Stop(Exception):
+    """Ends the serving loop."""
+
+
 class ProxyServer(LocalServer):
     """The HTTP server, on 127.0.0.1 only. `serve_forever()` runs it; `shutdown()` stops it."""
 
     def __init__(self, proxy: Proxy, port: int, host: str = HOST):
         self.proxy = proxy
         self._ticker = threading.Event()
+        self._stopping = False
         super().__init__((host, port), Handler)
 
     @property
@@ -1081,8 +1180,22 @@ class ProxyServer(LocalServer):
         threading.Thread(target=self._tick, name="imr-idle", daemon=True).start()
         try:
             super().serve_forever(poll_interval)
+        except _Stop:
+            pass
         finally:
             self._ticker.set()
+
+    def stop_soon(self) -> None:
+        """End `serve_forever` within its poll interval. Made for a signal handler, which can run between
+        any two steps of the main thread: an exception raised there is dropped when Python is in the
+        middle of a clean-up callback, and starting a thread or taking a lock could hang. So it only
+        leaves a note, read by the loop itself."""
+        self._stopping = True
+
+    def service_actions(self) -> None:
+        super().service_actions()
+        if self._stopping:
+            raise _Stop
 
     def _tick(self) -> None:
         while not self._ticker.wait(30.0):

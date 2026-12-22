@@ -494,13 +494,14 @@ def check(cfg: Mapping, origin=lambda _key: "config") -> list[str]:
             out.append(f"{origin('fallbacks')}: fallbacks.{model}: a model cannot fall back to itself")
         if chain and len(set(chain)) != len(chain):
             out.append(f"{origin('fallbacks')}: fallbacks.{model}: a model is listed twice")
-    openai_models = ((cfg.get("proxy") or {}).get("openai") or {}).get("models") or {}
-    for name, value in openai_models.items():
-        if value is not None and name not in order:
-            out.append(
-                f"{origin('proxy')}: proxy.openai.models.{name}: '{name}' is not one of your models "
-                f"({', '.join(order)}){_suggest(name, order)}"
-            )
+    for side in ("openai", "gemini"):
+        side_models = ((cfg.get("proxy") or {}).get(side) or {}).get("models") or {}
+        for name, value in side_models.items():
+            if value is not None and name not in order:
+                out.append(
+                    f"{origin('proxy')}: proxy.{side}.models.{name}: '{name}' is not one of your models "
+                    f"({', '.join(order)}){_suggest(name, order)}"
+                )
     command = cfg.get("command")
     if command is not None and "{model}" not in command:
         out.append(f"{origin('command')}: command: must contain {{model}}")
@@ -619,6 +620,7 @@ ENV_SETTINGS: dict[str, tuple[tuple[str, ...], str]] = {
     "IMR_UPSTREAM": (("proxy", "upstream"), "text"),
     "IMR_PROXY_IDLE": (("proxy", "idle_minutes"), "number"),
     "IMR_OPENAI_UPSTREAM": (("proxy", "openai", "upstream"), "text"),
+    "IMR_GEMINI_UPSTREAM": (("proxy", "gemini", "upstream"), "text"),
     "IMR_COMMAND": (("command",), "text"),
     "IMR_SCORER": (("scorer",), "text"),
     "IMR_MODEL_REPO": (("model_source", "repo"), "text"),

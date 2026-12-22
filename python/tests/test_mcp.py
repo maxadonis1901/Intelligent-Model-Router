@@ -228,12 +228,14 @@ def test_score_and_route_use_the_settings_as_they_are_now(client, env):
 
     route = client.ok("route_prompt", prompt="Why does this test fail only in CI?")
     assert route["model"] and route["reason"] and route["decided_by"]
+    assert set(route["elsewhere"]) == {"openai", "gemini"}
 
     # A change made in another window applies to the very next call.
     user_file(env).parent.mkdir(parents=True)
     user_file(env).write_text(json.dumps({"rules": [{"match": "flaky", "model": "fable"}]}))
     route = client.ok("route_prompt", prompt="fix the flaky test", context_tokens=1000)
     assert (route["model"], route["decided_by"]) == ("fable", "rule")
+    assert route["elsewhere"] == {"openai": "gpt-6.3-astra", "gemini": "gemini-4-carbon"}
     assert not (Path(env["IMR_STATE_HOME"]) / "log").exists()  # nothing is logged
 
 

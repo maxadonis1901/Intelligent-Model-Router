@@ -16,7 +16,8 @@
     "upstream": "https://api.anthropic.com",
     "idle_minutes": 15,
     "remember_minutes": 60,
-    "openai": { "upstream": "https://api.openai.com/v1", "models": {} }
+    "openai": { "upstream": "https://api.openai.com/v1", "models": {} },
+    "gemini": { "upstream": "https://generativelanguage.googleapis.com", "models": {} }
   },
   "command": null,
   "scorer": "local",

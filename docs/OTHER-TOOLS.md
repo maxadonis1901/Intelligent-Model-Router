@@ -1,7 +1,8 @@
 # Using imr with other tools
 
-imr was built for Claude Code, but the router is not tied to it. There are four ways in, from least to
-most work:
+imr was built for Claude Code, but the router is not tied to it. **OpenAI Codex and Google Antigravity have
+commands of their own, `imr codex` and `imr antigravity`:** see [Codex and Antigravity](CODEX-ANTIGRAVITY.md).
+For everything else there are four ways in, from least to most work:
 
 | Your tool | Use | It routes |
 |---|---|---|
@@ -10,8 +11,7 @@ most work:
 | Written in another language, and you want the decision only | `imr serve` | nothing is sent; you get the model and why |
 | Python | `from intelligent_model_router import Router` | nothing is sent; you get the model and why |
 
-Setups for named agents (Codex, Hermes, Pi, aider, OpenCode) and for local models are in
-[the guide](GUIDE.md).
+Setups for named agents (Hermes, Pi, aider, OpenCode) and for local models are in [the guide](GUIDE.md).
 
 ## Tools that speak the OpenAI API
 
@@ -19,19 +19,22 @@ The proxy that routes Claude Code also answers the OpenAI API at `http://127.0.0
 tool asks for the model **`imr`**, and the proxy picks a model for each prompt the same way it does for
 Claude Code: your profile, tiers, types, rules and fallbacks, the same status line, log and report.
 
-### 1. Say what each level means at your API (once)
+### 1. Check what each level means at your API
 
-imr thinks in levels (haiku, sonnet, opus, fable, weakest to strongest). Name the model id each one
-means at the API you use:
+imr thinks in levels (haiku, sonnet, opus, fable, weakest to strongest). At OpenAI's own API each one
+already has a model: `gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol` and `gpt-6.3-astra`
+([prices](CODEX-ANTIGRAVITY.md#which-model-each-level-means)). Change any of them, or, at
+[another API](#another-api-than-openais), name your own:
 
 ```sh
-imr openai models haiku=gpt-5-mini sonnet=gpt-5 opus=gpt-5-pro
+imr openai                               # the address, each level, its price, who answers the rest
+imr openai models fable=gpt-6.2-sol      # change one; the others stay
 imr openai models --effort opus=high     # also send this reasoning effort with opus's model
-imr openai                               # check: the address, each level, who answers the rest
+imr openai models --reset                # back to imr's own choice
 ```
 
+- At another API imr knows no models, so `imr` is refused until you name at least one.
 - A level with no id is never chosen; the nearest one that has an id answers, a stronger one first.
-  Above, `fable` has none, so the prompts that need it go to `gpt-5-pro`.
 - `--effort NAME=none` removes the tool's own reasoning effort for that level; `NAME=keep` (the
   default) sends what the tool sent. A new id for a level keeps its effort setting.
 - `imr openai models opus=` removes opus's id.
@@ -77,6 +80,7 @@ endpoint, a local server.
 
 ```sh
 imr openai upstream http://localhost:11434/v1   # with the version path
+imr openai models haiku=small-model opus=big-model   # the ids that API uses
 imr proxy restart                               # the address is read when the proxy starts
 imr openai upstream --reset                     # back to https://api.openai.com/v1
 ```
@@ -119,7 +123,7 @@ goes to the default model and the log records what routing would have done.
 ### What the report can and cannot say
 
 `imr status`, `imr why` and the log show these prompts like Claude Code's. `imr report` counts them but
-leaves them out of the saving estimate: imr knows Claude's prices only. Token counts for a streamed
+leaves them out of the saving estimate, which is for Claude. Token counts for a streamed
 reply are logged only when the tool asked for them (`stream_options.include_usage`); the proxy does not
 add that to the request.
 

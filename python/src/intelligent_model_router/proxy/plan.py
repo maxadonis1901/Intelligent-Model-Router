@@ -1,10 +1,10 @@
-"""What the proxy decided for one request, and the small records both APIs' routing share."""
+"""What the proxy decided for one request, and the small records every API's routing shares."""
 
 from __future__ import annotations
 
 import threading
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,7 +18,7 @@ from intelligent_model_router.session import Session
 @dataclass
 class Conversation:
     session: Session
-    client: str | None  # the Claude Code session it belongs to, or "openai"
+    client: str | None  # the Claude Code session it belongs to, or "openai", "chatgpt" or "gemini"
     seen: float
     route: Route | None = None
     last_typed: str | None = None  # the typed request last routed, to tell a retry from a new prompt
@@ -31,8 +31,8 @@ class Plan:
     `action` is one of:
       route    a typed prompt, sent to the model routing chose
       follow   the rest of its task, kept on the same model
-      alias    (OpenAI) a short name the tool asked for by name, sent as its mapped id
-      default  (OpenAI) the model `imr` while routing is off: the default model answers
+      alias    (OpenAI, Gemini) a short name the tool asked for by name, sent as its mapped id
+      default  (OpenAI, Gemini) the model `imr` while routing is off: the default model answers
       shadow   shadow mode: decided and logged, the request goes on as it would without routing
       pass     sent on unchanged
     """
@@ -65,6 +65,8 @@ class Side:
     mark: Callable[[str, Reason, str | None], None]  # (model, why, the id that failed if not the table's)
     # (model, the id refused) -> True when the version routing uses for the model is worth trying instead
     try_listed: Callable[[str, str | None], bool] = lambda model, sent: False
+    # the headers to send on, as this API wants them
+    headers: Callable[[Iterable[tuple[str, str]]], list[tuple[str, str]]] = list
 
 
 class Unavailable:

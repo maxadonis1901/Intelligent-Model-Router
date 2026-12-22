@@ -16,8 +16,8 @@ The right Claude for every prompt, chosen on your own machine.
 out what kind of work it is and how hard it is, and sends it to the cheapest model that will do it
 well: Haiku for a typo, Sonnet for a bug, Opus for a hard one and Fable for a multi-region rate
 limiter. You keep working as before. Your sign-in, your messages and your tools are untouched; only
-the model changes. It works with Claude Code, with tools that speak the OpenAI API, with any command
-line and from Python.
+the model changes. It works with Claude Code, with OpenAI Codex (GPT models) and Google Antigravity (Gemini
+models), with tools that speak the OpenAI API, with any command line and from Python.
 
 <div align="center">
 
@@ -33,6 +33,7 @@ line and from Python.
 **[Start in a minute](#start-in-a-minute)** ·
 **[Guide](docs/GUIDE.md)** ·
 **[Claude Code](docs/CLAUDE-CODE.md)** ·
+**[Codex and Antigravity](docs/CODEX-ANTIGRAVITY.md)** ·
 **[Commands](docs/CLI.md)** ·
 **[Settings](docs/CONFIG.md)** ·
 **[Model report](docs/MODEL-REPORT.md)** ·
@@ -50,7 +51,7 @@ line and from Python.
 | **76%** | less with `max-savings`, where the easiest 60% go to Haiku |
 | **0** | prompts sent anywhere to be scored with IMR-MODEL, the default. No account, no telemetry, no server of ours in the path |
 | **24** | kinds of work it tells apart, from debugging and security to translation and small talk |
-| **4** | Claude models it chooses among: Haiku, Sonnet, Opus and Fable. Or the models you name, behind any OpenAI-style API |
+| **4** | Claude models it chooses among: Haiku, Sonnet, Opus and Fable. Or four GPT models in Codex, four Gemini models in Antigravity, or the ones you name |
 | **0.906** | agreement with two judge models' order of difficulty, on prompts it never saw. The judges agree with each other at 0.893 |
 | **33,000** | prompts it was trained on, each labelled by two judge models |
 | **< 0.1 s** | to score a prompt on a recent Mac GPU, once the model is loaded |
@@ -356,12 +357,20 @@ To report a security problem privately, see [SECURITY.md](SECURITY.md).
 | | |
 |---|---|
 | **Claude Code** | `imr claude`. The proxy, shadow mode, the status line, `imr why`, `imr pin`, `imr report`: [Claude Code](docs/CLAUDE-CODE.md). Change routing in plain words with [the plugin](integrations/claude-code/README.md). |
-| **Tools that speak the OpenAI API** | The tool asks for the model `imr`; each prompt goes to the model you named for that level: [other tools](docs/OTHER-TOOLS.md#tools-that-speak-the-openai-api). |
-| **Codex, Hermes, Pi, OpenCode, aider** | A setup for each, written from that tool's own docs: [the guide](docs/GUIDE.md). |
+| **OpenAI Codex** | `imr codex`, with a ChatGPT plan or an API key: Luna, Terra, Sol or Astra for each prompt. New, and not yet run with the real Codex: [Codex and Antigravity](docs/CODEX-ANTIGRAVITY.md#codex). |
+| **Google Antigravity** | `imr antigravity`, with a Gemini API key: Flash-Lite, Helium, Neon or Carbon for each prompt. New, and not yet run with the real Antigravity: [Codex and Antigravity](docs/CODEX-ANTIGRAVITY.md#antigravity). |
+| **Tools that speak the OpenAI API** | The tool asks for the model `imr`; each prompt goes to that level's model, imr's choice or yours: [other tools](docs/OTHER-TOOLS.md#tools-that-speak-the-openai-api). |
+| **Hermes, Pi, OpenCode, aider** | A setup for each, written from that tool's own docs: [the guide](docs/GUIDE.md). |
 | **Local models** | Easy prompts to a model on your machine, hard ones to Claude, or local only: [the guide](docs/GUIDE.md#claude-code-with-a-local-model). |
 | **Command-line tools** | `imr run "…"` routes the prompt and starts the tool with that model: [other tools](docs/OTHER-TOOLS.md#tools-that-take-a-model-on-the-command-line). |
 | **Any language** | `imr serve` answers `POST /route` on 127.0.0.1 with the model and why: [other tools](docs/OTHER-TOOLS.md#any-language-imr-serve). |
 | **Python** | `Router`, below. |
+
+<!-- pypi: skip -->
+`imr codex` and `imr antigravity` are newer than version 1.0.0, the one `pip` installs today.
+[Codex and Antigravity](docs/CODEX-ANTIGRAVITY.md) shows how to install them from GitHub until the next
+release.
+<!-- pypi: end skip -->
 
 ## Use it as a library
 
@@ -388,7 +397,7 @@ sh scripts/check.sh        # every lint and test suite, in order
 
 `scripts/check.sh` runs ruff and the tests for the library, the training code and the scripts, and
 checks that the website links only to files that exist and breaks none of its own CSP. The latest
-full run passed 874 library tests and 637 training tests.
+full run passed 990 library tests and 643 training tests.
 
 <details>
 <summary><b>Project structure</b></summary>
@@ -455,9 +464,11 @@ only when the saving is larger than reading the conversation again at full price
 <details>
 <summary><b>Can I use it without Claude?</b></summary>
 
-Yes. Tools that speak the OpenAI API ask for the model `imr`, and you say which model each level
-means: OpenAI's, another provider's or one on your own machine. [The guide](docs/GUIDE.md) has a setup
-for Codex, Hermes, Pi, OpenCode, aider and local models.
+Yes. `imr codex` routes OpenAI Codex across the GPT models, and `imr antigravity` routes Google Antigravity
+across the Gemini models: [Codex and Antigravity](docs/CODEX-ANTIGRAVITY.md). Any other tool that speaks the
+OpenAI API asks for the model `imr`, and you can say which model each level means: OpenAI's, another
+provider's or one on your own machine. [The guide](docs/GUIDE.md) has a setup for Hermes, Pi, OpenCode,
+aider and local models.
 
 </details>
 

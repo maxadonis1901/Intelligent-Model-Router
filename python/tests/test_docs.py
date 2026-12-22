@@ -22,6 +22,7 @@ USER_DOCS = [
     "docs/CLI.md",
     "docs/CLAUDE-CODE.md",
     "docs/TYPES.md",
+    "docs/CODEX-ANTIGRAVITY.md",
     "docs/OTHER-TOOLS.md",
     "docs/GUIDE.md",
     "docs/ROADMAP.md",

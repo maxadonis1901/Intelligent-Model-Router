@@ -13,8 +13,12 @@ import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from intelligent_model_router.cli.base import FAILED, MODEL, CliError, Ctx
+
+if TYPE_CHECKING:
+    from intelligent_model_router.cli.sides import Side
 
 OK, WARN, BAD, INFO = "ok", "warn", "bad", "info"
 
@@ -75,7 +79,19 @@ def _show(ctx: Ctx, c: Check) -> None:
 
 
 def _steps(load: bool) -> list[Callable[[Ctx], list[Check]]]:
-    steps = [_python, _settings, _model, _claude_code, _proxy, _openai, _status_line, _storage]
+    steps = [
+        _python,
+        _settings,
+        _model,
+        _claude_code,
+        _codex,
+        _antigravity,
+        _proxy,
+        _openai,
+        _gemini,
+        _status_line,
+        _storage,
+    ]
     if load:
         steps.insert(3, _load)
     return steps
@@ -273,7 +289,9 @@ def _proxy(ctx: Ctx) -> list[Check]:
                 )
             )
         else:
-            out.append(Check("proxy", INFO, f"not running; `imr claude` starts it on port {port}"))
+            out.append(
+                Check("proxy", INFO, f"not running; `imr claude` or `imr codex` starts it on port {port}")
+            )
     if not control.enabled:
         out.append(Check("routing", WARN, "off: requests pass through unchanged", "imr on"))
     elif control.pin:
@@ -281,32 +299,97 @@ def _proxy(ctx: Ctx) -> list[Check]:
     return out
 
 
+def _codex(ctx: Ctx) -> list[Check]:
+    from intelligent_model_router.cli import codex, connect
+    from intelligent_model_router.cli.sides import version_of
+
+    url = connect.codex_url(ctx.env)
+    out = []
+    if found := shutil.which("codex", path=ctx.env.get("PATH")):
+        name = version_of(ctx.env, found) or "found"
+        sign_in = codex.read_sign_in(codex.login_status(ctx.env, found))
+        if sign_in is None and not ctx.env.get("OPENAI_API_KEY"):
+            out.append(Check("codex", WARN, f"{name} ({found}), not signed in", "codex login"))
+        else:
+            words = sign_in.words if sign_in else "the API key in OPENAI_API_KEY"
+            out.append(Check("codex", OK, f"{name} ({found}), with {words}; start it with: imr codex"))
+    elif not url:
+        return [Check("codex", INFO, "not on PATH; only needed for `imr codex`")]
+    return out + _connected(ctx, "codex", url)
+
+
+def _antigravity(ctx: Ctx) -> list[Check]:
+    from intelligent_model_router.cli import antigravity, connect
+    from intelligent_model_router.cli.sides import version_of
+
+    url = connect.antigravity_url(ctx.env)
+    out = []
+    if found := shutil.which("agy", path=ctx.env.get("PATH")):
+        name = version_of(ctx.env, found) or "found"
+        key = antigravity.find_key(ctx.env)
+        if key is None:
+            fix = f"export GEMINI_API_KEY=... (get one at {antigravity.KEY_PAGE})"
+            detail = f"{name} ({found}), but no Gemini API key, which routing needs"
+            out.append(Check("antigravity", INFO if url else WARN, detail, fix))
+        else:
+            detail = f"{name} ({found}), with the key in {key[0]}; start it with: imr antigravity"
+            out.append(Check("antigravity", OK, detail))
+    elif not url:
+        return [Check("antigravity", INFO, "`agy` is not on PATH; only needed for `imr antigravity`")]
+    return out + _connected(ctx, "antigravity", url)
+
+
+def _connected(ctx: Ctx, tool: str, url: str | None) -> list[Check]:
+    """A tool whose own settings send it to the proxy stops working when the proxy is not there."""
+    from urllib.parse import urlsplit
+
+    from intelligent_model_router.cli.proxyctl import _port, health
+
+    if url is None:
+        return []
+    port = _port(ctx)
+    if urlsplit(url).port != port:
+        detail = f"its settings point at {url}, but the proxy uses port {port}"
+        return [Check(tool, BAD, detail, f"imr connect {tool}")]
+    if health(port) is None:
+        detail = "its settings point at the proxy, which is not running, so it cannot reach a model"
+        return [Check(tool, BAD, detail, f"imr proxy start   (or undo it: imr connect {tool} --remove)")]
+    return [Check(tool, OK, f"connected for every session, through {url}")]
+
+
 def _openai(ctx: Ctx) -> list[Check]:
-    """For tools that speak the OpenAI API: which level has a model id there, and who answers the rest."""
-    from intelligent_model_router.cli.openai import EXAMPLE, coverage
+    from intelligent_model_router.cli.openai import SIDE
+
+    return _side(ctx, SIDE)
+
+
+def _gemini(ctx: Ctx) -> list[Check]:
+    from intelligent_model_router.cli.gemini import SIDE
+
+    return _side(ctx, SIDE)
+
+
+def _side(ctx: Ctx, side: Side) -> list[Check]:
+    """For the tools of another company: which model each level is there, and who answers the rest."""
+    from intelligent_model_router.cli import sides
     from intelligent_model_router.cli.proxyctl import _port, health
     from intelligent_model_router.config import ConfigError
 
     try:
-        info = coverage(ctx.config())
+        config = ctx.config()
     except ConfigError:
         return []  # the settings check above already says what is wrong
+    info = sides.coverage(config, side)
     if not info["models"]:
-        return [Check("openai", INFO, "not set up; only needed for tools that speak the OpenAI API", EXAMPLE)]
+        detail = f"no models named for {info['upstream']}, so the model imr is refused there"
+        return [Check(side.name, WARN, detail, side.example)]
     mapped = ", ".join(f"{name} {target['id']}" for name, target in info["models"].items())
     lent = "; ".join(f"{name} answered by {by}" for name, by in info["unmapped"].items())
-    out = [Check("openai", OK, f"{mapped}{'; ' + lent if lent else ''}; sends to {info['upstream']}")]
+    out = [Check(side.name, OK, f"{mapped}{'; ' + lent if lent else ''}; sends to {info['upstream']}")]
     live = health(_port(ctx))
-    upstream = str(info["upstream"] or "").rstrip("/")
-    if live is not None and live.openai_upstream and live.openai_upstream.rstrip("/") != upstream:
-        out.append(
-            Check(
-                "openai",
-                WARN,
-                f"the running proxy sends OpenAI-style requests to {live.openai_upstream}, not {upstream}",
-                "imr proxy restart",
-            )
-        )
+    if live is not None and (elsewhere := sides.other_upstream(side, live, side.upstream(config))):
+        detail = f"the running proxy sends {side.style} requests to {elsewhere}, not {info['upstream']}"
+        out.append(Check(side.name, WARN, detail, "imr proxy restart"))
     return out
 
 

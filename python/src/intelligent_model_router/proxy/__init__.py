@@ -1,8 +1,10 @@
-"""The local proxy for Claude Code (Anthropic's Messages API) and tools that speak the OpenAI API.
+"""The local proxy for Claude Code (Anthropic's Messages API), Codex and other tools that speak the
+OpenAI API, and Antigravity and other tools that speak the Gemini API.
 
     python -m intelligent_model_router.proxy            # or `imr proxy`
     ANTHROPIC_BASE_URL=http://127.0.0.1:4747 claude
     OPENAI_BASE_URL=http://127.0.0.1:4747/openai/v1     # and the model `imr`
+    AGY_LLM_GATEWAY_URL=http://127.0.0.1:4747           # and the model `imr`
 
 In code, for tests or your own tools:
 
@@ -21,8 +23,16 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from intelligent_model_router.config import ConfigError
-from intelligent_model_router.proxy.openai_routing import DEFAULT_UPSTREAM
-from intelligent_model_router.proxy.server import OPENAI_PREFIX, Handler, Plan, Proxy, ProxyServer
+from intelligent_model_router.proxy import gemini_routing
+from intelligent_model_router.proxy.openai_routing import CHATGPT_UPSTREAM, DEFAULT_UPSTREAM
+from intelligent_model_router.proxy.server import (
+    CHATGPT_PREFIX,
+    OPENAI_PREFIX,
+    Handler,
+    Plan,
+    Proxy,
+    ProxyServer,
+)
 from intelligent_model_router.proxy.state import (
     Control,
     ControlWatcher,
@@ -48,6 +58,8 @@ def build(
     port: int | None = None,
     upstream: str | None = None,
     openai_upstream: str | None = None,
+    chatgpt_upstream: str | None = None,
+    gemini_upstream: str | None = None,
     router: Router | None = None,
     env: Mapping[str, str] | None = None,
     cwd: str | Path | None = None,
@@ -66,6 +78,9 @@ def build(
     listen: int = settings["port"] if port is None else port
     target: str = upstream or settings["upstream"]
     openai_target: str = openai_upstream or (settings.get("openai") or {}).get("upstream") or DEFAULT_UPSTREAM
+    gemini_target: str = (
+        gemini_upstream or (settings.get("gemini") or {}).get("upstream") or gemini_routing.DEFAULT_UPSTREAM
+    )
     if status_file is True:
         path: Path | None = status_path(env)
     else:
@@ -82,6 +97,8 @@ def build(
             env=env,
             cwd=cwd,
             openai_upstream=openai_target,
+            chatgpt_upstream=chatgpt_upstream or CHATGPT_UPSTREAM,
+            gemini_upstream=gemini_target,
         )
     except ValueError as err:
         raise ProxyError(str(err)) from err
@@ -133,6 +150,11 @@ def openai_base_url(server_url: str) -> str:
     return f"{server_url.rstrip('/')}{OPENAI_PREFIX}/v1"
 
 
+def chatgpt_base_url(server_url: str) -> str:
+    """The base URL for Codex signed in with ChatGPT."""
+    return f"{server_url.rstrip('/')}{CHATGPT_PREFIX}/v1"
+
+
 __all__ = [
     "Control",
     "ControlWatcher",
@@ -143,6 +165,7 @@ __all__ = [
     "ProxyServer",
     "Status",
     "build",
+    "chatgpt_base_url",
     "control_path",
     "openai_base_url",
     "read_control",

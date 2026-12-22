@@ -13,60 +13,40 @@ What is routed, and what is not (docs/DECISIONS.md, Phase 8):
   plain names for their ids.
 - A prompt the person typed is the last user message, with nothing after it but system or developer
   messages. A tool result after it means the task goes on: it keeps the model its prompt was given.
-- Only `model` changes, and the reasoning effort when `proxy.openai.models` sets one for that model.
+  What Codex itself writes as a user message is not a prompt (proxy/codex.py).
+- Only `model` changes, and the reasoning effort: to the one `proxy.openai.models` sets for that model,
+  or, when the request's own is one the model does not take, to the closest it does.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from intelligent_model_router.proxy import codex
 from intelligent_model_router.proxy.fallback import Reason
+from intelligent_model_router.proxy.targets import ALIAS, KEEP, OWNER, Target, targets
 
-ALIAS = "imr"  # the model name that asks the proxy to choose
 API = Literal["chat", "responses"]
 PATHS: dict[str, API] = {"/chat/completions": "chat", "/responses": "responses"}
-OWNER = "intelligent-model-router"
 
 _SKIP_ROLES = ("system", "developer")
 _TEXT_PARTS = ("text", "input_text")
 _MONEY_WORDS = ("quota", "billing", "credit", "balance", "spend")
+# Out of credit, or a plan's limit reached: every model would refuse the same way.
+_SPENT = (
+    "insufficient_quota",
+    "usage_limit_reached",
+    "usage_not_included",
+    "spend_limit_reached",
+    "credit_balance_exhausted",
+    "organization_usage_limit_exceeded",
+)
+_BUSY = ("overloaded", "rate_limit", "slow_down")
 _IMAGE_TOKENS = 1_600
-
-
-class _Keep:
-    """The request's own reasoning effort stays as it was sent."""
-
-    def __repr__(self) -> str:
-        return "KEEP"
-
-
-KEEP: Any = _Keep()
-
-
-@dataclass(frozen=True)
-class Target:
-    """What one short name means at the upstream: its model id, and the reasoning effort to send.
-
-    `effort` is KEEP (send the request's own), None (remove it: the model takes none) or a value.
-    """
-
-    id: str
-    effort: Any = KEEP
-
-
-def targets(setting: Mapping[str, Any] | None) -> dict[str, Target]:
-    """`proxy.openai.models` read: a short name is mapped to an id, or to {id, reasoning_effort}."""
-    out: dict[str, Target] = {}
-    for name, value in (setting or {}).items():
-        if isinstance(value, str) and value:
-            out[name] = Target(value)
-        elif isinstance(value, Mapping) and isinstance(value.get("id"), str) and value["id"]:
-            out[name] = Target(value["id"], value.get("reasoning_effort", KEEP))
-    return out
 
 
 @dataclass(frozen=True)
@@ -81,12 +61,17 @@ class Request:
     first: str  # a fingerprint of the conversation's first user message
     turn: str  # a fingerprint of the last message and the count: the same prompt sent again matches
     continues: str | None  # Responses' previous_response_id: the conversation goes on from that reply
-    thread: str | None  # the tool's own conversation id (`prompt_cache_key`, else `user`), when sent
+    thread: str | None  # the tool's own conversation id (Codex's `thread-id` header, `prompt_cache_key`
+    #                     or `user`), when sent
     stream: bool
 
 
-def parse(raw: bytes, api: API) -> Request | None:
-    """The request, or None if it is not one the proxy understands (then it goes on unchanged)."""
+def parse(raw: bytes, api: API, headers: Mapping[str, str] | None = None) -> Request | None:
+    """The request, or None if it is not one the proxy understands (then it goes on unchanged).
+
+    Codex names the conversation and its own helpers in `headers`: with them a conversation stays the
+    same one after a compaction has replaced its messages.
+    """
     try:
         body = json.loads(raw)
     except (ValueError, UnicodeDecodeError, RecursionError):
@@ -97,19 +82,24 @@ def parse(raw: bytes, api: API) -> Request | None:
     if items is None:
         return None
     previous = body.get("previous_response_id") if api == "responses" else None
-    first = next((i for i in items if _role(i) == "user"), items[0] if items else "")
+    sent = {k.lower(): v for k, v in (headers or {}).items()}
+    thread, helper = sent.get("thread-id"), sent.get("x-openai-subagent", "")
+    compacting = helper == "compact"
+    if thread:
+        first = "" if compacting else helper
+    else:
+        first = fingerprint(next((i for i in items if _role(i) == "user"), items[0] if items else ""))
     return Request(
         body=body,
         api=api,
         model=body["model"],
-        typed=_typed(items),
-        last_typed=next((t for i in reversed(items) if _role(i) == "user" and (t := _text(i))), None),
-        first=fingerprint(first),
+        typed=None if compacting else _typed(items),
+        last_typed=next((t for i in reversed(items) if _role(i) == "user" and (t := _read(i)[1])), None),
+        first=first,
         turn=fingerprint([len(items), items[-1] if items else None]),
         continues=previous if isinstance(previous, str) and previous else None,
-        thread=next(
-            (v for k in ("prompt_cache_key", "user") if isinstance(v := body.get(k), str) and v), None
-        ),
+        thread=thread
+        or next((v for k in ("prompt_cache_key", "user") if isinstance(v := body.get(k), str) and v), None),
         stream=body.get("stream") is True,
     )
 
@@ -135,8 +125,9 @@ def _role(item: Any) -> str | None:
     return role if isinstance(role, str) else None
 
 
-def _text(item: Any) -> str | None:
-    content = item.get("content") if isinstance(item, dict) else None
+def _read(item: dict) -> tuple[codex.Kind, str | None]:
+    """What a user message is (a prompt, a note of Codex's, a compaction), and the text typed in it."""
+    content = item.get("content")
     if isinstance(content, str):
         parts = [content]
     elif isinstance(content, list):
@@ -146,16 +137,21 @@ def _text(item: Any) -> str | None:
             if isinstance(p, dict) and p.get("type") in _TEXT_PARTS and isinstance(p.get("text"), str)
         ]
     else:
-        return None
-    text = "\n\n".join(p.strip() for p in parts if p.strip())
-    return text or None
+        parts = []
+    return codex.read([p for p in parts if p.strip()])
 
 
 def _typed(items: list) -> str | None:
-    last = next((i for i in reversed(items) if _role(i) not in _SKIP_ROLES), None)
-    if last is None or _role(last) != "user":
-        return None  # a tool result, a tool call or the assistant's own turn: the task goes on
-    return _text(last)
+    for item in reversed(items):
+        role = _role(item)
+        if role in _SKIP_ROLES:
+            continue
+        if role != "user":
+            return None  # a tool result, a tool call or the assistant's own turn: the task goes on
+        kind, text = _read(item)
+        if kind != "note":
+            return text
+    return None
 
 
 def fingerprint(value: Any) -> str:
@@ -184,13 +180,21 @@ def estimate_tokens(request: Request) -> int:
     return chars // 4 + images * _IMAGE_TOKENS
 
 
-def with_model(body: Mapping[str, Any], api: API, target: Target) -> dict:
-    """A copy of `body` for `target`. Nothing else changes: the history and the tools stay as sent."""
+def with_model(
+    body: Mapping[str, Any], api: API, target: Target, fit: Callable[[str, str], str] | None = None
+) -> dict:
+    """A copy of `body` for `target`. Nothing else changes: the history and the tools stay as sent.
+
+    `fit(model id, effort)` gives the closest effort the model takes to the one the request asks for.
+    """
     out = dict(body)
     out["model"] = target.id
     effort = target.effort
     if effort is KEEP:
-        return out
+        own = _effort(body, api)
+        if own is None or fit is None:
+            return out
+        effort = fit(target.id, own)
     if api == "chat":
         if effort is None:
             out.pop("reasoning_effort", None)
@@ -209,6 +213,16 @@ def with_model(body: Mapping[str, Any], api: API, target: Target) -> dict:
     return out
 
 
+def _effort(body: Mapping[str, Any], api: API) -> str | None:
+    """The reasoning effort the request itself asks for."""
+    reasoning = body.get("reasoning")
+    if api == "chat":
+        value = body.get("reasoning_effort")
+    else:
+        value = reasoning.get("effort") if isinstance(reasoning, Mapping) else None
+    return value if isinstance(value, str) and value else None
+
+
 def encode(body: Mapping[str, Any]) -> bytes:
     return json.dumps(body, ensure_ascii=True, separators=(",", ":")).encode()
 
@@ -224,24 +238,30 @@ def error_body(message: str, kind: str = "invalid_request_error", code: str | No
 def reason_for(status: int, body: bytes | Any) -> Reason | None:
     """Why an error means the next model should answer, or None (then it is passed back as it is).
 
-    **unavailable**: the model does not exist or this key may not use it (404 or 403 naming the model).
+    **unavailable**: the model does not exist or this account may not use it (an error naming the model).
     **busy**: rate limited (429) or overloaded (503, or an overloaded error as a stream's first event).
-    Running out of quota or credit is never a reason: every model would refuse the same way.
+    Running out of quota, credit or a plan's limit is never a reason: every model would refuse the same way.
     """
     error = _error(body)
     code = str(error.get("code") or "").lower()
     kind = str(error.get("type") or "").lower()
     message = str(error.get("message") or "").lower()
-    if "insufficient_quota" in (code, kind) or any(word in message for word in _MONEY_WORDS):
+    if code in _SPENT or kind in _SPENT or any(word in message for word in _MONEY_WORDS):
         return None
+    if status == 400:
+        # "The '...' model is not supported when using Codex with a ChatGPT account."
+        refused = not code and not kind and "model is not supported" in message
+        return "unavailable" if code == "model_not_found" or refused else None
     if status in (403, 404):
         named = code == "model_not_found" or (not code and "model" in message)
         return "unavailable" if named else None
     if status in (429, 503, 529):
         return "busy"
     if status == 200:
+        if code == "model_not_found":
+            return "unavailable"
         said = f"{code} {kind} {message}"
-        return "busy" if "overloaded" in said or "rate_limit" in said else None
+        return "busy" if any(word in said for word in _BUSY) else None
     return None
 
 
@@ -249,9 +269,11 @@ def event_reason(event: Any) -> Reason | None:
     """Why a stream's first event means another model should answer: an error as the first event.
 
     Chat Completions sends `data: {"error": {...}}`; Responses sends `event: error` with
-    `{"type": "error", ...}`.
+    `{"type": "error", ...}`, or `response.failed` with the error in its response.
     """
     data = event.json()
+    if isinstance(data, dict) and data.get("type") == "response.failed":
+        return reason_for(200, data.get("response"))
     if event.name == "error" or (isinstance(data, dict) and (data.get("type") == "error" or "error" in data)):
         return reason_for(200, data)
     return None
@@ -268,6 +290,8 @@ def _error(body: bytes | Any) -> dict:
     inner = body.get("error")
     if isinstance(inner, dict):
         return inner
+    if isinstance(body.get("detail"), str):  # the API behind Codex with a ChatGPT sign-in
+        return {"message": body["detail"]}
     return body if body.get("type") == "error" else {}  # a Responses stream's error event
 
 
@@ -339,8 +363,12 @@ def _int(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
-def with_names(raw: bytes, names: list[str]) -> bytes | None:
+def with_names(raw: bytes, names: list[str], ids: Collection[str] = ()) -> bytes | None:
     """The upstream's model list with `names` added, so tools that pick from the list can choose them.
+
+    Codex's own list (`{"models": [...]}`) says how to use each model, so `imr` is added there as a copy
+    of the first of `ids` that it lists (the model imr falls back on), with the smallest context window
+    of them all: any of them may answer.
 
     None if the reply is not a model list (then it is passed back as it came).
     """
@@ -348,21 +376,46 @@ def with_names(raw: bytes, names: list[str]) -> bytes | None:
         data = json.loads(raw)
     except (ValueError, UnicodeDecodeError, RecursionError):
         return None
-    if not isinstance(data, dict) or not isinstance(data.get("data"), list):
+    if not isinstance(data, dict):
+        return None
+    if isinstance(data.get("models"), list):
+        added = _codex_model(data["models"], ids)
+        return _dump({**data, "models": [*data["models"], added]}) if added else None
+    if not isinstance(data.get("data"), list):
         return None
     listed = {m.get("id") for m in data["data"] if isinstance(m, dict)}
-    added = [
+    more = [
         {"id": name, "object": "model", "created": 0, "owned_by": OWNER}
         for name in names
         if name not in listed
     ]
-    return json.dumps({**data, "data": [*data["data"], *added]}, ensure_ascii=False).encode()
+    return _dump({**data, "data": [*data["data"], *more]})
+
+
+def _codex_model(listed: list, ids: Collection[str]) -> dict | None:
+    """`imr` as an entry of Codex's model list, or None if it is there or none of `ids` is."""
+    by_slug = {m["slug"]: m for m in listed if isinstance(m, dict) and isinstance(m.get("slug"), str)}
+    found = [by_slug[i] for i in ids if i in by_slug]
+    if ALIAS in by_slug or not found:
+        return None
+    entry = {**found[0], "slug": ALIAS, "display_name": ALIAS}
+    entry["description"] = "Picks the model for each prompt."
+    for key in ("context_window", "max_context_window"):
+        sizes = [size for m in found if (size := _int(m.get(key))) is not None]
+        if key in entry and sizes:
+            entry[key] = min(sizes)
+    return entry
+
+
+def _dump(value: Any) -> bytes:
+    return json.dumps(value, ensure_ascii=False).encode()
 
 
 __all__ = [
     "ALIAS",
     "API",
     "KEEP",
+    "OWNER",
     "PATHS",
     "Request",
     "Target",

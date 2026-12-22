@@ -286,6 +286,9 @@ def setup(ctx: Ctx, args: argparse.Namespace) -> int:
         rows = [["claude", "Claude Code with routing (in a new terminal)"]]
     else:
         rows = [["imr claude", "start Claude Code with routing"]]
+    for binary, command, name in (("codex", "imr codex", "Codex"), ("agy", "imr antigravity", "Antigravity")):
+        if shutil.which(binary, path=ctx.env.get("PATH")):
+            rows.append([command, f"start {name} with routing"])
     if mode == "shadow":
         rows.append(["imr report", "what routing would have done and saved, after a few sessions"])
         rows.append(["imr config set mode proxy", "start routing for real"])

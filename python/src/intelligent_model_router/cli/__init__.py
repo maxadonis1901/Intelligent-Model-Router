@@ -1,6 +1,7 @@
 """The `imr` command.
 
-Start with `imr setup`. Then `imr claude` runs Claude Code with each prompt sent to the model it needs.
+Start with `imr setup`. Then `imr claude` runs Claude Code with each prompt sent to the model it needs;
+`imr codex` and `imr antigravity` do the same for OpenAI's Codex and Google's Antigravity.
 Every command takes --help.
 """
 
@@ -22,21 +23,30 @@ from intelligent_model_router.cli.base import (
 )
 
 GROUPS = (
-    ("Start", ("setup", "claude", "doctor")),
+    ("Start", ("setup", "claude", "codex", "antigravity", "connect", "doctor")),
     ("While you work", ("status", "on", "off", "pin", "unpin", "run")),
     ("Prompts", ("route", "score", "test", "why", "report")),
     ("Settings", ("settings", "config", "profile", "tiers", "types", "rules", "fallback", "models")),
     (
         "Running parts",
-        ("proxy", "openai", "serve", "mcp", "plugin", "download", "statusline", "uninstall-hooks"),
+        ("proxy", "openai", "gemini", "serve", "mcp", "plugin", "download", "statusline", "uninstall-hooks"),
     ),
 )
+
+
+# Everything after these is the tool's own, options included (`imr claude -p "fix it"`, `imr codex --help`);
+# argparse would take those options as its own.
+LAUNCHERS = {"claude": "claude_args", "codex": "tool_args", "antigravity": "tool_args", "agy": "tool_args"}
 
 
 def parser() -> argparse.ArgumentParser:
     from intelligent_model_router import __version__
     from intelligent_model_router.cli import (
+        antigravity,
+        codex,
+        connect,
         doctor,
+        gemini,
         openai,
         page,
         plugin,
@@ -56,7 +66,8 @@ def parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--version", action="version", version=f"imr {__version__}")
     sub = p.add_subparsers(dest="command", metavar="COMMAND")
-    for module in (setup, proxyctl, scoring, page, settings, profiles, serve, openai, plugin, doctor):
+    tools = (codex, antigravity, connect, openai, gemini)
+    for module in (setup, proxyctl, *tools, scoring, page, settings, profiles, serve, plugin, doctor):
         module.register(sub)
     p.usage = "imr COMMAND [options]   (imr COMMAND --help for each)"
     return p
@@ -77,11 +88,9 @@ def main(argv: Sequence[str] | None = None, ctx: Ctx | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     p = parser()
     try:
-        if argv[:1] == ["claude"]:
-            # Everything after `claude` is Claude Code's, options included (`imr claude -p "fix it"`,
-            # `imr claude --help`); argparse would take those options as its own.
-            args = p.parse_args(["claude"])
-            args.claude_args = argv[1:]
+        if argv and argv[0] in LAUNCHERS:
+            args = p.parse_args(argv[:1])
+            setattr(args, LAUNCHERS[argv[0]], argv[1:])
         else:
             args = p.parse_args(argv)
     except SystemExit as stop:  # --help, --version, or a wrong command line (argparse says why)
@@ -153,6 +162,7 @@ def _intro(ctx: Ctx) -> int:
         ctx.say(f"  New here? Run {s.accent('imr setup')}; it takes about a minute.")
     else:
         ctx.say(f"  {s.accent('imr claude')}   Claude Code with routing")
+        ctx.say(s.dim("               (imr codex and imr antigravity route those the same way)"))
         ctx.say(f"  {s.accent('imr status')}   where the last prompts went")
         ctx.say(f"  {s.accent('imr doctor')}   check the setup")
     ctx.say()

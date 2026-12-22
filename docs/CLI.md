@@ -20,11 +20,11 @@ Errors are one line saying what went wrong and an arrow saying what to do next. 
 
 | Group | Commands |
 |---|---|
-| Start | [`setup`](#imr-setup), [`claude`](#imr-claude), [`doctor`](#imr-doctor) |
+| Start | [`setup`](#imr-setup), [`claude`](#imr-claude), [`codex`](#imr-codex), [`antigravity`](#imr-antigravity), [`connect`](#imr-connect), [`doctor`](#imr-doctor) |
 | While you work | [`status`](#imr-status), [`on`](#imr-on), [`off`](#imr-off), [`pin`](#imr-pin), [`unpin`](#imr-unpin), [`run`](#imr-run) |
 | Prompts | [`route`](#imr-route), [`score`](#imr-score), [`test`](#imr-test), [`why`](#imr-why), [`report`](#imr-report) |
 | Settings | [`settings`](#imr-settings), [`config`](#imr-config), [`profile`](#imr-profile), [`tiers`](#imr-tiers), [`types`](#imr-types), [`rules`](#imr-rules), [`fallback`](#imr-fallback), [`models`](#imr-models) |
-| Running parts | [`proxy`](#imr-proxy), [`openai`](#imr-openai), [`serve`](#imr-serve), [`mcp`](#imr-mcp), [`plugin`](#imr-plugin), [`download`](#imr-download), [`statusline`](#imr-statusline), [`uninstall-hooks`](#imr-uninstall-hooks) |
+| Running parts | [`proxy`](#imr-proxy), [`openai`](#imr-openai), [`gemini`](#imr-gemini), [`serve`](#imr-serve), [`mcp`](#imr-mcp), [`plugin`](#imr-plugin), [`download`](#imr-download), [`statusline`](#imr-statusline), [`uninstall-hooks`](#imr-uninstall-hooks) |
 
 Exit codes:
 
@@ -73,6 +73,69 @@ imr claude [claude_args ...]
 | Argument | What it does |
 |---|---|
 | `claude_args` | passed to Claude Code as they are |
+
+### `imr codex`
+
+Start OpenAI's Codex with routing (any Codex options can follow).
+
+```
+imr codex [...]
+```
+
+| Argument | What it does |
+|---|---|
+| `...` | passed to Codex as they are |
+
+### `imr antigravity`
+
+Start Google's Antigravity CLI with routing (any of its options can follow).
+
+Also: `imr agy`.
+
+```
+imr antigravity [...]
+```
+
+| Argument | What it does |
+|---|---|
+| `...` | passed to Antigravity as they are |
+
+### `imr connect`
+
+Route the Codex or Antigravity app too, by changing the tool's own settings.
+
+```
+imr connect [TOOL]
+```
+
+#### `imr connect codex`
+
+The Codex app, its IDE extension and plain `codex`.
+
+```
+imr connect codex [--remove] [--print] [--yes] [--sign-in {chatgpt,api-key}]
+```
+
+| Argument | What it does |
+|---|---|
+| `--remove` | take imr out of the settings again |
+| `--print` | show what to add, change nothing |
+| `-y, --yes` | do not ask before changing the file |
+| `--sign-in {chatgpt,api-key}` | how Codex is signed in (default: ask Codex; chatgpt if it is not on PATH) |
+
+#### `imr connect antigravity`
+
+The Antigravity app and plain `agy`.
+
+```
+imr connect antigravity [--remove] [--print] [--yes]
+```
+
+| Argument | What it does |
+|---|---|
+| `--remove` | take imr out of the settings again |
+| `--print` | show what to add, change nothing |
+| `-y, --yes` | do not ask before changing the file |
 
 ### `imr doctor`
 
@@ -642,7 +705,7 @@ imr models update
 
 ### `imr proxy`
 
-Start, stop or run the local proxy Claude Code talks to.
+Start, stop or run the local proxy your tools talk to.
 
 ```
 imr proxy [ACTION]
@@ -717,7 +780,7 @@ imr openai [ACTION]
 
 #### `imr openai show`
 
-The address, the model ids, and whether the proxy runs.
+The address, the model of each level, and whether the proxy runs.
 
 ```
 imr openai show [--json]
@@ -729,22 +792,23 @@ imr openai show [--json]
 
 #### `imr openai models`
 
-What each level means at the API.
+Which model each level means.
 
 ```
-imr openai models [NAME=ID ...] [--effort NAME=LEVEL]
+imr openai models [NAME=ID ...] [--effort NAME=LEVEL] [--reset]
 ```
 
 For example:
 
 ```sh
-imr openai models sonnet=gpt-5
+imr openai models opus=ID
 ```
 
 | Argument | What it does |
 |---|---|
-| `NAME=ID` | e.g. haiku=gpt-5-mini opus=gpt-5-pro |
+| `NAME=ID` | e.g. opus=gpt-6.2-sol |
 | `--effort NAME=LEVEL` | the reasoning effort to send with that level, e.g. opus=high; 'none' sends none, 'keep' keeps the tool's own (the default) |
+| `--reset` | forget your choices; use the models imr ships |
 
 #### `imr openai upstream`
 
@@ -756,7 +820,7 @@ imr openai upstream [url] [--reset]
 
 | Argument | What it does |
 |---|---|
-| `url` | e.g. https://api.openai.com/v1 or http://localhost:11434/v1 |
+| `url` | e.g. https://api.openai.com/v1 |
 | `--reset` | back to the default |
 
 #### `imr openai run`
@@ -778,6 +842,59 @@ Print the lines that point this shell's tools at the proxy (it starts the proxy)
 ```
 imr openai env
 ```
+
+### `imr gemini`
+
+The Gemini model of each level, for Antigravity and other Gemini tools.
+
+```
+imr gemini [ACTION]
+```
+
+#### `imr gemini show`
+
+The address, the model of each level, and whether the proxy runs.
+
+```
+imr gemini show [--json]
+```
+
+| Argument | What it does |
+|---|---|
+| `--json` | as JSON, for scripts |
+
+#### `imr gemini models`
+
+Which model each level means.
+
+```
+imr gemini models [NAME=ID ...] [--effort NAME=LEVEL] [--reset]
+```
+
+For example:
+
+```sh
+imr gemini models opus=ID
+```
+
+| Argument | What it does |
+|---|---|
+| `NAME=ID` | e.g. opus=gemini-4-neon |
+| `--effort NAME=LEVEL` | the thinking level to send with that level, e.g. opus=high; 'none' sends none, 'keep' keeps the tool's own (the default) |
+| `--reset` | forget your choices; use the models imr ships |
+
+#### `imr gemini upstream`
+
+Where requests go on to (default https://generativelanguage.googleapis.com).
+
+```
+imr gemini upstream [url] [--reset]
+```
+
+| Argument | What it does |
+|---|---|
+| `url` | e.g. https://generativelanguage.googleapis.com |
+| `--reset` | back to the default |
 
 ### `imr serve`
 

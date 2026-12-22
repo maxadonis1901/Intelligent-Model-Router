@@ -91,7 +91,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     )
     p.set_defaults(run=statusline)
 
-    p = sub.add_parser("proxy", help="start, stop or run the local proxy Claude Code talks to")
+    p = sub.add_parser("proxy", help="start, stop or run the local proxy your tools talk to")
     ps = p.add_subparsers(dest="action", metavar="ACTION")
     for name, fn, text in (
         ("start", proxy_start, "start it in the background (does nothing if it is running)"),
@@ -120,6 +120,9 @@ class Running:
     upstream: str | None
     openai_upstream: str | None = None
     project: str | None = None  # the project settings file the proxy reads ("?" from an older proxy)
+    # None from a proxy of an imr that did not have these routes yet
+    chatgpt_upstream: str | None = None
+    gemini_upstream: str | None = None
 
 
 def health(port: int, timeout: float = 1.0) -> Running | None:
@@ -140,6 +143,8 @@ def health(port: int, timeout: float = 1.0) -> Running | None:
         data.get("upstream"),
         data.get("openai_upstream"),
         project if isinstance(project, str) or project is None else "?",
+        chatgpt_upstream=data.get("chatgpt_upstream"),
+        gemini_upstream=data.get("gemini_upstream"),
     )
 
 
@@ -218,7 +223,11 @@ def _set_control(ctx: Ctx, **change: Any) -> None:
 def _running_note(ctx: Ctx) -> None:
     data = _status_file(ctx)
     if not (data and data.get("running")):
-        ctx.note(ctx.estyle.dim("The proxy is not running; this applies when it starts (imr claude)."))
+        ctx.note(
+            ctx.estyle.dim(
+                "The proxy is not running; this applies when a tool starts it (imr claude, imr codex, …)."
+            )
+        )
 
 
 def turn_on(ctx: Ctx, args: argparse.Namespace) -> int:
@@ -231,7 +240,10 @@ def turn_on(ctx: Ctx, args: argparse.Namespace) -> int:
 
 def turn_off(ctx: Ctx, args: argparse.Namespace) -> int:
     _set_control(ctx, enabled=False)
-    ctx.say("Routing is off: Claude Code's requests are passed on unchanged. Turn it back on with: imr on")
+    ctx.say(
+        "Routing is off: Claude Code's requests are passed on unchanged, and other tools get your default "
+        "level for every prompt. Turn it back on with: imr on"
+    )
     return 0
 
 
@@ -301,7 +313,9 @@ def status(ctx: Ctx, args: argparse.Namespace) -> int:
                     f"Something else answers on port {port}; choose another with: imr config set proxy.port N"
                 )
             )
-        ctx.say(s.dim("Start Claude Code with routing: imr claude   (it starts the proxy)"))
+        ctx.say(
+            s.dim("Start a tool with routing: imr claude, imr codex or imr antigravity   (they start it)")
+        )
         _switches(ctx, control)
         return PROXY
     mode = "shadow: changes nothing, logs what it would do" if data.get("shadow") else "routing"
@@ -605,6 +619,7 @@ def proxy_restart(ctx: Ctx, args: argparse.Namespace) -> int:
 
 
 def proxy_run(ctx: Ctx, args: argparse.Namespace) -> int:
+    from intelligent_model_router.proxy.__main__ import leave
     from intelligent_model_router.proxy.__main__ import main as run_proxy
 
     argv = ["-v"]
@@ -612,7 +627,7 @@ def proxy_run(ctx: Ctx, args: argparse.Namespace) -> int:
         argv += ["--port", str(args.port)]
     if args.upstream:
         argv += ["--upstream", args.upstream]
-    return PROXY if run_proxy(argv) else 0
+    leave(PROXY if run_proxy(argv) else 0)
 
 
 # ------------------------------------------------------------------------------- launching

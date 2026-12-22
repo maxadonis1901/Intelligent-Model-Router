@@ -96,6 +96,9 @@ phase (the plan is kept locally).
   deploys it once Pages is on with GitHub Actions as its source; until then it only checks it
   (`scripts/check_site.py`, also in `scripts/check.sh`). README and Hugging Face card rewritten with a
   banner, headline figures and the profiles; the card goes live when `./publish_model.sh` is rerun.
+- Codex and Antigravity (2026-12-22): done in code and tests, against stand-ins. `imr codex`, `imr antigravity`,
+  `imr connect`, the proxy's ChatGPT and Gemini sides, shipped GPT and Gemini levels, and
+  `docs/CODEX-ANTIGRAVITY.md`. Left: a run with the real Codex and the real Antigravity, then a release.
 - Next: Phase 10 (release), the owner's steps in `docs/RUNBOOK.md` section 10.
 
 ## Rulings (decisions made while carrying out the plan)

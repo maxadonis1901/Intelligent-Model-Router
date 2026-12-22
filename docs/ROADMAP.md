@@ -11,6 +11,8 @@ say in an issue which of these would help you most.
   follow-ups and step-down that waits until it pays.
 - Claude Code: a local proxy (`imr claude`), shadow and launcher modes, the status line, and a plugin
   for asking about and changing routing in plain words.
+- Since then: [Codex and Antigravity](CODEX-ANTIGRAVITY.md), with GPT and Gemini models for each level. Not
+  yet run with the real tools.
 - Other tools: an OpenAI-style proxy, `imr run` for command-line tools, `imr serve` for any language,
   and the Python `Router`.
 - `imr settings`, a page in your browser for every setting, with what each change does.
@@ -23,7 +25,7 @@ say in an issue which of these would help you most.
   of memory while loaded.
 - **Spend budgets** that lower the lines by themselves as you near a limit.
 - **Other providers' models inside Claude Code.** The Claude Code proxy chooses among Claude models;
-  the OpenAI-style proxy covers other APIs.
+  Codex, Antigravity and other tools use the proxy's OpenAI and Gemini sides.
 - **LiteLLM, LangChain and Vercel AI SDK adapters.** Their OpenAI-compatible clients can use the
   OpenAI-style proxy today.
 - **Moving up after a failure**, such as a test or command failing on a cheaper model's change.
@@ -43,3 +45,5 @@ say in an issue which of these would help you most.
 - **512 tokens.** A longer prompt is read as its start and its end, which is where the ask usually is.
   Pasting a long log before a one-line question works; a request buried in the middle may be missed.
 - **Bedrock and Vertex** are not routed by the proxy.
+- **Which GPT or Gemini model suits each level is a judgement,** by price and by what their makers say.
+  Nothing has measured it yet.

@@ -26,7 +26,7 @@ from __future__ import annotations
 import secrets
 import threading
 import time
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -34,6 +34,7 @@ from typing import Any
 from intelligent_model_router.config import LoadedConfig, load_config
 from intelligent_model_router.engine import Engine, ModelSource, Score, load_engine
 from intelligent_model_router.log import DecisionLog, logger
+from intelligent_model_router.models import Price
 from intelligent_model_router.policy import Decision, Policy, Step
 from intelligent_model_router.session import Session, Workload
 
@@ -336,9 +337,14 @@ class Router:
         step_down: str | None = None,
         followups: bool | None = None,
         workload: Workload | None = None,
+        prices: Callable[[str], Price | None] | None = None,
     ) -> Session:
-        """A new conversation. `step_down` and `followups` override the config's `session` settings."""
-        return Session(self, id=id, step_down=step_down, followups=followups, workload=workload)
+        """A new conversation. `step_down` and `followups` override the config's `session` settings.
+
+        `prices` gives each level's price when the models are not Claude's (see `Session`)."""
+        return Session(
+            self, id=id, step_down=step_down, followups=followups, workload=workload, prices=prices
+        )
 
     def _finish(
         self,

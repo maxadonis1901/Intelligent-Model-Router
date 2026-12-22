@@ -156,6 +156,9 @@ class Session:
     Pass `context_tokens` to `route()` (the conversation's size before the prompt), or call `observe()`
     with each reply's usage, so the cache maths knows what is cached. With neither, the session assumes
     nothing is cached, and stepping down is judged on price alone.
+
+    `prices` gives a level's price when another company's model answers for it (the proxy's OpenAI and
+    Gemini sides); Claude's prices are used when it does not know both of the levels compared.
     """
 
     def __init__(
@@ -166,6 +169,7 @@ class Session:
         step_down: str | None = None,
         followups: bool | None = None,
         workload: Workload | None = None,
+        prices: Callable[[str], Price | None] | None = None,
         clock: Callable[[], float] = time.monotonic,
         cache_ttl: float = CACHE_TTL_SECONDS,
     ):
@@ -180,6 +184,7 @@ class Session:
         self.followups: bool = settings["followups"] if followups is None else followups
         self.workload = workload or Workload()
         self.cache_ttl = cache_ttl
+        self._prices = prices
         self._clock = clock
         self._lock = threading.RLock()
         self.pinned: str | None = None
@@ -303,8 +308,7 @@ class Session:
             why = f"stays on {current} for this conversation (your setting: never step down)"
             return self._redirect(decision, current, why, unavailable, request), True
 
-        stay = policy.table.get(current).price
-        move = policy.table.get(decision.model).price
+        stay, move = self._price_pair(current, decision.model)
         if stay is None or move is None:
             missing = current if stay is None else decision.model
             why = f"stays on {current}: {missing} has no price, so a step down cannot be shown to pay"
@@ -322,6 +326,15 @@ class Session:
             f"(${cost.move:.3f} against ${cost.stay:.3f} for this prompt)"
         )
         return self._redirect(decision, current, why, unavailable, request), True
+
+    def _price_pair(self, current: str, weaker: str) -> tuple[Price | None, Price | None]:
+        """Both prices from the same list: one company's price against another's would prove nothing."""
+        if self._prices is not None:
+            stay, move = self._prices(current), self._prices(weaker)
+            if stay is not None and move is not None:
+                return stay, move
+        table = self.router.policy.table
+        return table.get(current).price, table.get(weaker).price
 
     def _redirect(
         self, decision: Decision, model: str, why: str, unavailable: set[str], request: int | None

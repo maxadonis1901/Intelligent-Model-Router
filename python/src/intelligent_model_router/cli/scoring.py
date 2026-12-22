@@ -379,8 +379,8 @@ def report(ctx: Ctx, args: argparse.Namespace) -> int:
         n = saving["other_api"]
         ctx.say(
             s.dim(
-                f"{n} {'reply' if n == 1 else 'replies'} through the OpenAI-style proxy "
-                f"{'is' if n == 1 else 'are'} not in the estimate: imr knows Claude's prices only."
+                f"{n} {'reply' if n == 1 else 'replies'} from GPT or Gemini models "
+                f"{'is' if n == 1 else 'are'} not in the estimate: it compares Claude's prices only."
             )
         )
     if figures["check"]:
@@ -396,7 +396,7 @@ def _figures(config: LoadedConfig, decisions: list[dict], usage: list[dict]) -> 
     routed, asked, priced, other_api = 0.0, 0.0, 0, 0
     for u in usage:
         if u.get("api"):
-            other_api += 1  # another provider's reply (the OpenAI-style proxy): its prices are not known
+            other_api += 1  # GPT or Gemini: it asked for `imr`, so there is no other model to compare with
             continue
         if not u.get("asked"):
             continue  # logged before the proxy noted what was asked for

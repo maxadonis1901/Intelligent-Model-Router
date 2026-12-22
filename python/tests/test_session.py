@@ -240,6 +240,26 @@ def test_the_cache_maths_needs_prices():
 # ---- pin, clear, observe -----------------------------------------------------------------------
 
 
+def test_other_companies_prices_decide_the_step_down():
+    """The proxy's OpenAI and Gemini sides give the prices of the models that really answer."""
+    levels = {"opus": Price(input=1, output=5), "haiku": Price(input=1, output=5)}  # nothing to save
+    s, _ = make(prices=levels.get)
+    s.route("refactor the auth module", context_tokens=5_000)
+    r = s.route(TRIVIAL, context_tokens=80_000)
+    assert (r.model, r.kept) == ("opus", True)
+
+    levels["opus"] = Price(input=1000, output=5000)  # now staying is what costs
+    s, _ = make(prices=levels.get)
+    s.route("refactor the auth module", context_tokens=5_000)
+    assert s.route(TRIVIAL, context_tokens=80_000).model == "haiku"
+
+
+def test_one_unknown_price_falls_back_to_claudes_for_both():
+    s, _ = make(prices={"haiku": Price(input=0.0001, output=0.0001)}.get)  # opus is not known
+    s.route("refactor the auth module", context_tokens=5_000)
+    assert s.route(TRIVIAL, context_tokens=80_000).model == "opus"  # as with Claude's own prices
+
+
 def test_pin_and_unpin():
     s, _ = make()
     s.pin("haiku")

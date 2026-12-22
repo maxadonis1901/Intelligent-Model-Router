@@ -680,3 +680,25 @@ Code; here that is `imr claude …`, and `imr run` is one prompt for any tool. `
 - **"Every session" is the shell alias, not Claude Code's settings.** Pointing `ANTHROPIC_BASE_URL`
   at the proxy in `~/.claude/settings.json` would break every session whenever the proxy is down;
   the alias starts the proxy each time. Choosing "only `imr claude`" takes the alias out again.
+
+### The library: Codex and Antigravity (2026-12-22)
+
+- **The same four levels for every company.** A profile, a rule or a pin then means the same in Codex and
+  Antigravity as in Claude Code; `data/providers.json` maps each level to a GPT and a Gemini model with its
+  price. The pairing goes by price and by what each maker says its model is for. Cost if wrong: a level
+  answers better or worse than its Claude counterpart; one command changes it.
+- **Shipped models count only at the company's own address.** Behind a gateway or a local server the ids
+  mean nothing, so `imr` is refused there until the user names some.
+- **Only the model `imr` is routed.** A tool's own background calls name a real model and pass unchanged.
+- **`imr codex` passes its settings on the command line.** Codex's `-c` options take a whole provider, so
+  the user's `config.toml` stays as it is. Changing files is a separate, reversible command, `imr connect`.
+- **Codex with ChatGPT has a path of its own, `/chatgpt/v1`.** Its sign-in must reach ChatGPT's address and
+  never the API's, and the path makes that certain without reading the token.
+- **Antigravity goes through its gateway setting.** Its hooks cannot change the model, and the address
+  variable for Gemini covers the command line only. The price is that a gateway needs an API key.
+- **`imr connect antigravity` writes the key into Antigravity's settings,** since an app started from the
+  Dock reads no shell variable. The file gets mode 0600, the key is masked on screen, and the user is
+  asked first.
+- **The proxy's stop signal only leaves a note** that the serving loop reads. Raising from the handler lost
+  the stop when it landed in a clean-up callback. The process then ends without waiting for worker
+  threads, so a model download cannot hold it open.

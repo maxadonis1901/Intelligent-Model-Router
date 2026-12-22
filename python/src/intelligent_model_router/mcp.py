@@ -52,11 +52,12 @@ MAX_PROMPT_CHARS = 1_000_000
 
 INSTRUCTIONS = """\
 Intelligent Model Router decides which Claude model each prompt goes to: easy prompts to a small, \
-cheap model, hard ones to the strongest. Use score_prompt or route_prompt to see how a prompt is judged \
-and where it would go. Use get_config before changing anything, then use_profile, set_tiers or \
-set_type_model, only when the person asks for a change. A change goes to this project's settings file \
-(scope "project", shared with everyone working in it) unless the person asks for their own settings, \
-used in every folder ("user"). Changes apply to the next prompt. For a visual editor, suggest \
+cheap model, hard ones to the strongest. In Codex the same levels are GPT models and in Antigravity \
+Gemini models; route_prompt names those under "elsewhere". Use score_prompt or route_prompt to see how \
+a prompt is judged and where it would go. Use get_config before changing anything, then use_profile, \
+set_tiers or set_type_model, only when the person asks for a change. A change goes to this project's \
+settings file (scope "project", shared with everyone working in it) unless the person asks for their own \
+settings, used in every folder ("user"). Changes apply to the next prompt. For a visual editor, suggest \
 `imr settings` in a terminal."""
 
 DOWNLOAD_HINT = (
@@ -120,6 +121,18 @@ _SCOPE = {
 _MODEL = {"type": "string", "minLength": 1, "description": "A model name: haiku, sonnet, opus, fable."}
 
 
+def _elsewhere(config: LoadedConfig, level: str) -> dict[str, str]:
+    """The GPT and the Gemini model of that level, for a person who works in Codex or Antigravity."""
+    from intelligent_model_router.cli import gemini, openai, sides
+
+    out = {}
+    for side in (openai.SIDE, gemini.SIDE):
+        targets = side.targets(config)
+        if found := sides.nearest(level, sides.levels(config), targets):
+            out[side.name] = targets[found].id
+    return out
+
+
 def _type_names() -> list[str]:
     from intelligent_model_router.config import type_names
 
@@ -150,7 +163,7 @@ def tools() -> dict[str, Tool]:
             "Where would a prompt go",
             "The model a prompt would be sent to with the settings in effect here, and why: its score, "
             "and which setting decided (tiers, a type setting, a rule, the context size or a fallback). "
-            "Nothing is sent and nothing is logged.",
+            "'elsewhere' names the OpenAI and Gemini models of the same level. Nothing is sent or logged.",
             _schema(
                 {
                     "prompt": _PROMPT,
@@ -356,7 +369,11 @@ class Tools:
         return self._with_model(lambda r: r.score(_prompt(prompt)).as_dict())
 
     def route(self, prompt: str, context_tokens: int | None = None) -> dict:
-        return self._with_model(lambda r: r.route(_prompt(prompt), context_tokens=context_tokens).as_dict())
+        def ask(router: Router) -> dict:
+            route = router.route(_prompt(prompt), context_tokens=context_tokens).as_dict()
+            return route | {"elsewhere": _elsewhere(router.config, route["model"])}
+
+        return self._with_model(ask)
 
     def config_summary(self) -> dict:
         from intelligent_model_router.config import (

@@ -1,0 +1,115 @@
+{
+  "$comment": "Models from other companies, for the proxy's OpenAI and Gemini sides. 'tiers' maps each of imr's levels to a model id. Prices are US dollars per million tokens, from developers.openai.com and ai.google.dev, read on the 'updated' date. 'long' prices apply to the whole request above that many input tokens. gemini-3.6-flash and gemini-3.8-flash are listed at their price from 2027-01-01 (half of it until then).",
+  "updated": "2026-12-22",
+  "openai": {
+    "label": "OpenAI",
+    "hosts": ["api.openai.com", "chatgpt.com"],
+    "tiers": {
+      "haiku": "gpt-6-luna",
+      "sonnet": "gpt-6.1-terra",
+      "opus": "gpt-6.2-sol",
+      "fable": "gpt-6.3-astra"
+    },
+    "models": {
+      "gpt-6-luna": {
+        "label": "GPT-6 Luna",
+        "context": 1050000,
+        "efforts": ["none", "low", "medium", "high", "xhigh", "max"],
+        "price": {
+          "input": 0.10, "output": 0.50, "cache_read": 0.01,
+          "long": { "above": 272000, "input": 0.20, "output": 0.75, "cache_read": 0.02 }
+        }
+      },
+      "gpt-6.1-terra": {
+        "label": "GPT-6.1 Terra",
+        "context": 1050000,
+        "efforts": ["none", "low", "medium", "high", "xhigh", "max"],
+        "price": {
+          "input": 1, "output": 5, "cache_read": 0.05,
+          "long": { "above": 272000, "input": 2, "output": 7.5, "cache_read": 0.10 }
+        }
+      },
+      "gpt-6.2-sol": {
+        "label": "GPT-6.2 Sol",
+        "context": 1050000,
+        "efforts": ["low", "medium", "high", "xhigh", "max"],
+        "price": {
+          "input": 2, "output": 10, "cache_read": 0.10,
+          "long": { "above": 272000, "input": 4, "output": 15, "cache_read": 0.20 }
+        }
+      },
+      "gpt-6.3-astra": {
+        "label": "GPT-6.3 Astra",
+        "context": 1050000,
+        "efforts": ["low", "medium", "high", "xhigh", "max"],
+        "price": {
+          "input": 8, "output": 40, "cache_read": 0.40,
+          "long": { "above": 272000, "input": 16, "output": 60, "cache_read": 0.80 }
+        }
+      }
+    }
+  },
+  "gemini": {
+    "label": "Gemini",
+    "hosts": ["generativelanguage.googleapis.com"],
+    "tiers": {
+      "haiku": "gemini-3.5-flash-lite",
+      "sonnet": "gemini-helium",
+      "opus": "gemini-4-neon",
+      "fable": "gemini-4-carbon"
+    },
+    "models": {
+      "gemini-3.1-flash-lite": {
+        "label": "Gemini 3.1 Flash-Lite",
+        "efforts": ["minimal", "low", "medium", "high"],
+        "price": { "input": 0.25, "output": 1.50, "cache_read": 0.025 }
+      },
+      "gemini-3.5-flash-lite": {
+        "label": "Gemini 3.5 Flash-Lite",
+        "efforts": ["minimal", "low", "medium", "high"],
+        "price": { "input": 0.30, "output": 2.50, "cache_read": 0.03 }
+      },
+      "gemini-3.6-flash": {
+        "label": "Gemini 3.6 Flash",
+        "price": { "input": 1.50, "output": 7.50, "cache_read": 0.15 }
+      },
+      "gemini-3.8-flash": {
+        "label": "Gemini 3.8 Flash",
+        "efforts": ["low", "medium", "high"],
+        "price": { "input": 1.50, "output": 7.50, "cache_read": 0.15 }
+      },
+      "gemini-3.1-pro-preview": {
+        "label": "Gemini 3.1 Pro",
+        "efforts": ["low", "medium", "high"],
+        "price": {
+          "input": 2, "output": 12, "cache_read": 0.20,
+          "long": { "above": 200000, "input": 4, "output": 18, "cache_read": 0.40 }
+        }
+      },
+      "gemini-4-hydrogen": {
+        "label": "Gemini 4 Hydrogen",
+        "context": 1048576,
+        "efforts": ["low", "medium", "high", "xhigh"],
+        "price": { "input": 1.50, "output": 7.50, "cache_read": 0.075 }
+      },
+      "gemini-helium": {
+        "label": "Gemini Helium",
+        "context": 1048576,
+        "efforts": ["minimal", "low", "medium", "high", "xhigh"],
+        "price": { "input": 1.50, "output": 7.50, "cache_read": 0.075 }
+      },
+      "gemini-4-neon": {
+        "label": "Gemini 4 Neon",
+        "context": 1048576,
+        "efforts": ["low", "medium", "high", "xhigh"],
+        "price": { "input": 3, "output": 15, "cache_read": 0.15 }
+      },
+      "gemini-4-carbon": {
+        "label": "Gemini 4 Carbon",
+        "context": 1048576,
+        "efforts": ["low", "medium", "high"],
+        "price": { "input": 4, "output": 20, "cache_read": 0.20 }
+      }
+    }
+  }
+}

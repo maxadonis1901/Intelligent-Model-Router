@@ -307,9 +307,12 @@ project's file may not set. Defaults marked *from the profile* depend on the pro
 | `proxy.upstream` *yours only* | string | `"https://api.anthropic.com"` | `IMR_UPSTREAM` | Where requests go on to. Default https://api.anthropic.com. |
 | `proxy.idle_minutes` *yours only* | number | `15` | `IMR_PROXY_IDLE` | Free the model's memory after this many minutes without a prompt; it loads again on the next one. 0 keeps it loaded. Default 15. |
 | `proxy.remember_minutes` *yours only* | number | `60` |  | How long a model the account cannot use (say, Fable not on the plan) is skipped before it is tried again. Default 60. |
-| `proxy.openai` *yours only* | object |  |  | Routing for tools that speak the OpenAI API: point them at http://127.0.0.1:4747/openai/v1 and ask for the model imr. |
+| `proxy.openai` *yours only* | object |  |  | Routing for Codex (imr codex) and other tools that speak the OpenAI API: point them at http://127.0.0.1:4747/openai/v1 and ask for the model imr. |
 | `proxy.openai.upstream` *yours only* | string | `"https://api.openai.com/v1"` | `IMR_OPENAI_UPSTREAM` | The OpenAI-style API requests go on to, with its version path. Default https://api.openai.com/v1. Changing it needs a proxy restart. |
-| `proxy.openai.models` *yours only* | object | none |  | The model id each of your short names means at that API, e.g. {"haiku": "gpt-5-mini", "sonnet": "gpt-5", "opus": "gpt-5-pro"}. A short name with no id is never chosen: the nearest one that has an id answers. null removes a lower layer's setting. |
+| `proxy.openai.models` *yours only* | object | none |  | The model id each of your short names means at that API, e.g. {"haiku": "gpt-6-luna", "sonnet": "gpt-6.1-terra", "opus": "gpt-6.2-sol", "fable": "gpt-6.3-astra"}, which is what OpenAI's own API gets when you set none. Once you name one, only yours are used: a short name with no id is never chosen, and the nearest one that has an id answers. null removes a lower layer's setting. |
+| `proxy.gemini` *yours only* | object |  |  | Routing for Antigravity (imr antigravity) and other tools that speak the Gemini API: point them at http://127.0.0.1:4747 and ask for the model imr. |
+| `proxy.gemini.upstream` *yours only* | string | `"https://generativelanguage.googleapis.com"` | `IMR_GEMINI_UPSTREAM` | The Gemini API requests go on to, without a version path. Default https://generativelanguage.googleapis.com. Changing it needs a proxy restart. |
+| `proxy.gemini.models` *yours only* | object | none |  | The model id each of your short names means at that API, e.g. {"haiku": "gemini-3.5-flash-lite", "sonnet": "gemini-helium", "opus": "gemini-4-neon", "fable": "gemini-4-carbon"}, which is what Google's own API gets when you set none. Once you name one, only yours are used: a short name with no id is never chosen, and the nearest one that has an id answers. null removes a lower layer's setting. |
 | `command` *yours only* | string or null | `null` | `IMR_COMMAND` | Generic adapter, e.g. "my-tool --model {model} {prompt}". Must contain {model}. |
 | `scorer` *yours only* | `local`, `jev`, `decisions` | `"local"` | `IMR_SCORER` | What scores each prompt. local (default): IMR-MODEL on this machine; nothing is sent anywhere. jev: TypeSafe's jev API, key in TYPESAFE_API_KEY. decisions: OpenAI's Decisions API (gpt-6-luna), key in OPENAI_API_KEY. The two APIs receive every prompt scored and bill per token; if one fails, the prompt goes to default_model. Your own settings only: a project file may not set it. |
 | `model_source` *yours only* | object |  |  | Where the scoring model comes from. Your own settings only: a project file may not set it. |
@@ -348,6 +351,7 @@ whole number`.
 | `IMR_UPSTREAM` | `proxy.upstream` | as given |
 | `IMR_PROXY_IDLE` | `proxy.idle_minutes` | a number |
 | `IMR_OPENAI_UPSTREAM` | `proxy.openai.upstream` | as given |
+| `IMR_GEMINI_UPSTREAM` | `proxy.gemini.upstream` | as given |
 | `IMR_COMMAND` | `command` | as given |
 | `IMR_SCORER` | `scorer` | as given |
 | `IMR_MODEL_REPO` | `model_source.repo` | as given |

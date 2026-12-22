@@ -4,10 +4,11 @@ This page brings everything together. It covers each coding agent imr can sit in
 models, the Python library, the model on its own, and how to change imr for your own needs.
 
 The shorter pages go deeper on single topics: [Claude Code](CLAUDE-CODE.md),
-[other tools](OTHER-TOOLS.md), [settings](CONFIG.md), [commands](CLI.md).
+[Codex and Antigravity](CODEX-ANTIGRAVITY.md), [other tools](OTHER-TOOLS.md), [settings](CONFIG.md), [commands](CLI.md).
 
 **What "tested" means here.** Claude Code with Claude, the OpenAI-style proxy, `imr run`, `imr serve`
-and the Python library are covered by imr's own tests and were run by hand. The setups for Codex,
+and the Python library are covered by imr's own tests and were run by hand. `imr codex` and
+`imr antigravity` are covered by tests against stand-ins for those tools, not the real ones. The setups for
 Hermes, Pi, aider, OpenCode, local model servers and LiteLLM are written from those tools' own docs
 (read December 2026). They are marked **Untested** and have not been run against imr yet. They should
 work, but each tool changes its config format often. If one does not work, check that tool's current
@@ -26,6 +27,7 @@ docs, and please open an issue so the setup here can be fixed.
   - [aider](#aider)
   - [OpenCode](#opencode)
   - [Your own code](#your-own-code-with-the-openai-sdk)
+- [Antigravity](#antigravity)
 - [One prompt per run: `imr run`](#one-prompt-per-run-imr-run)
 - [Any language: `imr serve`](#any-language-imr-serve)
 - [The Python library](#the-python-library)
@@ -38,23 +40,29 @@ docs, and please open an issue so the setup here can be fixed.
 |---|---|---|---|
 | Claude Code with Claude | `imr claude` | every prompt you type | yes |
 | Claude Code with a local model | `imr claude`, with `proxy.upstream` set to your local server | every prompt you type | Untested |
-| Codex, Hermes, Pi, aider, OpenCode | the agent's API address set to `http://127.0.0.1:4747/openai/v1`, with the model `imr` | every prompt you type | the proxy: yes; each agent's config: Untested |
+| Codex | `imr codex`, or `imr connect codex` for its app | every prompt you type | with a stand-in; the real Codex: Untested |
+| Antigravity | `imr antigravity`, or `imr connect antigravity` for its app | every prompt you type | with a stand-in; the real Antigravity: Untested |
+| Hermes, Pi, aider, OpenCode | the agent's API address set to `http://127.0.0.1:4747/openai/v1`, with the model `imr` | every prompt you type | the proxy: yes; each agent's config: Untested |
 | Your own program, OpenAI SDK | `base_url` set to the address above, `model="imr"` | every request | yes |
 | A tool that takes `--model` | `imr run "…"` | one prompt per run | yes |
 | Another language, decision only | `imr serve`, then `POST /route` | nothing is sent; you get the model and why | yes |
 | Python, decision only | `from intelligent_model_router import Router` | nothing is sent; you get the model and why | yes |
 | The model only, no imr | `laya.load(...)` on the Hugging Face files | nothing; you get a type and a complexity | yes |
 
-Two proxies listen on the same port, 127.0.0.1:4747:
+Three proxies listen on the same port, 127.0.0.1:4747:
 
 - The **Claude proxy** at `/` speaks Anthropic's Messages API. Claude Code uses it.
-- The **OpenAI-style proxy** at `/openai/v1` speaks Chat Completions and Responses. Every other agent
-  uses it.
+- The **OpenAI-style proxy** at `/openai/v1` speaks Chat Completions and Responses. Codex and most
+  other agents use it.
+- The **Gemini-style proxy** at `/v1beta` speaks Google's Gemini API. Antigravity uses it.
 
 Each side passes your requests to exactly one address, its upstream:
 
 - `proxy.upstream` for the Claude side, default `https://api.anthropic.com`;
-- `proxy.openai.upstream` for the OpenAI side, default `https://api.openai.com/v1`.
+- `proxy.openai.upstream` for the OpenAI side, default `https://api.openai.com/v1`;
+- `proxy.gemini.upstream` for the Gemini side, default `https://generativelanguage.googleapis.com`.
+
+Codex signed in with ChatGPT goes to ChatGPT's own Codex address, through a path of its own.
 
 ## Claude Code with Claude
 
@@ -197,9 +205,9 @@ Things to know:
 These agents all use the same OpenAI-style proxy. Three steps, once:
 
 ```sh
-# 1. Say what each level means at your API: the model ids imr may choose from.
-imr openai models haiku=gpt-6-mini sonnet=gpt-6.2-sol opus=gpt-6-pro
-imr openai              # check: the address, each level's id, whether the proxy runs
+# 1. Check the models imr may choose from, and change any of them.
+imr openai              # the address, each level's model and price, whether the proxy runs
+imr openai models fable=gpt-6.2-sol     # for example: no Astra, let Sol take the hardest prompts
 
 # 2. Start the proxy (imr claude, imr openai run and imr openai env also start it).
 imr proxy start
@@ -207,8 +215,7 @@ imr proxy start
 # 3. Point the agent at http://127.0.0.1:4747/openai/v1 and tell it to use the model "imr".
 ```
 
-The ids above are examples. Use the ones your account has. `imr openai` shows the address, each level's id
-and whether the proxy runs.
+At OpenAI's own API every level has a model already. At any other API, name the ids it uses.
 The full behaviour is in [other tools](OTHER-TOOLS.md#tools-that-speak-the-openai-api): what is
 routed, your key, and errors.
 
@@ -222,23 +229,13 @@ routed, your key, and errors.
 
 ### Codex
 
-**Untested.** In `~/.codex/config.toml`:
-
-```toml
-model = "imr"
-model_provider = "imr"
-
-[model_providers.imr]
-name = "imr"
-base_url = "http://127.0.0.1:4747/openai/v1"
-env_key = "OPENAI_API_KEY"
-wire_api = "responses"
+```sh
+imr codex               # Codex, routed, with your ChatGPT plan or your API key
+imr connect codex       # for the Codex app, the IDE extension and plain codex
 ```
 
-Codex uses the Responses API only (`wire_api = "responses"`), and imr routes `POST /responses`. A
-Responses request that continues an earlier reply (`previous_response_id`) stays on that reply's model.
-To use imr only some of the time, put this in a profile file of its own and start Codex with
-`--profile`.
+Tested with a stand-in for Codex, not the real one. The models, the prices, how to undo it and what is not
+proven yet are in [Codex and Antigravity](CODEX-ANTIGRAVITY.md#codex).
 
 ### Hermes
 
@@ -333,6 +330,17 @@ print(reply.model)    # the model that answered
 ```
 
 The reply's `x-imr-model` header names the level imr chose.
+
+## Antigravity
+
+```sh
+export GEMINI_API_KEY=...       # a gateway needs a key; the Google sign-in cannot be used with one
+imr antigravity                 # agy, routed across the Gemini models
+imr connect antigravity         # for the desktop app
+```
+
+It is billed per token to that key, not to a Google AI plan. Tested with a stand-in for Antigravity, not
+the real one. The rest is in [Codex and Antigravity](CODEX-ANTIGRAVITY.md#antigravity).
 
 ## One prompt per run: `imr run`
 

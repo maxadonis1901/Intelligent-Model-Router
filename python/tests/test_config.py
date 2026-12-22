@@ -192,6 +192,7 @@ def test_proxy_settings_from_the_environment(tmp_path):
             "IMR_UPSTREAM": "http://127.0.0.1:9000/base",
             "IMR_PROXY_IDLE": "0",
             "IMR_OPENAI_UPSTREAM": "http://127.0.0.1:9001/v1",
+            "IMR_GEMINI_UPSTREAM": "http://127.0.0.1:9002",
         },
     )
     assert c["proxy"] == {
@@ -200,6 +201,7 @@ def test_proxy_settings_from_the_environment(tmp_path):
         "idle_minutes": 0,
         "remember_minutes": 60,
         "openai": {"upstream": "http://127.0.0.1:9001/v1", "models": {}},
+        "gemini": {"upstream": "http://127.0.0.1:9002", "models": {}},
     }
 
 
@@ -210,6 +212,7 @@ def test_proxy_defaults(tmp_path):
         "idle_minutes": 15,
         "remember_minutes": 60,
         "openai": {"upstream": "https://api.openai.com/v1", "models": {}},
+        "gemini": {"upstream": "https://generativelanguage.googleapis.com", "models": {}},
     }
 
 
@@ -228,6 +231,17 @@ def test_openai_models_are_read_and_checked(tmp_path):
     # An entry with no id, and an unknown setting, are refused.
     assert "proxy.openai.models" in problems(tmp_path, user={"proxy": {"openai": {"models": {"opus": {}}}}})
     assert "unknown setting 'key'" in problems(tmp_path, user={"proxy": {"openai": {"key": "sk-x"}}})
+
+
+def test_gemini_models_are_read_and_checked(tmp_path):
+    models = {"haiku": "gemini-3.5-flash-lite", "opus": {"id": "gemini-4-neon", "thinking_level": "high"}}
+    user = {"proxy": {"gemini": {"models": models}}}
+    assert load(tmp_path, user=user)["proxy"]["gemini"]["models"] == models
+    text = problems(tmp_path, user={"proxy": {"gemini": {"models": {"sonet": "gemini-helium"}}}})
+    assert "proxy.gemini.models.sonet" in text and "did you mean 'sonnet'" in text
+    # Each company's own word for the effort: the other one is refused.
+    wrong = {"proxy": {"gemini": {"models": {"opus": {"id": "gemini-4-neon", "reasoning_effort": "high"}}}}}
+    assert "proxy.gemini.models" in problems(tmp_path, user=wrong)
 
 
 @pytest.mark.parametrize(
